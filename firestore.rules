@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // Top-level shared config (read-only for clients in Phase 2 draft).
+    match /weekly_puzzles/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /game_configuration/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /app_configuration/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      // Proposed shape
+      match /vocabulary/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /collections/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /mastery/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /learning_events/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /settings/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /devices/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /review_sessions/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /game_sessions/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /practice_sessions/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /notifications/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /daily_activity/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /weekly_challenges/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      match /languages/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Legacy phrase paths — keep writable during dual-read migration.
+      // General list: users/{uid}/phrases/{docId}
+      match /phrases/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Language-specific: users/{uid}/{CODE}phrases/{docId}
+      // e.g. ESphrases, FRphrases. Wildcard catches *phrases suffix collections.
+      match /{legacyCol}/{docId} {
+        allow read, write: if isOwner(userId)
+          && legacyCol.matches('.*phrases');
+      }
+    }
+  }
+}
