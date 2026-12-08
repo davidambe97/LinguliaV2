@@ -15,6 +15,9 @@ import 'package:flutter/foundation.dart'
 /// );
 /// ```
 class DefaultFirebaseOptions {
+  // Real Firebase **Web** app values only (never reuse iOS/Android appId).
+  // Pass via --dart-define, or replace the empty defaults after
+  // `flutterfire configure` / Firebase Console → Add app → Web.
   static const String _webApiKey =
       String.fromEnvironment('FIREBASE_WEB_API_KEY');
   static const String _webAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID');
@@ -27,16 +30,25 @@ class DefaultFirebaseOptions {
   static const String _webStorageBucket =
       String.fromEnvironment('FIREBASE_WEB_STORAGE_BUCKET');
 
+  static bool get hasWebConfig =>
+      _webApiKey.isNotEmpty &&
+      _webAppId.isNotEmpty &&
+      _webMessagingSenderId.isNotEmpty &&
+      _webProjectId.isNotEmpty &&
+      _webAppId.contains(':web:');
+
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
-      if (_webApiKey.isEmpty ||
-          _webAppId.isEmpty ||
-          _webMessagingSenderId.isEmpty ||
-          _webProjectId.isEmpty) {
+      if (!hasWebConfig) {
         throw UnsupportedError(
-          'DefaultFirebaseOptions are not configured for web. '
-          'Run flutterfire configure to add web values or pass '
-          '--dart-define FIREBASE_WEB_* values.',
+          'No Firebase Web app is configured for this project. '
+          'In Firebase Console (project central-octane-440120-e8 / '
+          '903750963518) click Add app → Web, then either run '
+          '`flutterfire configure` or restart with --dart-define '
+          'FIREBASE_WEB_API_KEY, FIREBASE_WEB_APP_ID '
+          '(must look like 1:…:web:…), FIREBASE_WEB_MESSAGING_SENDER_ID, '
+          'FIREBASE_WEB_PROJECT_ID, FIREBASE_WEB_AUTH_DOMAIN, '
+          'FIREBASE_WEB_STORAGE_BUCKET. Do not reuse iOS/Android app IDs.',
         );
       }
       return web;
@@ -68,14 +80,18 @@ class DefaultFirebaseOptions {
     }
   }
 
-  static const FirebaseOptions web = FirebaseOptions(
-    apiKey: _webApiKey,
-    appId: _webAppId,
-    messagingSenderId: _webMessagingSenderId,
-    projectId: _webProjectId,
-    authDomain: _webAuthDomain,
-    storageBucket: _webStorageBucket,
-  );
+  static FirebaseOptions get web => FirebaseOptions(
+        apiKey: _webApiKey,
+        appId: _webAppId,
+        messagingSenderId: _webMessagingSenderId,
+        projectId: _webProjectId,
+        authDomain: _webAuthDomain.isNotEmpty
+            ? _webAuthDomain
+            : '$_webProjectId.firebaseapp.com',
+        storageBucket: _webStorageBucket.isNotEmpty
+            ? _webStorageBucket
+            : '$_webProjectId.firebasestorage.app',
+      );
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyAhJklR2YHpfpebe5aF0iUPzRoPcuTkOgs',

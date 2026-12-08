@@ -118,8 +118,19 @@ class LanguageLearning extends StatelessWidget {
             ? LoginScreen()
             : const ServiceUnavailableScreen(
                 title: 'Login unavailable',
-                message:
-                    'Firebase is not configured for this build. Configure web Firebase and restart the app.',
+                message: 'No Firebase Web app is configured.\n\n'
+                    'Your project (central-octane-440120-e8 / 903750963518) '
+                    'currently has iOS + Android apps only. Web login needs a '
+                    'Web app (appId like 1:…:web:…).\n\n'
+                    'Do this:\n'
+                    '1) Firebase Console → Project settings → Your apps\n'
+                    '2) Add app → Web (</>)\n'
+                    '3) Copy apiKey, appId, messagingSenderId, projectId, '
+                    'authDomain, storageBucket\n'
+                    '4) Either paste into lib/firebase_options.dart or restart '
+                    'preview with FIREBASE_WEB_* dart-defines\n'
+                    '(or run: flutterfire configure and select Web)\n\n'
+                    'Do not reuse the iOS or Android appId for web.',
               ),
         NotificationSettingsScreen.id: (context) =>
             NotificationSettingsScreen(),
