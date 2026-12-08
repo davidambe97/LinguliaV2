@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/features/progress/progress_dashboard_section.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-/// Remember tab — Retention / spaced review arrives in a later phase.
+/// Remember tab — Progress dashboard (Phase 5) + Retention placeholder.
+///
+/// Does not replace Home / Learn phrase list.
 class RetentionPlaceholder extends StatelessWidget {
   const RetentionPlaceholder({super.key});
 
@@ -17,7 +20,7 @@ class RetentionPlaceholder extends StatelessWidget {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        title: const Text('Retention'),
+        title: const Text('Remember'),
         actions: [
           IconButton(
             tooltip: 'Settings',
@@ -27,11 +30,13 @@ class RetentionPlaceholder extends StatelessWidget {
         ],
       ),
       body: GradientShell(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+        child: ListView(
+          padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
+          children: [
+            const ProgressDashboardSection(),
+            const SizedBox(height: LinguliaTokens.spaceLg),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.cardFill,
@@ -48,14 +53,14 @@ class RetentionPlaceholder extends StatelessWidget {
                       Icon(Icons.psychology, size: 56, color: scheme.primary),
                       const SizedBox(height: LinguliaTokens.spaceMd),
                       Text(
-                        'Remember',
+                        'Retention',
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
                       ),
                       const SizedBox(height: LinguliaTokens.spaceSm),
                       Text(
-                        'Spaced review sessions and retention scheduling land in later phases. Keep adding phrases in Learn — they will feed this engine.',
+                        'Spaced review sessions and SRS scheduling land in a later phase. Keep adding phrases in Learn — mastery and learning events already track them.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: colors.mutedText,
@@ -74,7 +79,7 @@ class RetentionPlaceholder extends StatelessWidget {
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
