@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -18,22 +20,43 @@ class ProgressDashboardSection extends StatefulWidget {
 
   @override
   State<ProgressDashboardSection> createState() =>
-      _ProgressDashboardSectionState();
+      ProgressDashboardSectionState();
 }
 
-class _ProgressDashboardSectionState extends State<ProgressDashboardSection> {
+class ProgressDashboardSectionState extends State<ProgressDashboardSection>
+    with WidgetsBindingObserver {
   late final ProgressEngine _engine;
   ProgressSummary _summary = ProgressSummary.empty;
   bool _loading = true;
+  StreamSubscription<User?>? _authSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _engine = widget.progressEngine ?? DefaultProgressEngine();
-    _refresh();
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((_) {
+      refresh();
+    });
+    refresh();
   }
 
-  Future<void> _refresh() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refresh();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _authSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> refresh() async {
+    if (!mounted) return;
     setState(() => _loading = true);
     ProgressSummary summary = ProgressSummary.empty;
     try {
@@ -41,7 +64,7 @@ class _ProgressDashboardSectionState extends State<ProgressDashboardSection> {
         summary = await _engine.getSummary();
       }
     } catch (_) {
-      summary = const ProgressSummary(signedIn: true);
+      summary = ProgressSummary.signedInUnavailable;
     }
     if (!mounted) return;
     setState(() {
@@ -55,6 +78,12 @@ class _ProgressDashboardSectionState extends State<ProgressDashboardSection> {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
     final signedIn = FirebaseAuth.instance.currentUser != null;
+
+    String chipValue(int count) {
+      if (!signedIn) return '—';
+      if (_summary.unavailable) return '!';
+      return '$count';
+    }
 
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -82,7 +111,7 @@ class _ProgressDashboardSectionState extends State<ProgressDashboardSection> {
                 ),
                 IconButton(
                   tooltip: 'Refresh',
-                  onPressed: _loading ? null : _refresh,
+                  onPressed: _loading ? null : refresh,
                   icon: _loading
                       ? SizedBox(
                           width: 18,
@@ -98,9 +127,11 @@ class _ProgressDashboardSectionState extends State<ProgressDashboardSection> {
             ),
             const SizedBox(height: LinguliaTokens.spaceSm),
             Text(
-              signedIn
-                  ? 'Counts from your vocabulary lists and mastery records. Retention scheduling arrives later.'
-                  : 'Sign in to see live vocabulary and mastery counts.',
+              !signedIn
+                  ? 'Sign in to see live vocabulary and mastery counts.'
+                  : _summary.unavailable
+                      ? 'Progress data is temporarily unavailable. Pull to refresh.'
+                      : 'Counts from your vocabulary lists and mastery records. Retention scheduling arrives later.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.mutedText,
                   ),
@@ -112,25 +143,25 @@ class _ProgressDashboardSectionState extends State<ProgressDashboardSection> {
               children: [
                 _CountChip(
                   label: 'Vocabulary',
-                  value: signedIn ? '${_summary.vocabularyCount}' : '—',
+                  value: chipValue(_summary.vocabularyCount),
                   scheme: scheme,
                   colors: colors,
                 ),
                 _CountChip(
                   label: 'Mastery',
-                  value: signedIn ? '${_summary.masteryCount}' : '—',
+                  value: chipValue(_summary.masteryCount),
                   scheme: scheme,
                   colors: colors,
                 ),
                 _CountChip(
                   label: 'Learning',
-                  value: signedIn ? '${_summary.learningAtZero}' : '—',
+                  value: chipValue(_summary.learningAtZero),
                   scheme: scheme,
                   colors: colors,
                 ),
                 _CountChip(
                   label: 'Events',
-                  value: signedIn ? '${_summary.recentEventCount}' : '—',
+                  value: chipValue(_summary.recentEventCount),
                   scheme: scheme,
                   colors: colors,
                 ),

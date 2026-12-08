@@ -2,15 +2,27 @@ import 'package:LingoMate/shared/models/mastery.dart';
 
 /// Persists mastery under `users/{uid}/mastery/{wordId}`.
 abstract class MasteryRepository {
-  Future<Mastery?> get(String wordId);
+  Future<Mastery?> get(String wordId, {String? uid});
 
-  Future<void> upsert(Mastery mastery);
+  Future<void> upsert(Mastery mastery, {String? uid});
 
-  Future<void> delete(String wordId);
+  /// Atomically apply level/repetition deltas (transactional).
+  Future<Mastery> applyDelta(
+    String wordId, {
+    String? uid,
+    int levelDelta = 0,
+    int repetitionDelta = 0,
+    double? easeFactor,
+    int? intervalDays,
+    DateTime? lastReviewedAt,
+    DateTime? nextReviewAt,
+  });
 
-  Stream<List<Mastery>> watchAll();
+  Future<void> delete(String wordId, {String? uid});
 
-  Future<List<Mastery>> listAll();
+  Stream<List<Mastery>> watchAll({String? uid});
 
-  Future<int> count();
+  Future<List<Mastery>> listAll({String? uid});
+
+  Future<int> count({String? uid});
 }
