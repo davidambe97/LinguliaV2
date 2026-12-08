@@ -1,3 +1,5 @@
+import 'package:LingoMate/engines/progress/default_progress_engine.dart';
+import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -9,17 +11,25 @@ import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
 /// Reads/writes `users/{uid}/phrases` and `users/{uid}/{CODE}phrases`.
 /// Optional dual-write to `users/{uid}/vocabulary/{id}` is handled inside
 /// [LegacyPhraseVocabularyRepository] when enabled.
+///
+/// Phase 5: best-effort Progress Engine hooks on add / delete (learning events
+/// + mastery init). Failures never break Learn.
 class DefaultVocabularyEngine implements VocabularyEngine {
   DefaultVocabularyEngine({
     VocabularyRepository? repository,
+    ProgressEngine? progressEngine,
     bool dualWriteProposedVocabulary = true,
-  }) : repository = repository ??
+  })  : repository = repository ??
             LegacyPhraseVocabularyRepository(
               dualWriteProposedVocabulary: dualWriteProposedVocabulary,
-            );
+            ),
+        progressEngine = progressEngine ?? DefaultProgressEngine();
 
   @override
   final VocabularyRepository repository;
+
+  /// Progress hooks (mastery + learning events). Injectable for tests.
+  final ProgressEngine progressEngine;
 
   @override
   Stream<List<VocabularyItem>> watchLanguage(
@@ -57,7 +67,13 @@ class DefaultVocabularyEngine implements VocabularyEngine {
     );
 
     final id = await repository.add(draft);
-    return draft.copyWith(id: id);
+    final created = draft.copyWith(id: id);
+    await progressEngine.onVocabularyAdded(
+      vocabularyId: id,
+      languageCode: created.languageCode,
+      surfaceForm: created.surfaceForm,
+    );
+    return created;
   }
 
   @override
@@ -76,8 +92,12 @@ class DefaultVocabularyEngine implements VocabularyEngine {
   }
 
   @override
-  Future<void> delete(String id, {String languageCode = 'General'}) {
-    return repository.delete(id, languageCode: languageCode);
+  Future<void> delete(String id, {String languageCode = 'General'}) async {
+    await repository.delete(id, languageCode: languageCode);
+    await progressEngine.onVocabularyDeleted(
+      vocabularyId: id,
+      languageCode: languageCode,
+    );
   }
 
   @override

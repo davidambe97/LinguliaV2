@@ -53,6 +53,7 @@ class LearningEvent {
 
 enum LearningEventType {
   vocabularyAdded,
+  vocabularyDeleted,
   vocabularyReviewed,
   gamePlayed,
   practiceCompleted,
@@ -65,6 +66,8 @@ extension LearningEventTypeX on LearningEventType {
     switch (this) {
       case LearningEventType.vocabularyAdded:
         return 'vocabulary_added';
+      case LearningEventType.vocabularyDeleted:
+        return 'vocabulary_deleted';
       case LearningEventType.vocabularyReviewed:
         return 'vocabulary_reviewed';
       case LearningEventType.gamePlayed:
@@ -82,6 +85,8 @@ extension LearningEventTypeX on LearningEventType {
     switch (value) {
       case 'vocabulary_added':
         return LearningEventType.vocabularyAdded;
+      case 'vocabulary_deleted':
+        return LearningEventType.vocabularyDeleted;
       case 'vocabulary_reviewed':
         return LearningEventType.vocabularyReviewed;
       case 'game_played':
