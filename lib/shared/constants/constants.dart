@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:LingoMate/theme/app_theme.dart';
 
 const Color primary = Color(0xFF283593);
 const Color secondary = Color(0xFF2979ff);
@@ -93,30 +94,15 @@ class GradientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<LinguliaColors>();
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            /*Color(0xFF48C6EF), // Light blue color
-            Color(0xFF6F86D6), // Slightly darker blue
-            Color(0xFF7A4EFA), // Purple color*/
-
-            /*Color(0xFFB3E5FC),
-            Color(0xFFFFAB91),
-            Color(0xFFC8E6C9),*/
-
-            Color(0xFF42A5F5), //electric blue
-            Color(0xFFCDDC39), ///lime green
-
-            /*Color(0xFF2E7D32), //forest Green:
-            Color(0xFFB26500), //rust
-            Color(0xFFFFA726), //amber*/
-
-
-            /*Color(0xFFE57373), //dusty Rose
-            Color(0xFF3949AB),*/ //deep Indigo
+            colors?.gradientTop ?? const Color(0xFF1A0533),
+            colors?.gradientBottom ?? const Color(0xFF0B0118),
           ],
         ),
       ),

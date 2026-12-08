@@ -59,8 +59,7 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.indigoAccent,
-        title: Text('Phrase History'),
+        title: const Text('Phrase History'),
         actions: [
           IconButton(
             icon: Icon(Icons.download),
@@ -102,7 +101,7 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
                                   style: TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.bold,
-                                    color: Colors.indigoAccent,
+                                    color: Theme.of(context).colorScheme.primary,
                                   ),
                                 ),
                                 SizedBox(height: 4),

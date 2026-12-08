@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/core/auth/auth_gate.dart';
-import 'package:LingoMate/core/theme/theme_wiring.dart';
 import 'package:LingoMate/features/auth/forgot_password_screen.dart';
 import 'package:LingoMate/features/auth/login_screen.dart';
 import 'package:LingoMate/features/auth/registration_page.dart';
@@ -12,10 +11,13 @@ import 'package:LingoMate/features/phrase_management/phrase_management_screen.da
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/main_shell.dart';
+import 'package:LingoMate/features/shell/retention_placeholder.dart';
 import 'package:LingoMate/app/app_globals.dart';
+import 'package:LingoMate/theme/theme_controller.dart';
 
-/// Root MaterialApp. Theme wiring uses [themeController] placeholder until
-/// PR #2 (`lib/theme/theme_controller.dart`) is merged — then swap the import.
+/// Root MaterialApp wired to Cosmic/Aurora [themeController].
 class LinguliaApp extends StatelessWidget {
   const LinguliaApp({
     super.key,
@@ -31,19 +33,46 @@ class LinguliaApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: themeController,
       builder: (context, _) {
+        // Web screenshot helpers: /?theme=cosmic&mode=dark&screen=play
+        // Preview screens skip AuthGate so CI/media capture works unsigned.
+        final preview = themeController.previewScreen;
+        Widget home;
+        switch (preview) {
+          case 'settings':
+            home = const AppSettings();
+            break;
+          case 'play':
+            home = const GamesHubPlaceholder();
+            break;
+          case 'remember':
+            home = const RetentionPlaceholder();
+            break;
+          case 'shell':
+          case 'home':
+            home = const MainShell();
+            break;
+          default:
+            home = WelcomeScreen(firebaseInitialized: firebaseInitialized);
+        }
+
         return MaterialApp(
           navigatorKey: navigatorKey,
           debugShowCheckedModeBanner: false,
           theme: themeController.lightTheme,
           darkTheme: themeController.darkTheme,
           themeMode: themeController.mode,
-          home: WelcomeScreen(firebaseInitialized: firebaseInitialized),
+          home: home,
           routes: {
             WelcomeScreen.id: (context) =>
                 WelcomeScreen(firebaseInitialized: firebaseInitialized),
+            // Legacy Home route opens Learn · Play · Remember shell.
             HomeScreen.id: (context) => AuthGate(
                   firebaseInitialized: firebaseInitialized,
-                  child: HomeScreen(),
+                  child: const MainShell(),
+                ),
+            MainShell.id: (context) => AuthGate(
+                  firebaseInitialized: firebaseInitialized,
+                  child: const MainShell(),
                 ),
             LoginScreen.id: (context) => firebaseInitialized
                 ? LoginScreen()
@@ -74,7 +103,7 @@ class LinguliaApp extends StatelessWidget {
                 ),
             AppSettings.id: (context) => AuthGate(
                   firebaseInitialized: firebaseInitialized,
-                  child: AppSettings(),
+                  child: const AppSettings(),
                 ),
             TranslationsPage.id: (context) => AuthGate(
                   firebaseInitialized: firebaseInitialized,

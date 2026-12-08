@@ -246,3 +246,24 @@ LinguliaColors linguliaColorsOf(BuildContext context) {
         mutedText: Colors.grey,
       );
 }
+
+/// Shared spacing / radius tokens aligned with architecture mockups.
+class LinguliaTokens {
+  static const double spaceXs = 4;
+  static const double spaceSm = 8;
+  static const double spaceMd = 16;
+  static const double spaceLg = 24;
+  static const double spaceXl = 32;
+
+  static const double radiusSm = 12;
+  static const double radiusMd = 16;
+  static const double radiusLg = 24;
+  static const double radiusPill = 28;
+
+  /// Architecture / Cosmic dark board accents (also in [LinguliaThemes]).
+  static const Color cosmicPrimary = Color(0xFFB026FF);
+  static const Color cosmicSecondary = Color(0xFF5B8CFF);
+  static const Color cosmicScaffold = Color(0xFF0B0118);
+  static const Color auroraPrimary = Color(0xFF9B6DFF);
+  static const Color auroraScaffold = Color(0xFF161022);
+}

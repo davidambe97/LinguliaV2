@@ -6,16 +6,21 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:water_drop_nav_bar/water_drop_nav_bar.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
 import 'package:LingoMate/features/services/home_notification.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/shared/repositories/adapters/legacy_phrase_vocabulary_repository.dart';
+import 'package:LingoMate/theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
   static const String id = 'Home';
+
+  const HomeScreen({super.key, this.embeddedInShell = false});
+
+  /// When true, Learn tab content only (shell owns bottom navigation).
+  final bool embeddedInShell;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -27,7 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final LegacyPhraseVocabularyRepository _vocabularyRepository =
       LegacyPhraseVocabularyRepository();
   late CollectionReference _phrasesCollection;
-  String _currentTitle = "Memento Meminisse";
+  String _currentTitle = 'Lingulia';
   Timer? _timer;
   bool _isFirstTitle = true;
   late BannerAd _bannerAd;
@@ -261,10 +266,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _startTitleSwitch() {
-    _timer = Timer.periodic(Duration(seconds: 20), (timer) {
+    _timer = Timer.periodic(const Duration(seconds: 20), (timer) {
       setState(() {
         _isFirstTitle = !_isFirstTitle;
-        _currentTitle = _isFirstTitle ? "Memento Meminisse" : "Remember to Remember";
+        _currentTitle =
+            _isFirstTitle ? 'Lingulia' : 'Learn · Play · Remember';
       });
     });
   }
@@ -324,7 +330,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   },
                   child: Chip(
                     label: Text('${entry.key} (${entry.value})'),
-                    backgroundColor: Colors.indigoAccent.withOpacity(0.1),
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.12),
                   ),
                 )).toList(),
               ),
@@ -490,11 +499,11 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         builder: (context) {
           return AlertDialog(
-            title: Text('Welcome to Memoria!'),
-            content: Text(
-              'Welcome to Memoria, a language learning app where you can learn new phrases by having them sent back to you daily as notifications. '
+            title: const Text('Welcome to Lingulia!'),
+            content: const Text(
+              'Welcome to Lingulia, a language learning app where you can learn new phrases by having them sent back to you daily as notifications. '
                   'This will create repetition of the words and, in time, allow you to know and grasp the words on your own! '
-                  'To begin, simply start adding phrases to your collection. You can now create different language lists to organize your learning! Happy Learning! :)',
+                  'To begin, simply start adding phrases to your collection. You can now create different language lists to organize your learning! Happy Learning!',
             ),
             actions: [
               TextButton(
@@ -511,73 +520,43 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  int _selectedIndex = 1;
-
-  void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
-    switch (index) {
-      case 0:
-        Navigator.pushReplacementNamed(context, PhraseManagementScreen.id);
-        break;
-      case 1:
-        break;
-      case 2:
-        Navigator.pushReplacementNamed(context, AppSettings.id);
-        break;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
+    final scheme = Theme.of(context).colorScheme;
+    final colors = linguliaColorsOf(context);
 
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
-          automaticallyImplyLeading: false,
-          backgroundColor: Colors.indigoAccent,
-          title: Text(
-            _currentTitle,
-            style: TextStyle(color: Colors.white),
-          ),
+          automaticallyImplyLeading: !widget.embeddedInShell,
+          title: Text(_currentTitle),
           actions: <Widget>[
-            GestureDetector(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8.0),
-                child: Icon(
-                  Icons.g_translate_rounded,
-                  color: Colors.white,
-                ),
-              ),
-              onTap: () {
+            IconButton(
+              tooltip: 'Translate & add',
+              icon: const Icon(Icons.add_circle_outline),
+              onPressed: () {
+                Navigator.pushNamed(context, PhraseManagementScreen.id);
+              },
+            ),
+            IconButton(
+              tooltip: 'Translations',
+              icon: const Icon(Icons.g_translate_rounded),
+              onPressed: () {
                 Navigator.pushNamed(context, TranslationsPage.id);
                 _showInterstitialAd();
               },
             ),
-          ],
-        ),
-        bottomNavigationBar: WaterDropNavBar(
-          backgroundColor: Colors.white,
-          onItemSelected: _onItemTapped,
-          selectedIndex: _selectedIndex,
-          barItems: [
-            BarItem(
-              filledIcon: Icons.add_circle,
-              outlinedIcon: Icons.add_circle_outline_rounded,
-            ),
-            BarItem(
-              filledIcon: Icons.home,
-              outlinedIcon: Icons.home_outlined,
-            ),
-            BarItem(
-              filledIcon: Icons.menu_open_sharp,
-              outlinedIcon: Icons.menu,
-            ),
+            if (widget.embeddedInShell)
+              IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () {
+                  Navigator.pushNamed(context, AppSettings.id);
+                },
+              ),
           ],
         ),
         body: Column(
@@ -612,27 +591,27 @@ class _HomeScreenState extends State<HomeScreen> {
                         controller: _phraseController,
                         decoration: InputDecoration(
                           labelText: 'Enter your phrase',
-                          labelStyle: TextStyle(color: Colors.indigoAccent),
-                          fillColor: Colors.white,
+                          labelStyle: TextStyle(color: scheme.primary),
+                          fillColor: colors.cardFill,
                           filled: true,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(13),
                             borderSide: BorderSide(
-                              color: Colors.indigoAccent,
+                              color: scheme.primary,
                               width: 2,
                             ),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(13),
                             borderSide: BorderSide(
-                              color: Colors.indigoAccent,
+                              color: scheme.primary,
                               width: 2,
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(13),
                             borderSide: BorderSide(
-                              color: Colors.indigoAccent,
+                              color: scheme.primary,
                               width: 2,
                             ),
                           ),
@@ -645,7 +624,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Container(
                     width: screenWidth * 0.12,
                     decoration: BoxDecoration(
-                      color: Colors.indigoAccent,
+                      color: scheme.primary,
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(
                         color: Colors.white,
@@ -654,7 +633,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.indigoAccent.withOpacity(0.5),
+                          color: scheme.primary.withValues(alpha: 0.45),
                           spreadRadius: 2,
                           blurRadius: 5,
                           offset: Offset(0, 3),
@@ -694,13 +673,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                     color: Colors.grey.shade300,
                                     borderRadius: BorderRadius.circular(25),
                                     border: Border.all(
-                                      color: Colors.indigoAccent,
+                                      color: scheme.primary,
                                       width: 1,
                                     ),
                                   ),
                                   child: Icon(
                                     Icons.add,
-                                    color: Colors.indigoAccent,
+                                    color: scheme.primary,
                                     size: 20,
                                   ),
                                 ),
@@ -724,17 +703,17 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: Container(
                                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                 decoration: BoxDecoration(
-                                  color: isSelected ? Colors.indigoAccent : Colors.white,
+                                  color: isSelected ? scheme.primary : colors.cardFill,
                                   borderRadius: BorderRadius.circular(25),
                                   border: Border.all(
-                                    color: Colors.indigoAccent,
+                                    color: scheme.primary,
                                     width: 2,
                                   ),
                                 ),
                                 child: Text(
                                   language,
                                   style: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.indigoAccent,
+                                    color: isSelected ? scheme.onPrimary : scheme.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -822,13 +801,13 @@ class _HomeScreenState extends State<HomeScreen> {
                             }
 
                             return Card(
-                              color: Colors.white,
+                              color: colors.cardFill,
                               elevation: 4,
                               margin: EdgeInsets.symmetric(vertical: 8, horizontal: 16),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(15),
                                 side: BorderSide(
-                                  color: Colors.indigoAccent,
+                                  color: scheme.primary,
                                   width: 2,
                                 ),
                               ),
@@ -843,7 +822,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         Container(
                                           padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                           decoration: BoxDecoration(
-                                            color: Colors.indigoAccent,
+                                            color: scheme.primary,
                                             borderRadius: BorderRadius.circular(12),
                                           ),
                                           child: Text(
@@ -862,7 +841,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                             style: TextStyle(
                                               fontSize: 18,
                                               fontWeight: FontWeight.bold,
-                                              color: Colors.black87,
+                                              color: scheme.onSurface,
                                             ),
                                           ),
                                         ),
@@ -927,7 +906,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   child: CircularProgressIndicator(
                                                     strokeWidth: 2,
                                                     valueColor: AlwaysStoppedAnimation<Color>(
-                                                      Colors.indigoAccent,
+                                                      scheme.primary,
                                                     ),
                                                   ),
                                                 ),

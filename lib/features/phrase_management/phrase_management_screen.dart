@@ -1,12 +1,8 @@
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:water_drop_nav_bar/water_drop_nav_bar.dart';
-
-import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/home/home_screen.dart';
 
 class PhraseManagementScreen extends StatefulWidget {
@@ -26,7 +22,6 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   String _translatedText = '';
   String _selectedLanguage = "en"; // Default language
   final apiKey = "AIzaSyCjL69fqRRLfHcLcWxUy9jzINKeMrGOJI0"; // Access API key securely
-  int _selectedIndex = 0;
 
   @override
   void initState() {
@@ -162,48 +157,22 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   }
 
 
-  void _onItemTapped(int index) {
-    setState(() {
-      _selectedIndex = index;
-    });
-    switch (index) {
-      case 0:
-        break;
-      case 1:
-        Navigator.pushReplacementNamed(context, HomeScreen.id);
-        break;
-      case 2:
-        Navigator.pushReplacementNamed(context, AppSettings.id);
-        break;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Text('Translate and Add Phrase', style: TextStyle(color: CupertinoColors.white)),
-        backgroundColor: Colors.indigoAccent,
-      ),
-      bottomNavigationBar: WaterDropNavBar(
-        backgroundColor: Colors.white,
-        onItemSelected: _onItemTapped,
-        selectedIndex: _selectedIndex,
-        barItems: [
-          BarItem(
-            filledIcon: Icons.add_circle,
-            outlinedIcon: Icons.add_circle_outline_rounded,
-          ),
-          BarItem(
-            filledIcon: Icons.home,
-            outlinedIcon: Icons.home_outlined,
-          ),
-          BarItem(
-            filledIcon: Icons.menu_open_sharp,
-            outlinedIcon: Icons.menu,
-          ),
-        ],
+        title: const Text('Translate and Add Phrase'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            } else {
+              Navigator.pushReplacementNamed(context, HomeScreen.id);
+            }
+          },
+        ),
       ),
       body: SingleChildScrollView(
         child: Padding(
