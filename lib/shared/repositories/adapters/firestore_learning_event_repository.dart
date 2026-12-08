@@ -15,48 +15,50 @@ class FirestoreLearningEventRepository implements LearningEventRepository {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
-  String get _uid {
-    final user = _auth.currentUser;
-    if (user == null) {
+  String _resolveUid(String? uid) {
+    final resolved = uid ?? _auth.currentUser?.uid;
+    if (resolved == null || resolved.isEmpty) {
       throw StateError(
         'FirestoreLearningEventRepository requires a signed-in user',
       );
     }
-    return user.uid;
+    return resolved;
   }
 
-  CollectionReference<Map<String, dynamic>> get _collection {
+  CollectionReference<Map<String, dynamic>> _collection(String? uid) {
     return _firestore
         .collection('users')
-        .doc(_uid)
+        .doc(_resolveUid(uid))
         .collection('learning_events');
   }
 
   @override
-  Future<String> append(LearningEvent event) async {
-    final ref = event.id.isEmpty ? _collection.doc() : _collection.doc(event.id);
-    final toWrite = LearningEvent(
+  Future<String> append(LearningEvent event, {String? uid}) async {
+    final col = _collection(uid);
+    final ref = event.id.isEmpty ? col.doc() : col.doc(event.id);
+    // Omit client createdAt so Firestore serverTimestamp orders reliably.
+    final payload = LearningEvent(
       id: ref.id,
       type: event.type,
       vocabularyId: event.vocabularyId,
       sessionId: event.sessionId,
       payload: event.payload,
-      createdAt: event.createdAt ?? DateTime.now(),
-    );
-    await ref.set(toWrite.toFirestore(), SetOptions(merge: true));
+      createdAt: null,
+    ).toFirestore();
+    await ref.set(payload, SetOptions(merge: true));
     return ref.id;
   }
 
   @override
-  Future<LearningEvent?> getById(String eventId) async {
-    final snap = await _collection.doc(eventId).get();
+  Future<LearningEvent?> getById(String eventId, {String? uid}) async {
+    final snap = await _collection(uid).doc(eventId).get();
     if (!snap.exists || snap.data() == null) return null;
     return LearningEvent.fromFirestore(snap.id, snap.data()!);
   }
 
   @override
-  Stream<List<LearningEvent>> watchRecent({int limit = 50}) {
-    return _collection
+  Stream<List<LearningEvent>> watchRecent({int limit = 50, String? uid}) {
+    return _collection(uid)
         .orderBy('createdAt', descending: true)
         .limit(limit)
         .snapshots()
@@ -68,8 +70,8 @@ class FirestoreLearningEventRepository implements LearningEventRepository {
   }
 
   @override
-  Future<List<LearningEvent>> listRecent({int limit = 50}) async {
-    final snap = await _collection
+  Future<List<LearningEvent>> listRecent({int limit = 50, String? uid}) async {
+    final snap = await _collection(uid)
         .orderBy('createdAt', descending: true)
         .limit(limit)
         .get();
@@ -79,8 +81,8 @@ class FirestoreLearningEventRepository implements LearningEventRepository {
   }
 
   @override
-  Future<int> countApprox({int limit = 500}) async {
-    final snap = await _collection.limit(limit).get();
+  Future<int> countApprox({int limit = 500, String? uid}) async {
+    final snap = await _collection(uid).limit(limit).get();
     return snap.docs.length;
   }
 }

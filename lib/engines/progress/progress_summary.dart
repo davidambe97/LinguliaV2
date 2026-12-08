@@ -7,6 +7,7 @@ class ProgressSummary {
     this.learningAboveZero = 0,
     this.recentEventCount = 0,
     this.signedIn = false,
+    this.unavailable = false,
   });
 
   final int vocabularyCount;
@@ -21,5 +22,13 @@ class ProgressSummary {
   final int recentEventCount;
   final bool signedIn;
 
+  /// True when a signed-in summary read failed (do not treat zeros as real).
+  final bool unavailable;
+
   static const empty = ProgressSummary();
+
+  static const ProgressSummary signedInUnavailable = ProgressSummary(
+    signedIn: true,
+    unavailable: true,
+  );
 }

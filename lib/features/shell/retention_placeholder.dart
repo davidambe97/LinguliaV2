@@ -8,8 +8,20 @@ import 'package:LingoMate/theme/app_theme.dart';
 /// Remember tab — Progress dashboard (Phase 5) + Retention placeholder.
 ///
 /// Does not replace Home / Learn phrase list.
-class RetentionPlaceholder extends StatelessWidget {
+class RetentionPlaceholder extends StatefulWidget {
   const RetentionPlaceholder({super.key});
+
+  @override
+  State<RetentionPlaceholder> createState() => RetentionPlaceholderState();
+}
+
+class RetentionPlaceholderState extends State<RetentionPlaceholder> {
+  final GlobalKey<ProgressDashboardSectionState> _progressKey =
+      GlobalKey<ProgressDashboardSectionState>();
+
+  void refreshProgress() {
+    _progressKey.currentState?.refresh();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +45,7 @@ class RetentionPlaceholder extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [
-            const ProgressDashboardSection(),
+            ProgressDashboardSection(key: _progressKey),
             const SizedBox(height: LinguliaTokens.spaceLg),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
