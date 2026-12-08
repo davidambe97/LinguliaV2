@@ -87,7 +87,12 @@ void main() async {
     debugPrint('Startup prefs/notifications skipped: $e\n$st');
   }
 
-  await themeController.load();
+  try {
+    await themeController.load();
+  } catch (e, st) {
+    debugPrint(
+        'themeController.load failed; continuing with defaults: $e\n$st');
+  }
 
   runApp(
     LanguageLearning(
@@ -119,12 +124,15 @@ class LanguageLearning extends StatelessWidget {
           darkTheme: themeController.darkTheme,
           themeMode: themeController.mode,
           home: themeController.previewScreen == 'settings'
-              ? AppSettings()
+              ? AppSettings(firebaseInitialized: firebaseInitialized)
               : WelcomeScreen(firebaseInitialized: firebaseInitialized),
           routes: {
             WelcomeScreen.id: (context) =>
                 WelcomeScreen(firebaseInitialized: firebaseInitialized),
-            HomeScreen.id: (context) => HomeScreen(),
+            HomeScreen.id: (context) => _authRequiredScreen(
+                  firebaseInitialized: firebaseInitialized,
+                  builder: () => HomeScreen(),
+                ),
             LoginScreen.id: (context) => firebaseInitialized
                 ? LoginScreen()
                 : const ServiceUnavailableScreen(
@@ -134,17 +142,53 @@ class LanguageLearning extends StatelessWidget {
                   ),
             NotificationSettingsScreen.id: (context) =>
                 NotificationSettingsScreen(),
-            RegistrationPage.id: (context) => RegistrationPage(),
-            PhraseManagementScreen.id: (context) => PhraseManagementScreen(),
-            AppSettings.id: (context) => AppSettings(),
+            RegistrationPage.id: (context) => firebaseInitialized
+                ? RegistrationPage()
+                : const ServiceUnavailableScreen(
+                    title: 'Registration unavailable',
+                    message: 'Firebase is not available in this build.',
+                  ),
+            PhraseManagementScreen.id: (context) => _authRequiredScreen(
+                  firebaseInitialized: firebaseInitialized,
+                  builder: () => PhraseManagementScreen(),
+                ),
+            AppSettings.id: (context) =>
+                AppSettings(firebaseInitialized: firebaseInitialized),
             TranslationsPage.id: (context) => TranslationsPage(),
-            PhraseHistoryScreen.id: (context) => PhraseHistoryScreen(),
-            ForgotPasswordScreen.id: (context) => ForgotPasswordScreen(),
+            PhraseHistoryScreen.id: (context) => _authRequiredScreen(
+                  firebaseInitialized: firebaseInitialized,
+                  builder: () => PhraseHistoryScreen(),
+                ),
+            ForgotPasswordScreen.id: (context) => firebaseInitialized
+                ? ForgotPasswordScreen()
+                : const ServiceUnavailableScreen(
+                    title: 'Password reset unavailable',
+                    message: 'Firebase is not available in this build.',
+                  ),
           },
         );
       },
     );
   }
+}
+
+Widget _authRequiredScreen({
+  required bool firebaseInitialized,
+  required Widget Function() builder,
+}) {
+  if (!firebaseInitialized) {
+    return const ServiceUnavailableScreen(
+      title: 'Unavailable',
+      message: 'Firebase is not available in this build.',
+    );
+  }
+  if (FirebaseAuth.instance.currentUser == null) {
+    return const ServiceUnavailableScreen(
+      title: 'Sign in required',
+      message: 'Please sign in to open this screen.',
+    );
+  }
+  return builder();
 }
 
 class ServiceUnavailableScreen extends StatelessWidget {

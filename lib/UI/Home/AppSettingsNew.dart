@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
@@ -16,6 +17,10 @@ import 'PhraseManagement.dart';
 class AppSettings extends StatefulWidget {
   static const id = 'AppSettings';
 
+  const AppSettings({super.key, this.firebaseInitialized = true});
+
+  final bool firebaseInitialized;
+
   @override
   State<AppSettings> createState() => _AppSettingsState();
 }
@@ -23,15 +28,35 @@ class AppSettings extends StatefulWidget {
 class _AppSettingsState extends State<AppSettings> {
   int _selectedIndex = 2;
 
+  bool get _signedIn =>
+      widget.firebaseInitialized && FirebaseAuth.instance.currentUser != null;
+
+  void _requireSignIn() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Sign in to use this section.'),
+        duration: Duration(seconds: 3),
+      ),
+    );
+  }
+
   void _onItemTapped(int index) {
     setState(() {
       _selectedIndex = index;
     });
     switch (index) {
       case 0:
+        if (!_signedIn) {
+          _requireSignIn();
+          return;
+        }
         Navigator.pushReplacementNamed(context, PhraseManagementScreen.id);
         break;
       case 1:
+        if (!_signedIn) {
+          _requireSignIn();
+          return;
+        }
         Navigator.pushReplacementNamed(context, HomeScreen.id);
         break;
       case 2:
@@ -132,12 +157,20 @@ class _AppSettingsState extends State<AppSettings> {
               const Divider(height: 32, thickness: 1),
               _buildSectionHeader(context, 'Account Management'),
               _buildSettingsTile(context, 'Account Details', Icons.person, () {
+                if (!_signedIn) {
+                  _requireSignIn();
+                  return;
+                }
                 Navigator.push(
                     context,
                     MaterialPageRoute(
                         builder: (context) => AccountDetailsScreen()));
               }),
               _buildSettingsTile(context, 'Recovery', Icons.restore, () {
+                if (!widget.firebaseInitialized) {
+                  _requireSignIn();
+                  return;
+                }
                 Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -158,6 +191,10 @@ class _AppSettingsState extends State<AppSettings> {
                     MaterialPageRoute(builder: (context) => HelpSection()));
               }),
               _buildSettingsTile(context, 'Delete Account', Icons.delete, () {
+                if (!_signedIn) {
+                  _requireSignIn();
+                  return;
+                }
                 Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -167,6 +204,10 @@ class _AppSettingsState extends State<AppSettings> {
               _buildSectionHeader(context, 'History'),
               _buildSettingsTile(context, 'View All Phrases', Icons.history,
                   () {
+                if (!_signedIn) {
+                  _requireSignIn();
+                  return;
+                }
                 Navigator.push(
                     context,
                     MaterialPageRoute(

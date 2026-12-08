@@ -12,6 +12,8 @@ class ThemeController extends ChangeNotifier {
 
   LinguliaThemeFamily _family = LinguliaThemeFamily.cosmic;
   ThemeMode _mode = ThemeMode.system;
+  Future<void> _writeQueue = Future.value();
+  int _writeGeneration = 0;
 
   /// Optional first-route hint for web preview screenshots (`?screen=settings`).
   String? previewScreen;
@@ -26,13 +28,19 @@ class ThemeController extends ChangeNotifier {
       LinguliaThemes.themeFor(family: _family, brightness: Brightness.dark);
 
   Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    _family = LinguliaThemeFamilyX.fromStorage(prefs.getString(_familyKey));
-    final modeName = prefs.getString(_modeKey);
-    _mode = ThemeMode.values.firstWhere(
-      (m) => m.name == modeName,
-      orElse: () => ThemeMode.system,
-    );
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _family = LinguliaThemeFamilyX.fromStorage(prefs.getString(_familyKey));
+      final modeName = prefs.getString(_modeKey);
+      _mode = ThemeMode.values.firstWhere(
+        (m) => m.name == modeName,
+        orElse: () => ThemeMode.system,
+      );
+    } catch (e, st) {
+      debugPrint('ThemeController.load failed; using defaults: $e\n$st');
+      _family = LinguliaThemeFamily.cosmic;
+      _mode = ThemeMode.system;
+    }
 
     // Web preview helpers: /?theme=cosmic&mode=dark&screen=settings
     if (kIsWeb) {
@@ -52,19 +60,39 @@ class ThemeController extends ChangeNotifier {
   }
 
   Future<void> setFamily(LinguliaThemeFamily family) async {
-    if (_family == family) return;
     _family = family;
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_familyKey, family.storageKey);
+    await _persistLatest();
   }
 
   Future<void> setMode(ThemeMode mode) async {
-    if (_mode == mode) return;
     _mode = mode;
     notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_modeKey, mode.name);
+    await _persistLatest();
+  }
+
+  /// Serializes preference writes and always persists the latest in-memory state
+  /// so rapid selection changes (including reverting) cannot race.
+  Future<void> _persistLatest() {
+    final generation = ++_writeGeneration;
+    _writeQueue = _writeQueue.then((_) async {
+      if (generation != _writeGeneration) return;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (generation != _writeGeneration) return;
+        final familyOk = await prefs.setString(_familyKey, _family.storageKey);
+        final modeOk = await prefs.setString(_modeKey, _mode.name);
+        if (!familyOk || !modeOk) {
+          debugPrint(
+            'Theme preference write reported failure '
+            '(familyOk=$familyOk, modeOk=$modeOk).',
+          );
+        }
+      } catch (e, st) {
+        debugPrint('Theme preference write failed: $e\n$st');
+      }
+    });
+    return _writeQueue;
   }
 }
 
