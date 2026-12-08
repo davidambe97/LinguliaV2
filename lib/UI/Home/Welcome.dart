@@ -1,8 +1,7 @@
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:LingoMate/theme/app_theme.dart';
 import '../../const/constants.dart';
+import 'AppSettingsNew.dart';
 import 'Login.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -21,22 +20,23 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
-  void initState() {
-    super.initState();
-  }
-
-  @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final lingulia = linguliaColorsOf(context);
+
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        backgroundColor: Color(0xFF42A5F5),
-        title: Text(
-          'Remoria',
-          style: TextStyle(
-            color: whiteText,
+        title: const Text('Lingulia'),
+        actions: [
+          IconButton(
+            tooltip: 'Appearance & settings',
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () {
+              Navigator.of(context).pushNamed(AppSettings.id);
+            },
           ),
-        ),
+        ],
       ),
       body: GradientBackground(
         child: Column(
@@ -44,36 +44,55 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           children: <Widget>[
             if (!widget.firebaseInitialized)
               Container(
-                color: Colors.red.shade700,
+                color: scheme.error,
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                child: const Text(
-                  'Login blocked: no Firebase Web app. In Console for project '
-                  '903750963518 → Add app → Web, then share the web config '
-                  '(appId must be 1:…:web:…) or run flutterfire configure.',
-                  style: TextStyle(color: Colors.white, fontSize: 13),
+                child: Text(
+                  'Login blocked: Firebase is not initialized for this build.',
+                  style: TextStyle(color: scheme.onError, fontSize: 13),
                 ),
               ),
+            const SizedBox(height: 24),
             Center(
               child: Text(
-                subtitle,
+                'Learning Made Simple',
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
+                  color: scheme.onSurface.withValues(alpha: 0.95),
+                  fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ),
-            SizedBox(
-              height: 130,
+            const SizedBox(height: 8),
+            Center(
+              child: Text(
+                subtitleNoSpace,
+                style: TextStyle(
+                  color: lingulia.mutedText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
+            const SizedBox(height: 48),
             Padding(
               padding: const EdgeInsets.all(8.0),
               child: Container(
-                margin: EdgeInsets.only(bottom: 40),
+                margin: const EdgeInsets.only(bottom: 24),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: lingulia.heroAccent.withValues(alpha: 0.45),
+                      blurRadius: 28,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
                 child: CircleAvatar(
                   minRadius: 15,
                   maxRadius: 110,
+                  backgroundColor: lingulia.cardFill,
                   child: Image.asset(
                     'assets/image/globeLogo.png',
                     height: 240,
@@ -81,39 +100,42 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                 ),
               ),
             ),
-            SizedBox(height: 90),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: <Widget>[
-                Container(
-                  margin: EdgeInsets.only(top: 50),
-                  child: GestureDetector(
-                    child: Icon(
-                      Icons.menu_book_rounded,
-                      size: 60,
-                      color: Colors.white,
-                    ),
-                    onTap: () {
-                      if (!widget.firebaseInitialized) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Login unavailable: add a Firebase Web app in Console '
-                              '(project 903750963518 → Add app → Web). iOS/Android '
-                              'app IDs cannot be used for web preview login.',
-                            ),
-                            duration: Duration(seconds: 8),
-                          ),
-                        );
-                        return;
-                      }
-                      Navigator.of(context)
-                          .pushReplacementNamed(LoginScreen.id);
-                    },
-                  ),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: ElevatedButton(
+                onPressed: () {
+                  if (!widget.firebaseInitialized) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Login unavailable until Firebase is configured.',
+                        ),
+                        duration: Duration(seconds: 6),
+                      ),
+                    );
+                    return;
+                  }
+                  Navigator.of(context).pushReplacementNamed(LoginScreen.id);
+                },
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
                 ),
-              ],
+                child: const Text('Get Started'),
+              ),
             ),
+            TextButton(
+              onPressed: () {
+                if (!widget.firebaseInitialized) return;
+                Navigator.of(context).pushReplacementNamed(LoginScreen.id);
+              },
+              child: Text(
+                'I Already Have an Account',
+                style:
+                    TextStyle(color: scheme.onSurface.withValues(alpha: 0.85)),
+              ),
+            ),
+            const SizedBox(height: 28),
           ],
         ),
       ),
