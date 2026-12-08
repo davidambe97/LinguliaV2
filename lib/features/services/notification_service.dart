@@ -59,7 +59,11 @@ class NotificationService {
       final snapshot = await phrasesCollection.get();
 
       if (snapshot.docs.isNotEmpty) {
-        return snapshot.docs.map((doc) => doc.data()['phrase'] as String).toList();
+        return snapshot.docs
+            .where((doc) => doc.data()['archived'] != true)
+            .map((doc) => doc.data()['phrase'] as String)
+            .where((phrase) => phrase.trim().isNotEmpty)
+            .toList();
       }
     } catch (e) {
       print("Error fetching phrases: $e");

@@ -11,6 +11,8 @@ import 'package:LingoMate/features/services/home_notification.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
+import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
+import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/shared/repositories/adapters/legacy_phrase_vocabulary_repository.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -29,8 +31,11 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _phraseController = TextEditingController();
   final TextEditingController _languageController = TextEditingController();
-  final LegacyPhraseVocabularyRepository _vocabularyRepository =
-      LegacyPhraseVocabularyRepository();
+  /// Phase 4: phrase mutations go through Vocabulary Engine; list stream still
+  /// binds to legacy Firestore snapshots so existing Learn UI stays intact.
+  final VocabularyEngine _vocabularyEngine = DefaultVocabularyEngine();
+  LegacyPhraseVocabularyRepository get _vocabularyRepository =>
+      _vocabularyEngine.repository as LegacyPhraseVocabularyRepository;
   late CollectionReference _phrasesCollection;
   String _currentTitle = 'Lingulia';
   Timer? _timer;
@@ -76,11 +81,16 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     // Legacy phrase collection via adapter (same Firestore paths as before).
-    _phrasesCollection =
-        _vocabularyRepository.phrasesCollectionForCurrentUser();
-
-    _initializeLanguageCollections();
-    _loadLanguageList();
+    // Soft-guard for unsigned web preview (`/?screen=shell|home`).
+    if (FirebaseAuth.instance.currentUser != null) {
+      _phrasesCollection =
+          _vocabularyRepository.phrasesCollectionForCurrentUser();
+      _initializeLanguageCollections();
+      _loadLanguageList();
+    } else {
+      _phrasesCollection = FirebaseFirestore.instance.collection('_preview_noop');
+      _languageCollections['General'] = _phrasesCollection;
+    }
 
     // Initialize Ads
     _bannerAd = BannerAd(
@@ -245,18 +255,15 @@ class _HomeScreenState extends State<HomeScreen> {
         .replaceAll('&ndash;', '–'); // en dash
   }
 
-  Stream<QuerySnapshot> _getStreamForSelectedLanguage() {
-    if (_selectedLanguage == 'General') {
-      // For General, show all phrases from the main phrases collection
-      // This includes both old phrases (without language field) and new ones marked as General
-      return _phrasesCollection.snapshots();
-    } else {
-      // Ensure the collection exists for this language
-      if (!_languageCollections.containsKey(_selectedLanguage)) {
-        _createLanguageCollection(_selectedLanguage);
-      }
-      return _languageCollections[_selectedLanguage]!.snapshots();
+  Stream<QuerySnapshot>? _getStreamForSelectedLanguage() {
+    // Same legacy paths as before; routed through the vocabulary adapter.
+    if (FirebaseAuth.instance.currentUser == null) {
+      return null; // unsigned preview — show empty Learn chrome
     }
+    if (!_languageCollections.containsKey(_selectedLanguage)) {
+      _createLanguageCollection(_selectedLanguage);
+    }
+    return _vocabularyRepository.snapshotsForLanguage(_selectedLanguage);
   }
 
   void _saveLanguageList() async {
@@ -391,17 +398,20 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               TextButton(
                 onPressed: () async {
-                  // Delete all phrases for this language from its specific collection
-                  if (_languageCollections.containsKey(languageCode)) {
-                    final snapshot = await _languageCollections[languageCode]!.get();
-
-                    for (var doc in snapshot.docs) {
-                      await doc.reference.delete();
+                  // Drain the language collection (recheck) so concurrent adds
+                  // during removal are less likely to leave orphaned docs.
+                  for (var pass = 0; pass < 3; pass++) {
+                    final items = await _vocabularyEngine.repository
+                        .listForLanguage(languageCode, includeArchived: true);
+                    if (items.isEmpty) break;
+                    for (final item in items) {
+                      await _vocabularyEngine.delete(
+                        item.id,
+                        languageCode: languageCode,
+                      );
                     }
-
-                    // Remove the collection reference
-                    _languageCollections.remove(languageCode);
                   }
+                  _languageCollections.remove(languageCode);
 
                   setState(() {
                     _languageList.remove(languageCode);
@@ -442,44 +452,31 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
 
-      // Get the appropriate collection for the selected language
-      CollectionReference targetCollection;
-
-      if (_selectedLanguage == 'General') {
-        targetCollection = _phrasesCollection;
-      } else {
-        // Ensure the collection exists for this language
-        if (!_languageCollections.containsKey(_selectedLanguage)) {
-          _createLanguageCollection(_selectedLanguage);
-        }
-        targetCollection = _languageCollections[_selectedLanguage]!;
+      if (!_languageCollections.containsKey(_selectedLanguage)) {
+        _createLanguageCollection(_selectedLanguage);
       }
 
-      DocumentReference docRef = await targetCollection.add({
-        'phrase': phrase,
-        'language': _selectedLanguage, // This will be the list name (ES, FR, DE, General, etc.)
-        'timestamp': FieldValue.serverTimestamp(),
-      });
+      final created = await _vocabularyEngine.addManual(
+        surfaceForm: phrase,
+        languageCode: _selectedLanguage,
+        gloss: translation,
+      );
 
-      print('Phrase added successfully to $_selectedLanguage collection with ID: ${docRef.id}');
-      print('Current selected language: $_selectedLanguage');
-      print('Target collection path: ${targetCollection.path}');
+      print(
+        'Phrase added via VocabularyEngine to $_selectedLanguage '
+        'with ID: ${created.id}',
+      );
     } catch (error) {
       print('Failed to add phrase: $error');
     }
   }
 
   void _deletePhrase(String phraseId) {
-    // Delete from the appropriate collection
-    if (_selectedLanguage == 'General') {
-      _phrasesCollection.doc(phraseId).delete();
-    } else {
-      // Ensure the collection exists for this language
-      if (!_languageCollections.containsKey(_selectedLanguage)) {
-        _createLanguageCollection(_selectedLanguage);
-      }
-      _languageCollections[_selectedLanguage]!.doc(phraseId).delete();
-    }
+    // Hard-delete preserves existing Home swipe/delete behavior.
+    _vocabularyEngine.delete(
+      phraseId,
+      languageCode: _selectedLanguage,
+    );
   }
 
   @override
@@ -731,12 +728,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: StreamBuilder<QuerySnapshot>(
                 stream: _getStreamForSelectedLanguage(),
                 builder: (context, snapshot) {
-                  if (!snapshot.hasData) {
-                    return Center(child: CircularProgressIndicator());
-                  }
-
-                  print('Stream data: ${snapshot.data!.docs.length} documents found');
-                  if (snapshot.data!.docs.isEmpty) {
+                  Widget emptyLearnState() {
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -771,12 +763,29 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   }
 
+                  // Unsigned preview or waiting on first snapshot.
+                  if (FirebaseAuth.instance.currentUser == null) {
+                    return emptyLearnState();
+                  }
+                  if (!snapshot.hasData) {
+                    return Center(child: CircularProgressIndicator());
+                  }
+
+                  final docs = snapshot.data!.docs.where((doc) {
+                    final data = doc.data() as Map<String, dynamic>?;
+                    return data == null || data['archived'] != true;
+                  }).toList();
+                  print('Stream data: ${docs.length} documents found');
+                  if (docs.isEmpty) {
+                    return emptyLearnState();
+                  }
+
                   return Padding(
                     padding: const EdgeInsets.all(10.0),
                     child: ListView.builder(
-                      itemCount: snapshot.data!.docs.length,
+                      itemCount: docs.length,
                       itemBuilder: (context, index) {
-                        final phrase = snapshot.data!.docs[index];
+                        final phrase = docs[index];
                         final data = phrase.data() as Map<String, dynamic>?;
                         final phraseText = data?['phrase'] ?? 'No phrase';
                         final userTranslation = data?['translation'];

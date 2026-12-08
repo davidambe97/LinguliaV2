@@ -217,7 +217,14 @@ class _ScheduleNotificationsState extends State<ScheduleNotifications> {
 
     final snapshot = await phrasesCollection.get();
     if (snapshot.docs.isNotEmpty) {
-      return snapshot.docs.map((doc) => doc['phrase'] as String).toList();
+      return snapshot.docs
+          .where((doc) {
+            final data = doc.data();
+            return data['archived'] != true;
+          })
+          .map((doc) => doc['phrase'] as String)
+          .where((phrase) => phrase.trim().isNotEmpty)
+          .toList();
     }
     return [];
   }
