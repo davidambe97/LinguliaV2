@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
+import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/home_screen.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
 
 class PhraseManagementScreen extends StatefulWidget {
   static const id = 'PhraseManagementScreen';
@@ -15,10 +17,7 @@ class PhraseManagementScreen extends StatefulWidget {
 class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   final TextEditingController _inputController = TextEditingController();
   final TextEditingController _phraseController = TextEditingController();
-  late CollectionReference _phrasesCollection;
-/*
-  final CollectionReference _phrasesCollection = FirebaseFirestore.instance.collection('phrases');
-*/
+  final VocabularyEngine _vocabularyEngine = DefaultVocabularyEngine();
   String _translatedText = '';
   String _selectedLanguage = "en"; // Default language
   final apiKey = "AIzaSyCjL69fqRRLfHcLcWxUy9jzINKeMrGOJI0"; // Access API key securely
@@ -26,12 +25,6 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   @override
   void initState() {
     super.initState();
-    final String? userID = FirebaseAuth.instance.currentUser?.uid;
-
-    _phrasesCollection = FirebaseFirestore.instance
-        .collection('users')
-        .doc(userID)
-        .collection('phrases');
   }
 
   @override
@@ -123,23 +116,29 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
 
 
   void _addPhraseToFirebase() async {
-    // Ensure there is a translation before adding
-    String translatedText = _translatedText.trim();
+    // Preserve existing Translate & Add semantics: store the translated text
+    // as the phrase in the General list (via Vocabulary Engine → legacy paths).
+    final translatedText = _translatedText.trim();
 
     if (translatedText.isNotEmpty) {
       try {
-        final userId = "userID"; // Replace with actual user ID
-        await _phrasesCollection.add({
-          'phrase': translatedText,  // Add the translated text as the phrase
-          'translation': null,       // Set the translation field to null
-          'timestamp': FieldValue.serverTimestamp(),
-        });
+        if (FirebaseAuth.instance.currentUser == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Please sign in to add phrases.')),
+          );
+          return;
+        }
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Phrase added successfully!')),
+        await _vocabularyEngine.addManual(
+          surfaceForm: translatedText,
+          languageCode: 'General',
+          source: VocabularySource.translate,
         );
 
-        // Clear the input and translated text fields after adding
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Phrase added successfully!')),
+        );
+
         setState(() {
           _inputController.clear();
           _translatedText = '';
@@ -151,7 +150,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No translation to add.')),
+        const SnackBar(content: Text('No translation to add.')),
       );
     }
   }

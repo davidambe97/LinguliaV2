@@ -105,15 +105,45 @@ class VocabularyItem {
   }
 
   /// Legacy phrase write shape for dual-write period.
-  Map<String, dynamic> toLegacyPhraseFirestore() {
+  ///
+  /// Uses server timestamps to match Home's historical writes.
+  Map<String, dynamic> toLegacyPhraseFirestore({bool includeArchivedFlag = false}) {
     return {
       'phrase': surfaceForm,
       'language': languageCode,
       if (gloss != null) 'translation': gloss,
-      'timestamp': createdAt != null
-          ? createdAt!.millisecondsSinceEpoch
-          : DateTime.now().millisecondsSinceEpoch,
+      'timestamp': FieldValue.serverTimestamp(),
+      if (includeArchivedFlag) 'archived': false,
+      'updatedAt': FieldValue.serverTimestamp(),
     };
+  }
+
+  VocabularyItem copyWith({
+    String? id,
+    String? surfaceForm,
+    String? lemma,
+    String? gloss,
+    String? languageCode,
+    List<String>? collectionIds,
+    VocabularySource? source,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    String? legacyCollection,
+    bool clearGloss = false,
+    bool clearLemma = false,
+  }) {
+    return VocabularyItem(
+      id: id ?? this.id,
+      surfaceForm: surfaceForm ?? this.surfaceForm,
+      lemma: clearLemma ? null : (lemma ?? this.lemma),
+      gloss: clearGloss ? null : (gloss ?? this.gloss),
+      languageCode: languageCode ?? this.languageCode,
+      collectionIds: collectionIds ?? this.collectionIds,
+      source: source ?? this.source,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      legacyCollection: legacyCollection ?? this.legacyCollection,
+    );
   }
 
   static DateTime? _readDate(dynamic value) {
