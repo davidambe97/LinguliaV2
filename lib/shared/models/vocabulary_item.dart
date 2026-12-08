@@ -1,0 +1,165 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Unified vocabulary entry (Phase 2 model).
+///
+/// Maps from legacy phrase docs:
+/// - `phrase` → [surfaceForm]
+/// - `translation` → [gloss]
+/// - `language` / `{CODE}phrases` → [languageCode]
+/// - `timestamp` → [createdAt]
+class VocabularyItem {
+  const VocabularyItem({
+    required this.id,
+    required this.surfaceForm,
+    this.lemma,
+    this.gloss,
+    this.languageCode = 'General',
+    this.collectionIds = const [],
+    this.source = VocabularySource.manual,
+    this.createdAt,
+    this.updatedAt,
+    this.legacyCollection,
+  });
+
+  final String id;
+
+  /// Display / phrase text (legacy `phrase`).
+  final String surfaceForm;
+
+  /// Normalized lemma when available (future Vocabulary Engine).
+  final String? lemma;
+
+  /// Translation / sense gloss (legacy `translation`).
+  final String? gloss;
+
+  /// Language id; `General` for the legacy default list.
+  final String languageCode;
+
+  /// Membership in proposed `collections` docs.
+  final List<String> collectionIds;
+
+  final VocabularySource source;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
+
+  /// Original Firestore subcollection name when read via legacy adapter
+  /// (`phrases` or e.g. `ESphrases`).
+  final String? legacyCollection;
+
+  factory VocabularyItem.fromLegacyPhrase(
+    String id,
+    Map<String, dynamic> data, {
+    String languageCode = 'General',
+    String? legacyCollection,
+  }) {
+    return VocabularyItem(
+      id: id,
+      surfaceForm: (data['phrase'] as String?)?.trim() ?? '',
+      gloss: data['translation'] as String?,
+      languageCode: (data['language'] as String?) ?? languageCode,
+      source: VocabularySource.legacyPhrase,
+      createdAt: _readDate(data['timestamp'] ?? data['createdAt']),
+      updatedAt: _readDate(data['updatedAt']),
+      legacyCollection: legacyCollection,
+    );
+  }
+
+  factory VocabularyItem.fromFirestore(String id, Map<String, dynamic> data) {
+    final sourceName = data['source'] as String?;
+    return VocabularyItem(
+      id: id,
+      surfaceForm: (data['surfaceForm'] as String?) ??
+          (data['phrase'] as String?) ??
+          '',
+      lemma: data['lemma'] as String?,
+      gloss: (data['gloss'] as String?) ?? (data['translation'] as String?),
+      languageCode: (data['languageCode'] as String?) ??
+          (data['language'] as String?) ??
+          'General',
+      collectionIds: (data['collectionIds'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      source: VocabularySourceX.fromStorage(sourceName),
+      createdAt: _readDate(data['createdAt'] ?? data['timestamp']),
+      updatedAt: _readDate(data['updatedAt']),
+      legacyCollection: data['legacyCollection'] as String?,
+    );
+  }
+
+  /// Proposed `users/{uid}/vocabulary/{id}` shape (not written yet in Phase 2).
+  Map<String, dynamic> toProposedFirestore() {
+    return {
+      'surfaceForm': surfaceForm,
+      if (lemma != null) 'lemma': lemma,
+      if (gloss != null) 'gloss': gloss,
+      'languageCode': languageCode,
+      'collectionIds': collectionIds,
+      'source': source.storageKey,
+      'createdAt': createdAt != null
+          ? Timestamp.fromDate(createdAt!)
+          : FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      if (legacyCollection != null) 'legacyCollection': legacyCollection,
+    };
+  }
+
+  /// Legacy phrase write shape for dual-write period.
+  Map<String, dynamic> toLegacyPhraseFirestore() {
+    return {
+      'phrase': surfaceForm,
+      'language': languageCode,
+      if (gloss != null) 'translation': gloss,
+      'timestamp': createdAt != null
+          ? createdAt!.millisecondsSinceEpoch
+          : DateTime.now().millisecondsSinceEpoch,
+    };
+  }
+
+  static DateTime? _readDate(dynamic value) {
+    if (value is Timestamp) return value.toDate();
+    if (value is DateTime) return value;
+    if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+    return null;
+  }
+}
+
+enum VocabularySource {
+  manual,
+  importCsv,
+  translate,
+  aiPractice,
+  legacyPhrase,
+}
+
+extension VocabularySourceX on VocabularySource {
+  String get storageKey {
+    switch (this) {
+      case VocabularySource.manual:
+        return 'manual';
+      case VocabularySource.importCsv:
+        return 'import_csv';
+      case VocabularySource.translate:
+        return 'translate';
+      case VocabularySource.aiPractice:
+        return 'ai_practice';
+      case VocabularySource.legacyPhrase:
+        return 'legacy_phrase';
+    }
+  }
+
+  static VocabularySource fromStorage(String? value) {
+    switch (value) {
+      case 'import_csv':
+        return VocabularySource.importCsv;
+      case 'translate':
+        return VocabularySource.translate;
+      case 'ai_practice':
+        return VocabularySource.aiPractice;
+      case 'legacy_phrase':
+        return VocabularySource.legacyPhrase;
+      default:
+        return VocabularySource.manual;
+    }
+  }
+}
