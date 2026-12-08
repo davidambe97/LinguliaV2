@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:LingoMate/app/lingulia_app.dart';
 import 'package:LingoMate/core/config/app_env.dart';
-import 'package:LingoMate/core/theme/theme_wiring.dart';
 import 'package:LingoMate/features/services/notification_service.dart';
 import 'package:LingoMate/firebase_options.dart';
+import 'package:LingoMate/theme/theme_controller.dart';
 import 'package:flutter_native_timezone/flutter_native_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -80,8 +80,12 @@ void main() async {
     debugPrint('Startup prefs/notifications skipped: $e\n$st');
   }
 
-  // Placeholder until PR #2 ThemeController is merged.
-  await themeController.load();
+  try {
+    await themeController.load();
+  } catch (e, st) {
+    debugPrint(
+        'themeController.load failed; continuing with defaults: $e\n$st');
+  }
 
   runApp(
     LinguliaApp(
