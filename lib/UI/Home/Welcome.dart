@@ -8,7 +8,12 @@ import 'Login.dart';
 class WelcomeScreen extends StatefulWidget {
   static const String id = 'WelcomeScreen';
 
-  const WelcomeScreen({super.key});
+  const WelcomeScreen({
+    super.key,
+    this.firebaseInitialized = true,
+  });
+
+  final bool firebaseInitialized;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -37,6 +42,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            if (!widget.firebaseInitialized)
+              Container(
+                color: Colors.red.shade700,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: const Text(
+                  'Login blocked: no Firebase Web app. In Console for project '
+                  '903750963518 → Add app → Web, then share the web config '
+                  '(appId must be 1:…:web:…) or run flutterfire configure.',
+                  style: TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
             Center(
               child: Text(
                 subtitle,
@@ -77,7 +94,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       color: Colors.white,
                     ),
                     onTap: () {
-                      Navigator.of(context).pushReplacementNamed(LoginScreen.id);
+                      if (!widget.firebaseInitialized) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Login unavailable: add a Firebase Web app in Console '
+                              '(project 903750963518 → Add app → Web). iOS/Android '
+                              'app IDs cannot be used for web preview login.',
+                            ),
+                            duration: Duration(seconds: 8),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.of(context)
+                          .pushReplacementNamed(LoginScreen.id);
                     },
                   ),
                 ),
