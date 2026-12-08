@@ -15,8 +15,30 @@ import 'package:flutter/foundation.dart'
 /// );
 /// ```
 class DefaultFirebaseOptions {
+  static const String _webApiKey =
+      String.fromEnvironment('FIREBASE_WEB_API_KEY');
+  static const String _webAppId = String.fromEnvironment('FIREBASE_WEB_APP_ID');
+  static const String _webMessagingSenderId =
+      String.fromEnvironment('FIREBASE_WEB_MESSAGING_SENDER_ID');
+  static const String _webProjectId =
+      String.fromEnvironment('FIREBASE_WEB_PROJECT_ID');
+  static const String _webAuthDomain =
+      String.fromEnvironment('FIREBASE_WEB_AUTH_DOMAIN');
+  static const String _webStorageBucket =
+      String.fromEnvironment('FIREBASE_WEB_STORAGE_BUCKET');
+
   static FirebaseOptions get currentPlatform {
     if (kIsWeb) {
+      if (_webApiKey.isEmpty ||
+          _webAppId.isEmpty ||
+          _webMessagingSenderId.isEmpty ||
+          _webProjectId.isEmpty) {
+        throw UnsupportedError(
+          'DefaultFirebaseOptions are not configured for web. '
+          'Run flutterfire configure to add web values or pass '
+          '--dart-define FIREBASE_WEB_* values.',
+        );
+      }
       return web;
     }
     switch (defaultTargetPlatform) {
@@ -46,15 +68,13 @@ class DefaultFirebaseOptions {
     }
   }
 
-  /// Preview/web bootstrap using the existing Firebase project.
-  /// Replace with a real web app via `flutterfire configure` when ready.
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyAhJklR2YHpfpebe5aF0iUPzRoPcuTkOgs',
-    appId: '1:903750963518:android:8f3a6d3f9083ae08ce5c6f',
-    messagingSenderId: '903750963518',
-    projectId: 'central-octane-440120-e8',
-    authDomain: 'central-octane-440120-e8.firebaseapp.com',
-    storageBucket: 'central-octane-440120-e8.firebasestorage.app',
+    apiKey: _webApiKey,
+    appId: _webAppId,
+    messagingSenderId: _webMessagingSenderId,
+    projectId: _webProjectId,
+    authDomain: _webAuthDomain,
+    storageBucket: _webStorageBucket,
   );
 
   static const FirebaseOptions android = FirebaseOptions(
@@ -73,5 +93,4 @@ class DefaultFirebaseOptions {
     storageBucket: 'central-octane-440120-e8.firebasestorage.app',
     iosBundleId: 'davidambe.tsp.languageLearning',
   );
-
 }

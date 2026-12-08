@@ -20,7 +20,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
 
 final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
-FlutterLocalNotificationsPlugin();
+    FlutterLocalNotificationsPlugin();
 final navigatorKey = GlobalKey<NavigatorState>();
 
 Future<String> _getDeviceTimezone() async {
@@ -34,19 +34,23 @@ Future<String> _getDeviceTimezone() async {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  var firebaseInitialized = false;
+  var notificationsInitialized = false;
 
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
+    firebaseInitialized = true;
   } catch (e, st) {
-    debugPrint('Firebase.initializeApp failed; continuing for UI preview: $e\n$st');
+    debugPrint('Firebase.initializeApp failed: $e\n$st');
   }
 
   try {
     await NotificationService.init();
+    notificationsInitialized = true;
   } catch (e, st) {
-    debugPrint('NotificationService.init failed (expected on web): $e\n$st');
+    debugPrint('NotificationService.init failed: $e\n$st');
   }
 
   tz.initializeTimeZones();
@@ -64,8 +68,11 @@ void main() async {
     final startHour = prefs.getInt('startHour') ?? 8;
     final endHour = prefs.getInt('endHour') ?? 23;
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
+    final user = firebaseInitialized ? FirebaseAuth.instance.currentUser : null;
+    if (!notificationsInitialized) {
+      debugPrint(
+          'Skipping notification scheduling: notifications are unavailable.');
+    } else if (user != null) {
       await NotificationService.enableNotifications(
         user.uid,
         startHour: startHour,
@@ -79,21 +86,43 @@ void main() async {
     debugPrint('Startup prefs/notifications skipped: $e\n$st');
   }
 
-  runApp(LanguageLearning());
+  runApp(
+    LanguageLearning(
+      firebaseInitialized: firebaseInitialized,
+      notificationsInitialized: notificationsInitialized,
+    ),
+  );
 }
 
 class LanguageLearning extends StatelessWidget {
+  const LanguageLearning({
+    super.key,
+    required this.firebaseInitialized,
+    required this.notificationsInitialized,
+  });
+
+  final bool firebaseInitialized;
+  final bool notificationsInitialized;
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: navigatorKey, // you created it—use it
       debugShowCheckedModeBanner: false,
-      home: WelcomeScreen(),
+      home: WelcomeScreen(firebaseInitialized: firebaseInitialized),
       routes: {
-        WelcomeScreen.id: (context) => WelcomeScreen(),
+        WelcomeScreen.id: (context) =>
+            WelcomeScreen(firebaseInitialized: firebaseInitialized),
         HomeScreen.id: (context) => HomeScreen(),
-        LoginScreen.id: (context) => LoginScreen(),
-        NotificationSettingsScreen.id: (context) => NotificationSettingsScreen(),
+        LoginScreen.id: (context) => firebaseInitialized
+            ? LoginScreen()
+            : const ServiceUnavailableScreen(
+                title: 'Login unavailable',
+                message:
+                    'Firebase is not configured for this build. Configure web Firebase and restart the app.',
+              ),
+        NotificationSettingsScreen.id: (context) =>
+            NotificationSettingsScreen(),
         RegistrationPage.id: (context) => RegistrationPage(),
         PhraseManagementScreen.id: (context) => PhraseManagementScreen(),
         AppSettings.id: (context) => AppSettings(),
@@ -101,6 +130,33 @@ class LanguageLearning extends StatelessWidget {
         PhraseHistoryScreen.id: (context) => PhraseHistoryScreen(),
         ForgotPasswordScreen.id: (context) => ForgotPasswordScreen(),
       },
+    );
+  }
+}
+
+class ServiceUnavailableScreen extends StatelessWidget {
+  const ServiceUnavailableScreen({
+    super.key,
+    required this.title,
+    required this.message,
+  });
+
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            message,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
     );
   }
 }

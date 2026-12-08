@@ -8,7 +8,12 @@ import 'Login.dart';
 class WelcomeScreen extends StatefulWidget {
   static const String id = 'WelcomeScreen';
 
-  const WelcomeScreen({super.key});
+  const WelcomeScreen({
+    super.key,
+    this.firebaseInitialized = true,
+  });
+
+  final bool firebaseInitialized;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -77,7 +82,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       color: Colors.white,
                     ),
                     onTap: () {
-                      Navigator.of(context).pushReplacementNamed(LoginScreen.id);
+                      if (!widget.firebaseInitialized) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Login is unavailable until Firebase web config is set.',
+                            ),
+                          ),
+                        );
+                        return;
+                      }
+                      Navigator.of(context)
+                          .pushReplacementNamed(LoginScreen.id);
                     },
                   ),
                 ),

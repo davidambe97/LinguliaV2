@@ -1,10 +1,7 @@
-import 'dart:io';
 import 'package:csv/csv.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart'; // Import this package
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 class PhraseHistoryScreen extends StatefulWidget {
@@ -48,16 +45,11 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
       // Convert data to CSV format
       String csvContent = const ListToCsvConverter().convert(csvData);
 
-      // Step 3: Save CSV to a local file
-      final directory = await getApplicationDocumentsDirectory();
-      final filePath = '${directory.path}/phrases.csv';
-      final file = File(filePath);
-      await file.writeAsString(csvContent);
-
-      // Step 4: Share the file using ShareXFiles
-      final xFile = XFile(filePath, name: basename(filePath));
-      await Share.shareXFiles([xFile], text: 'Here is my phrases list!');
-
+      // Share CSV content directly to stay web-compatible.
+      await Share.share(
+        csvContent,
+        subject: 'Phrases export',
+      );
     } catch (e) {
       print('Error generating CSV file: $e');
     }
@@ -90,7 +82,8 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
             child: ListView.builder(
               itemCount: phrases.length,
               itemBuilder: (context, index) {
-                final phraseData = phrases[index].data() as Map<String, dynamic>?;
+                final phraseData =
+                    phrases[index].data() as Map<String, dynamic>?;
 
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8.0),
@@ -114,7 +107,8 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
                                 ),
                                 SizedBox(height: 4),
                                 Text(
-                                  phraseData?['translation'] ?? 'No translation',
+                                  phraseData?['translation'] ??
+                                      'No translation',
                                   style: TextStyle(
                                     fontSize: 16,
                                     color: Colors.grey[700],
