@@ -35,11 +35,19 @@ Future<String> _getDeviceTimezone() async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e, st) {
+    debugPrint('Firebase.initializeApp failed; continuing for UI preview: $e\n$st');
+  }
 
-  await NotificationService.init();
+  try {
+    await NotificationService.init();
+  } catch (e, st) {
+    debugPrint('NotificationService.init failed (expected on web): $e\n$st');
+  }
 
   tz.initializeTimeZones();
   final timezone = await _getDeviceTimezone();
@@ -51,20 +59,24 @@ void main() async {
     tz.setLocalLocation(tz.getLocation('UTC'));
   }
 
-  final prefs = await SharedPreferences.getInstance();
-  final startHour = prefs.getInt('startHour') ?? 8;
-  final endHour = prefs.getInt('endHour') ?? 23;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final startHour = prefs.getInt('startHour') ?? 8;
+    final endHour = prefs.getInt('endHour') ?? 23;
 
-  final user = FirebaseAuth.instance.currentUser;
-  if (user != null) {
-    await NotificationService.enableNotifications(
-      user.uid,
-      startHour: startHour,
-      endHour: endHour,
-      notificationsPerHour: 2,
-    );
-  } else {
-    debugPrint('No logged-in user yet; skipping notification scheduling.');
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      await NotificationService.enableNotifications(
+        user.uid,
+        startHour: startHour,
+        endHour: endHour,
+        notificationsPerHour: 2,
+      );
+    } else {
+      debugPrint('No logged-in user yet; skipping notification scheduling.');
+    }
+  } catch (e, st) {
+    debugPrint('Startup prefs/notifications skipped: $e\n$st');
   }
 
   runApp(LanguageLearning());
