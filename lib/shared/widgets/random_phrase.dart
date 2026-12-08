@@ -46,12 +46,16 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
           _firestore.collection('users').doc(user.uid).collection('phrases');
 
       QuerySnapshot snapshot = await _phrasesCollection.get();
+      final activeDocs = snapshot.docs.where((doc) {
+        final data = doc.data() as Map<String, dynamic>?;
+        return data == null || data['archived'] != true;
+      }).toList();
 
-      if (snapshot.docs.isNotEmpty) {
+      if (activeDocs.isNotEmpty) {
         Random random = Random();
-        int randomIndex = random.nextInt(snapshot.docs.length);
+        int randomIndex = random.nextInt(activeDocs.length);
 
-        var randomDoc = snapshot.docs[randomIndex];
+        var randomDoc = activeDocs[randomIndex];
         if (mounted) {
           setState(() {
             _randomPhrase = randomDoc['phrase'] ?? 'No phrase found';

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:LingoMate/core/config/firestore_paths.dart';
@@ -10,8 +13,8 @@ import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
 /// Adapts legacy `phrases` / `{CODE}phrases` collections to [VocabularyRepository].
 ///
 /// Home / Learn continue to work against these paths. When
-/// [dualWriteProposedVocabulary] is true, writes are also mirrored (best-effort)
-/// to `users/{uid}/vocabulary/{id}` using the same document id — additive only.
+/// [dualWriteProposedVocabulary] is true, writes are also mirrored (best-effort,
+/// non-blocking) to `users/{uid}/vocabulary/{id}` using the same document id.
 class LegacyPhraseVocabularyRepository implements VocabularyRepository {
   LegacyPhraseVocabularyRepository({
     FirebaseFirestore? firestore,
@@ -23,11 +26,14 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
-  /// Additive dual-write to proposed vocabulary path. Failures are swallowed
-  /// so legacy SoT never breaks.
+  /// Additive dual-write to proposed vocabulary path. Failures are logged and
+  /// swallowed so legacy SoT never breaks.
   final bool dualWriteProposedVocabulary;
 
-  String get _uid {
+  /// Soft cap for cross-language search scans (Phase 4; no UI yet).
+  static const int searchScanLimit = 200;
+
+  String _requireUid() {
     final user = _auth.currentUser;
     if (user == null) {
       throw StateError(
@@ -37,16 +43,16 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
     return user.uid;
   }
 
-  CollectionReference<Map<String, dynamic>> _collection(String languageCode) {
+  CollectionReference<Map<String, dynamic>> _collectionFor(
+    String uid,
+    String languageCode,
+  ) {
     final name = FirestorePaths.legacyCollectionName(languageCode);
-    return _firestore.collection('users').doc(_uid).collection(name);
+    return _firestore.collection('users').doc(uid).collection(name);
   }
 
-  CollectionReference<Map<String, dynamic>> get _proposedVocabulary {
-    return _firestore
-        .collection('users')
-        .doc(_uid)
-        .collection('vocabulary');
+  CollectionReference<Map<String, dynamic>> _proposedVocabularyFor(String uid) {
+    return _firestore.collection('users').doc(uid).collection('vocabulary');
   }
 
   VocabularyItem _fromDoc(
@@ -86,37 +92,67 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
         .toList();
   }
 
-  Future<void> _dualWriteSet(VocabularyItem item, String id) async {
+  void _logMirrorFailure(String op, Object error) {
+    debugPrint('Vocabulary dual-write $op failed (non-fatal): $error');
+  }
+
+  Future<void> _dualWriteSet(
+    String uid,
+    VocabularyItem item,
+    String id, {
+    bool clearGloss = false,
+    bool clearLemma = false,
+  }) async {
     if (!dualWriteProposedVocabulary) return;
     try {
-      final payload = item.copyWith(id: id).toProposedFirestore();
+      final payload = item.copyWith(id: id).toProposedFirestore(
+            clearGloss: clearGloss,
+            clearLemma: clearLemma,
+          );
       payload['legacyCollection'] =
           FirestorePaths.legacyCollectionName(item.languageCode);
       payload['legacyId'] = id;
-      await _proposedVocabulary.doc(id).set(payload, SetOptions(merge: true));
-    } catch (_) {
-      // Best-effort only — legacy path remains source of truth for UI.
+      await _proposedVocabularyFor(uid)
+          .doc(id)
+          .set(payload, SetOptions(merge: true));
+    } catch (e) {
+      _logMirrorFailure('set', e);
     }
   }
 
-  Future<void> _dualWriteArchive(String id) async {
+  Future<void> _dualWriteArchive(
+    String uid,
+    String id, {
+    VocabularyItem? item,
+  }) async {
     if (!dualWriteProposedVocabulary) return;
     try {
-      await _proposedVocabulary.doc(id).set(
+      final ref = _proposedVocabularyFor(uid).doc(id);
+      final existing = await ref.get();
+      if (!existing.exists) {
+        // Avoid creating a malformed mirror; only archive if we can seed first.
+        if (item == null) return;
+        await _dualWriteSet(uid, item, id);
+      }
+      await ref.set(
         {
           'archived': true,
           'updatedAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),
       );
-    } catch (_) {}
+    } catch (e) {
+      _logMirrorFailure('archive', e);
+    }
   }
 
-  Future<void> _dualWriteDelete(String id) async {
+  Future<void> _dualWriteDelete(String uid, String id) async {
     if (!dualWriteProposedVocabulary) return;
     try {
-      await _proposedVocabulary.doc(id).delete();
-    } catch (_) {}
+      await _proposedVocabularyFor(uid).doc(id).delete();
+    } catch (e) {
+      _logMirrorFailure('delete', e);
+    }
   }
 
   @override
@@ -124,7 +160,8 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
     String languageCode, {
     bool includeArchived = false,
   }) {
-    return _collection(languageCode).snapshots().map((snapshot) {
+    final uid = _requireUid();
+    return _collectionFor(uid, languageCode).snapshots().map((snapshot) {
       return _mapDocs(
         snapshot,
         languageCode,
@@ -138,7 +175,8 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
     String languageCode, {
     bool includeArchived = false,
   }) async {
-    final snapshot = await _collection(languageCode).get();
+    final uid = _requireUid();
+    final snapshot = await _collectionFor(uid, languageCode).get();
     return _mapDocs(
       snapshot,
       languageCode,
@@ -151,44 +189,95 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
     String id, {
     String languageCode = 'General',
   }) async {
-    final doc = await _collection(languageCode).doc(id).get();
+    final uid = _requireUid();
+    final doc = await _collectionFor(uid, languageCode).doc(id).get();
     if (!doc.exists || doc.data() == null) return null;
     return _fromDocSnap(doc, languageCode);
   }
 
   @override
   Future<String> add(VocabularyItem item) async {
-    final ref = _collection(item.languageCode).doc();
+    final uid = _requireUid();
+    final ref = _collectionFor(uid, item.languageCode).doc();
     await ref.set(item.toLegacyPhraseFirestore(includeArchivedFlag: true));
-    await _dualWriteSet(item, ref.id);
+    // Non-blocking mirror — legacy write already succeeded.
+    unawaited(_dualWriteSet(uid, item, ref.id));
     return ref.id;
   }
 
   @override
   Future<void> update(VocabularyItem item) async {
-    await _collection(item.languageCode).doc(item.id).set(
-          item.toLegacyPhraseFirestore(),
-          SetOptions(merge: true),
-        );
-    await _dualWriteSet(item, item.id);
+    final uid = _requireUid();
+    final clearGloss = item.gloss == null;
+    final clearLemma = item.lemma == null;
+    final payload = item.toLegacyPhraseFirestore(
+      forUpdate: true,
+      clearGloss: clearGloss,
+      clearLemma: clearLemma,
+    );
+
+    final newCollection =
+        FirestorePaths.legacyCollectionName(item.languageCode);
+    final oldCollection = item.legacyCollection;
+    final ref = _collectionFor(uid, item.languageCode).doc(item.id);
+    final moving = oldCollection != null &&
+        oldCollection.isNotEmpty &&
+        oldCollection != newCollection;
+
+    if (moving) {
+      // Document lives in the old language collection — write to the new
+      // path then delete the old one so it does not appear in both lists.
+      await ref.set(payload, SetOptions(merge: true));
+      try {
+        await _firestore
+            .collection('users')
+            .doc(uid)
+            .collection(oldCollection)
+            .doc(item.id)
+            .delete();
+      } catch (e) {
+        debugPrint('Failed to remove old-language doc during move: $e');
+      }
+    } else {
+      // Fail if the document was deleted — do not recreate via set(merge).
+      await ref.update(payload);
+    }
+
+    unawaited(
+      _dualWriteSet(
+        uid,
+        item,
+        item.id,
+        clearGloss: clearGloss,
+        clearLemma: clearLemma,
+      ),
+    );
   }
 
   @override
   Future<void> archive(String id, {String languageCode = 'General'}) async {
-    await _collection(languageCode).doc(id).set(
+    final uid = _requireUid();
+    final ref = _collectionFor(uid, languageCode).doc(id);
+    final snap = await ref.get();
+    final item = (snap.exists && snap.data() != null)
+        ? _fromDocSnap(snap, languageCode)
+        : null;
+
+    await ref.set(
       {
         'archived': true,
         'updatedAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
     );
-    await _dualWriteArchive(id);
+    unawaited(_dualWriteArchive(uid, id, item: item));
   }
 
   @override
   Future<void> delete(String id, {String languageCode = 'General'}) async {
-    await _collection(languageCode).doc(id).delete();
-    await _dualWriteDelete(id);
+    final uid = _requireUid();
+    await _collectionFor(uid, languageCode).doc(id).delete();
+    unawaited(_dualWriteDelete(uid, id));
   }
 
   @override
@@ -216,11 +305,13 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
 
     final results = <VocabularyItem>[];
     for (final code in codes) {
+      if (results.length >= searchScanLimit) break;
       final items = await listForLanguage(
         code,
         includeArchived: includeArchived,
       );
       for (final item in items) {
+        if (results.length >= searchScanLimit) break;
         final hay = [
           item.surfaceForm,
           item.gloss ?? '',
@@ -257,18 +348,15 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
 
   /// Exposes the raw Firestore collection Home already used (General list).
   CollectionReference phrasesCollectionForCurrentUser() {
-    return _firestore
-        .collection('users')
-        .doc(_uid)
-        .collection(FirestorePaths.legacyCollectionName('General'));
+    return _collectionFor(_requireUid(), 'General');
   }
 
   CollectionReference languagePhrasesCollection(String languageCode) {
-    return _collection(languageCode);
+    return _collectionFor(_requireUid(), languageCode);
   }
 
   /// Raw snapshot stream for UIs that still bind to [QuerySnapshot].
   Stream<QuerySnapshot> snapshotsForLanguage(String languageCode) {
-    return _collection(languageCode).snapshots();
+    return _collectionFor(_requireUid(), languageCode).snapshots();
   }
 }

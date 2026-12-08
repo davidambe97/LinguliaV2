@@ -20,6 +20,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   final VocabularyEngine _vocabularyEngine = DefaultVocabularyEngine();
   String _translatedText = '';
   String _selectedLanguage = "en"; // Default language
+  bool _isSubmitting = false;
   final apiKey = "AIzaSyCjL69fqRRLfHcLcWxUy9jzINKeMrGOJI0"; // Access API key securely
 
   @override
@@ -120,12 +121,17 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     // as the phrase in the General list (via Vocabulary Engine → legacy paths).
     final translatedText = _translatedText.trim();
 
+    if (_isSubmitting) return;
+
     if (translatedText.isNotEmpty) {
+      setState(() => _isSubmitting = true);
       try {
         if (FirebaseAuth.instance.currentUser == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please sign in to add phrases.')),
-          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Please sign in to add phrases.')),
+            );
+          }
           return;
         }
 
@@ -135,6 +141,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           source: VocabularySource.translate,
         );
 
+        if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Phrase added successfully!')),
         );
@@ -144,9 +151,13 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           _translatedText = '';
         });
       } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error adding phrase: $e')),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Error adding phrase: $e')),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
       }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -241,8 +252,8 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           ),
           SizedBox(height: 12),
           ElevatedButton(
-            onPressed: _addPhraseToFirebase, // Add to Firebase on button press
-            child: Text('Add'),
+            onPressed: _isSubmitting ? null : _addPhraseToFirebase,
+            child: Text(_isSubmitting ? 'Adding…' : 'Add'),
             style: ElevatedButton.styleFrom(
               padding: EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(

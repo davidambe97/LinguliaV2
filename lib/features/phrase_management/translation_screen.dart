@@ -44,7 +44,10 @@ class _TranslationsPageState extends State<TranslationsPage> {
             return Center(child: CircularProgressIndicator());
           }
 
-          final phrases = snapshot.data!.docs;
+          final phrases = snapshot.data!.docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>?;
+            return data == null || data['archived'] != true;
+          }).toList();
 
           return Padding(
             padding: const EdgeInsets.all(15.0),

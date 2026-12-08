@@ -398,14 +398,18 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               TextButton(
                 onPressed: () async {
-                  // Delete all phrases for this language via Vocabulary Engine
-                  final items = await _vocabularyEngine.repository
-                      .listForLanguage(languageCode, includeArchived: true);
-                  for (final item in items) {
-                    await _vocabularyEngine.delete(
-                      item.id,
-                      languageCode: languageCode,
-                    );
+                  // Drain the language collection (recheck) so concurrent adds
+                  // during removal are less likely to leave orphaned docs.
+                  for (var pass = 0; pass < 3; pass++) {
+                    final items = await _vocabularyEngine.repository
+                        .listForLanguage(languageCode, includeArchived: true);
+                    if (items.isEmpty) break;
+                    for (final item in items) {
+                      await _vocabularyEngine.delete(
+                        item.id,
+                        languageCode: languageCode,
+                      );
+                    }
                   }
                   _languageCollections.remove(languageCode);
 
