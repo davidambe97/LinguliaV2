@@ -31,20 +31,28 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   // Fetch a random phrase from Firestore
   Future<void> _fetchRandomPhrase() async {
     try {
-      // Get the userID from Firebase Authentication
-      final String userID = FirebaseAuth.instance.currentUser!.uid;
-      _phrasesCollection = _firestore.collection('users').doc(userID).collection('phrases');
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        // Unsigned web preview — keep Learn chrome calm.
+        if (mounted) {
+          setState(() {
+            _randomPhrase = 'Add a phrase to get started';
+          });
+        }
+        return;
+      }
 
-      // Fetch the phrases collection from Firestore
+      _phrasesCollection =
+          _firestore.collection('users').doc(user.uid).collection('phrases');
+
       QuerySnapshot snapshot = await _phrasesCollection.get();
 
       if (snapshot.docs.isNotEmpty) {
-        // Use a Random generator to pick a random document from the snapshot
         Random random = Random();
         int randomIndex = random.nextInt(snapshot.docs.length);
 
         var randomDoc = snapshot.docs[randomIndex];
-        if (mounted) { // Check if the widget is still mounted before calling setState
+        if (mounted) {
           setState(() {
             _randomPhrase = randomDoc['phrase'] ?? 'No phrase found';
           });
