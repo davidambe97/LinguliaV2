@@ -1,4 +1,7 @@
 export 'ai_practice/ai_practice_engine.dart';
+export 'ai_practice/default_ai_practice_engine.dart';
+export 'ai_practice/mock_practice_provider.dart';
+export 'ai_practice/practice_models.dart';
 export 'game/game_engine.dart';
 export 'game/hangman/hangman_engine.dart';
 export 'game/hangman/hangman_state.dart';

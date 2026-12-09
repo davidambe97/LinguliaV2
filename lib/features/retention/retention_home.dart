@@ -5,6 +5,7 @@ import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/progress/progress_dashboard_section.dart';
 import 'package:LingoMate/features/retention/retention_config_section.dart';
 import 'package:LingoMate/features/retention/review_session_screen.dart';
@@ -227,6 +228,16 @@ class _RetentionHomeState extends State<RetentionHome> {
               onResume: () => _startReview(resume: true),
             ),
             const SizedBox(height: LinguliaTokens.spaceLg),
+            _AiPracticeEntryCard(
+              onOpen: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const AiPracticeHome(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: LinguliaTokens.spaceLg),
             Text(
               'Ladder: New → Learning → Familiar → Known → Strong → Mastered '
               '(0 / 1 / 3 / 7 / 14 / 30 days). Review schedule floors intervals.',
@@ -236,6 +247,56 @@ class _RetentionHomeState extends State<RetentionHome> {
                   ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AiPracticeEntryCard extends StatelessWidget {
+  const _AiPracticeEntryCard({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = linguliaColorsOf(context);
+
+    return Material(
+      color: colors.cardFill.withValues(alpha: 0.5),
+      borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+          child: Row(
+            children: [
+              Icon(Icons.auto_awesome, color: scheme.primary),
+              const SizedBox(width: LinguliaTokens.spaceMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'AI Practice',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Linked-sentence exercises from your vocabulary. '
+                      'Server-side keys only; glosses stay yours.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: colors.mutedText,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: colors.mutedText),
+            ],
+          ),
         ),
       ),
     );

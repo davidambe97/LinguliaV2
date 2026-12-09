@@ -1,0 +1,313 @@
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import 'package:LingoMate/engines/ai_practice/ai_practice_engine.dart';
+import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
+import 'package:LingoMate/engines/ai_practice/practice_models.dart';
+import 'package:LingoMate/engines/progress/default_progress_engine.dart';
+import 'package:LingoMate/engines/progress/progress_engine.dart';
+import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
+import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/shared/models/learning_event.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/session/session_store.dart';
+
+/// Default AI Practice Engine — callable `generatePractice` + local mock fallback.
+///
+/// Rules:
+/// - AI keys stay server-side (never read client secrets).
+/// - Never write vocabulary translations / glosses.
+/// - Mastery bumps only for verified (correct) answers.
+class DefaultAiPracticeEngine implements AiPracticeEngine {
+  DefaultAiPracticeEngine({
+    ProgressEngine? progressEngine,
+    VocabularyEngine? vocabularyEngine,
+    SessionStore? sessionStore,
+    FirebaseAuth? auth,
+    FirebaseFunctions? functions,
+    MockPracticeProvider? mockProvider,
+    this.preferLocalMock = false,
+  })  : _progress = progressEngine ?? DefaultProgressEngine(),
+        _vocabulary = vocabularyEngine ?? DefaultVocabularyEngine(),
+        _sessions = sessionStore ?? SharedPreferencesSessionStore(),
+        _auth = auth,
+        _functionsOverride = functions,
+        _mock = mockProvider ?? const MockPracticeProvider();
+
+  final ProgressEngine _progress;
+  final VocabularyEngine _vocabulary;
+  final SessionStore _sessions;
+  final FirebaseAuth? _auth;
+  final FirebaseFunctions? _functionsOverride;
+  final MockPracticeProvider _mock;
+
+  FirebaseAuth get _authOrDefault => _auth ?? FirebaseAuth.instance;
+
+  FirebaseFunctions get _functions =>
+      _functionsOverride ?? FirebaseFunctions.instance;
+
+  /// Force local mock (unsigned web preview / tests).
+  final bool preferLocalMock;
+
+  static const _sessionKind = SessionKinds.practice;
+
+  bool get _signedIn => _authOrDefault.currentUser != null;
+
+  @override
+  Future<PracticeExercise> generateExercise({
+    required String userId,
+    required List<String> vocabularyIds,
+    String? promptHint,
+    bool forceRefresh = false,
+  }) async {
+    final items = await _resolveItems(vocabularyIds);
+    return generateForItems(
+      userId: userId,
+      items: items,
+      promptHint: promptHint,
+      forceRefresh: forceRefresh,
+    );
+  }
+
+  @override
+  Future<PracticeExercise> generateForItems({
+    required String userId,
+    required List<VocabularyItem> items,
+    String? promptHint,
+    bool forceRefresh = false,
+  }) async {
+    final trimmed = items
+        .where((i) => i.id.isNotEmpty && i.surfaceForm.trim().isNotEmpty)
+        .take(8)
+        .toList();
+    if (trimmed.isEmpty) {
+      throw StateError(
+        'Select at least one vocabulary item with text. Add phrases on Learn.',
+      );
+    }
+
+    if (preferLocalMock || !_signedIn) {
+      return _mock.generate(vocabulary: trimmed, promptHint: promptHint);
+    }
+
+    try {
+      final callable = _functions.httpsCallable(
+        'generatePractice',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
+      );
+      final result = await callable.call(<String, dynamic>{
+        'vocabularyIds': trimmed.map((e) => e.id).toList(),
+        if (promptHint != null && promptHint.trim().isNotEmpty)
+          'promptHint': promptHint.trim(),
+        'forceRefresh': forceRefresh,
+      });
+      final data = Map<String, dynamic>.from(result.data as Map);
+      return PracticeExercise.fromJson(data);
+    } on FirebaseFunctionsException catch (e) {
+      // Clear configure / rate-limit paths bubble up; otherwise mock for UX.
+      if (e.code == 'resource-exhausted' ||
+          e.code == 'permission-denied' ||
+          e.code == 'unauthenticated' ||
+          e.code == 'invalid-argument') {
+        rethrow;
+      }
+      return _mock.generate(
+        vocabulary: trimmed,
+        promptHint: promptHint,
+        hint:
+            '${MockPracticeProvider.configureHint} (callable unavailable: ${e.code})',
+      );
+    } catch (_) {
+      return _mock.generate(
+        vocabulary: trimmed,
+        promptHint: promptHint,
+      );
+    }
+  }
+
+  Future<List<VocabularyItem>> _resolveItems(List<String> ids) async {
+    if (!_signedIn || ids.isEmpty) return const [];
+    final collections = await _vocabulary.listCollections();
+    final codes = <String>[];
+    for (final c in collections) {
+      codes.add(c.languageCode ?? c.name);
+    }
+    if (codes.isEmpty) codes.add('General');
+
+    final wanted = ids.toSet();
+    final found = <String, VocabularyItem>{};
+    for (final code in codes) {
+      try {
+        final list = await _vocabulary.repository.listForLanguage(code);
+        for (final item in list) {
+          if (wanted.contains(item.id)) {
+            found[item.id] = item;
+          }
+        }
+      } catch (_) {}
+      if (found.length == wanted.length) break;
+    }
+    return ids.map((id) => found[id]).whereType<VocabularyItem>().toList();
+  }
+
+  @override
+  PracticeAnswerResult evaluateAnswer({
+    required PracticeQuestion question,
+    required String response,
+  }) {
+    final normalizedResponse = _normalize(response);
+    final normalizedCorrect = _normalize(question.correctAnswer);
+    final correct = normalizedResponse.isNotEmpty &&
+        normalizedResponse == normalizedCorrect;
+    final verified = correct;
+    return PracticeAnswerResult(
+      questionId: question.id,
+      vocabularyId: question.vocabularyId,
+      response: response.trim(),
+      correct: correct,
+      verified: verified,
+      quality: verified ? 4 : 1,
+    );
+  }
+
+  String _normalize(String value) {
+    return value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  @override
+  Future<PracticeSessionState> checkAnswer({
+    required PracticeSessionState state,
+    required String response,
+  }) async {
+    final question = state.currentQuestion;
+    if (question == null || state.completed) return state;
+
+    PracticeSessionState next = state;
+    PracticeAnswerResult evaluated;
+    if (state.results.length > state.currentIndex) {
+      // Answer already saved — retry pending mastery only.
+      evaluated = state.results[state.currentIndex];
+    } else {
+      evaluated = evaluateAnswer(question: question, response: response);
+      next = state.copyWith(results: [...state.results, evaluated]);
+      await saveSession(next);
+    }
+
+    // Verified-only mastery — never touch vocabulary translations.
+    // Idempotent per questionId within the session.
+    var awarded = [...next.masteryAwardedQuestionIds];
+    if (evaluated.verified &&
+        evaluated.vocabularyId.isNotEmpty &&
+        !awarded.contains(question.id)) {
+      await _progress.updateMastery(
+        evaluated.vocabularyId,
+        levelDelta: 1,
+        repetitionDelta: 1,
+        lastReviewedAt: DateTime.now(),
+      );
+      awarded = [...awarded, question.id];
+      next = next.copyWith(masteryAwardedQuestionIds: awarded);
+      await saveSession(next);
+    }
+
+    return next;
+  }
+
+  @override
+  Future<PracticeSessionState> advance(PracticeSessionState state) async {
+    if (state.completed) return state;
+    if (state.results.length <= state.currentIndex) return state;
+
+    final atEnd = state.currentIndex >= state.exercise.questions.length - 1;
+    if (atEnd) {
+      return completeSession(state.copyWith(completed: true));
+    }
+
+    final next = state.copyWith(currentIndex: state.currentIndex + 1);
+    await saveSession(next);
+    return next;
+  }
+
+  @override
+  Future<void> saveSession(PracticeSessionState state) async {
+    // Defense in depth: never persist a flag that would allow vocab writes.
+    final safe = state.copyWith(
+      exercise: PracticeExercise(
+        sessionId: state.exercise.sessionId,
+        provider: state.exercise.provider,
+        configureHint: state.exercise.configureHint,
+        vocabulary: state.exercise.vocabulary,
+        sentences: state.exercise.sentences,
+        questions: state.exercise.questions,
+        cached: state.exercise.cached,
+        vocabularyMutationAllowed: false,
+      ),
+    );
+    await _sessions.saveUnfinished(
+      SessionSnapshot(
+        kind: _sessionKind,
+        sessionId: safe.sessionId,
+        payload: safe.toJson(),
+        savedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<PracticeSessionState?> loadUnfinishedSession() async {
+    final snap = await _sessions.loadUnfinished(_sessionKind);
+    if (snap == null) return null;
+    try {
+      final state = PracticeSessionState.fromJson(snap.payload);
+      if (state.completed || state.exercise.questions.isEmpty) {
+        await discardSession();
+        return null;
+      }
+      return state;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> discardSession() async {
+    await _sessions.clearUnfinished(_sessionKind);
+  }
+
+  @override
+  Future<bool> hasUnfinishedSession() async {
+    return (await loadUnfinishedSession()) != null;
+  }
+
+  @override
+  Future<PracticeSessionState> completeSession(
+    PracticeSessionState state,
+  ) async {
+    var next = state.copyWith(completed: true);
+    if (!next.masteryRecorded) {
+      // Deterministic id so retries merge instead of duplicating events.
+      final eventId = 'practice_completed_${next.sessionId}';
+      await _progress.recordEvent(
+        LearningEvent(
+          id: eventId,
+          type: LearningEventType.practiceCompleted,
+          sessionId: next.sessionId,
+          payload: {
+            'provider': next.exercise.provider,
+            'questionCount': next.exercise.questions.length,
+            'correctCount': next.correctCount,
+            'verifiedCount': next.results.where((r) => r.verified).length,
+            'vocabularyIds':
+                next.exercise.vocabulary.map((v) => v.id).toList(),
+            'vocabularyMutationAllowed': false,
+          },
+          createdAt: DateTime.now(),
+        ),
+      );
+      next = next.copyWith(masteryRecorded: true);
+      await saveSession(next);
+    }
+    await discardSession();
+    return next;
+  }
+}

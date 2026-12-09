@@ -11,10 +11,14 @@ import 'package:LingoMate/features/phrase_management/phrase_management_screen.da
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
+import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/retention/review_results_screen.dart';
@@ -23,6 +27,7 @@ import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
 import 'package:LingoMate/app/app_globals.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
 /// Root MaterialApp wired to Cosmic/Aurora [themeController].
@@ -68,6 +73,14 @@ class LinguliaApp extends StatelessWidget {
             break;
           case 'review-results':
             home = ReviewResultsScreen(state: _previewReviewResults());
+            break;
+          case 'ai-practice':
+            home = const AiPracticeHome();
+            break;
+          case 'ai-session':
+            home = AiPracticeSessionScreen(
+              initialState: _previewPracticeSession(),
+            );
             break;
           case 'shell':
           case 'home':
@@ -247,5 +260,30 @@ ReviewSessionState _previewReviewResults() {
         quality: 1,
       ),
     ],
+  );
+}
+
+PracticeSessionState _previewPracticeSession() {
+  final exercise = const MockPracticeProvider().generate(
+    vocabulary: const [
+      VocabularyItem(
+        id: 'preview-casa',
+        surfaceForm: 'casa',
+        gloss: 'house',
+        languageCode: 'Spanish',
+      ),
+      VocabularyItem(
+        id: 'preview-perro',
+        surfaceForm: 'perro',
+        gloss: 'dog',
+        languageCode: 'Spanish',
+      ),
+    ],
+    promptHint: 'home life',
+    provider: 'mock_preview',
+  );
+  return PracticeSessionState(
+    exercise: exercise,
+    startedAt: DateTime.now(),
   );
 }

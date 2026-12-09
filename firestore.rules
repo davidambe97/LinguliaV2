@@ -44,6 +44,11 @@ service cloud.firestore {
       match /settings/{docId} {
         allow read, write: if isOwner(userId);
       }
+      // Server-only docs (rate limits, etc.). Admin SDK bypasses rules;
+      // clients must not read or write.
+      match /_server/{docId} {
+        allow read, write: if false;
+      }
       match /devices/{docId} {
         allow read, write: if isOwner(userId);
       }

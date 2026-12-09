@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
 import 'package:LingoMate/features/services/home_notification.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
@@ -531,6 +532,17 @@ class _HomeScreenState extends State<HomeScreen> {
           automaticallyImplyLeading: !widget.embeddedInShell,
           title: Text(_currentTitle),
           actions: <Widget>[
+            IconButton(
+              tooltip: 'AI Practice',
+              icon: const Icon(Icons.auto_awesome),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const AiPracticeHome(),
+                  ),
+                );
+              },
+            ),
             IconButton(
               tooltip: 'Translate & add',
               icon: const Icon(Icons.add_circle_outline),
