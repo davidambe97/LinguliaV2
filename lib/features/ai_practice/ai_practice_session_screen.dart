@@ -185,12 +185,15 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
           IconButton(
             tooltip: 'Discard',
             icon: const Icon(Icons.delete_outline),
-            onPressed: () async {
-              final navigator = Navigator.of(context);
-              await _engine.discardSession();
-              if (!mounted) return;
-              navigator.pop();
-            },
+            onPressed: _busy
+                ? null
+                : () async {
+                    setState(() => _busy = true);
+                    final navigator = Navigator.of(context);
+                    await _engine.discardSession();
+                    if (!mounted) return;
+                    navigator.pop();
+                  },
           ),
         ],
       ),

@@ -4,7 +4,8 @@ import 'package:LingoMate/shared/models/vocabulary_item.dart';
 /// Deterministic local mock used when Cloud Functions / AI_API_KEY are unavailable.
 ///
 /// Mirrors the server mock so Flutter UI works in local/dev and unsigned web
-/// preview. Never mutates vocabulary translations.
+/// preview. Never mutates vocabulary translations. Sentences use cloze blanks
+/// so answers are not revealed upfront.
 class MockPracticeProvider {
   const MockPracticeProvider();
 
@@ -39,7 +40,7 @@ class MockPracticeProvider {
       final gloss =
           (item.gloss?.trim().isNotEmpty ?? false) ? item.gloss!.trim() : 'meaning';
       final sentenceText =
-          'In everyday use, "$word" fits naturally — think of it as relating '
+          'In everyday use, ____ fits naturally — think of it as relating '
           'to $gloss.${hintText.isNotEmpty ? ' ($hintText)' : ''}';
       sentences.add(
         PracticeSentence(
@@ -70,7 +71,7 @@ class MockPracticeProvider {
           sentenceIndex: index,
           type: PracticeQuestionType.multipleChoice,
           prompt:
-              'Which vocabulary word completes the idea in sentence ${index + 1}?',
+              'Which vocabulary word completes the blank in sentence ${index + 1}?',
           options: options,
           correctAnswer: word,
           blankLabel: word,
@@ -82,12 +83,17 @@ class MockPracticeProvider {
       final a = items[0];
       final b = items[1];
       final bridgeIndex = sentences.length;
+      final aGloss =
+          (a.gloss?.trim().isNotEmpty ?? false) ? a.gloss!.trim() : 'the first idea';
+      final bGloss = (b.gloss?.trim().isNotEmpty ?? false)
+          ? b.gloss!.trim()
+          : 'the second idea';
       sentences.add(
         PracticeSentence(
           index: bridgeIndex,
           text:
-              'Linking your words: first recall "${a.surfaceForm.trim()}", then '
-              'connect it with "${b.surfaceForm.trim()}" in one thought.',
+              'Linking your words: first think of ____ ($aGloss), then connect '
+              'it with ____ ($bGloss).',
           linkedVocabularyIds: [a.id, b.id],
         ),
       );
@@ -97,7 +103,9 @@ class MockPracticeProvider {
           vocabularyId: a.id,
           sentenceIndex: bridgeIndex,
           type: PracticeQuestionType.fillBlank,
-          prompt: 'Type the first linked word from sentence ${bridgeIndex + 1}.',
+          prompt:
+              'Type the word for the first blank in sentence ${bridgeIndex + 1} '
+              '($aGloss).',
           options: const [],
           correctAnswer: a.surfaceForm.trim(),
           blankLabel: a.surfaceForm.trim(),

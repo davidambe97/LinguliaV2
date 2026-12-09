@@ -1,12 +1,114 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:LingoMate/engines/ai_practice/default_ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
+import 'package:LingoMate/engines/progress/progress_engine.dart';
+import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/shared/models/learning_event.dart';
+import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
+import 'package:LingoMate/shared/session/session_store.dart';
+
+class _MemorySessionStore implements SessionStore {
+  final Map<String, SessionSnapshot> _byKind = {};
+
+  @override
+  Future<void> saveUnfinished(SessionSnapshot snapshot) async {
+    _byKind[snapshot.kind] = snapshot;
+  }
+
+  @override
+  Future<SessionSnapshot?> loadUnfinished(String kind) async => _byKind[kind];
+
+  @override
+  Future<void> clearUnfinished(String kind) async {
+    _byKind.remove(kind);
+  }
+
+  @override
+  Future<bool> hasUnfinished(String kind) async => _byKind.containsKey(kind);
+}
+
+class _StubVocabularyRepository implements VocabularyRepository {
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubVocabularyEngine implements VocabularyEngine {
+  @override
+  VocabularyRepository get repository => _StubVocabularyRepository();
+
+  @override
+  Future<List<VocabCollection>> listCollections() async => const [];
+
+  @override
+  noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeProgressEngine implements ProgressEngine {
+  final List<LearningEvent> events = [];
+  final Map<String, Mastery> mastery = {};
+
+  @override
+  Future<Mastery> getMastery(String vocabularyId) async =>
+      mastery[vocabularyId] ?? Mastery.initial(vocabularyId);
+
+  @override
+  Future<Mastery> initialiseMastery(String vocabularyId) async =>
+      getMastery(vocabularyId);
+
+  @override
+  Future<Mastery> updateMastery(
+    String vocabularyId, {
+    int levelDelta = 0,
+    int repetitionDelta = 0,
+    double? easeFactor,
+    int? intervalDays,
+    DateTime? lastReviewedAt,
+    DateTime? nextReviewAt,
+  }) async {
+    final current = await getMastery(vocabularyId);
+    final updated = current.copyWith(
+      level: (current.level + levelDelta).clamp(0, 10).toInt(),
+      repetitions: (current.repetitions + repetitionDelta).clamp(0, 9999).toInt(),
+      lastReviewedAt: lastReviewedAt ?? current.lastReviewedAt,
+    );
+    mastery[vocabularyId] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> recordEvent(LearningEvent event) async {
+    events.add(event);
+  }
+
+  @override
+  Stream<List<LearningEvent>> watchRecentEvents({int limit = 50}) =>
+      Stream.value(events);
+
+  @override
+  Future<void> onVocabularyAdded({
+    required String vocabularyId,
+    String? languageCode,
+    String? surfaceForm,
+  }) async {}
+
+  @override
+  Future<void> onVocabularyDeleted({
+    required String vocabularyId,
+    String? languageCode,
+  }) async {}
+
+  @override
+  Future<ProgressSummary> getSummary() async => ProgressSummary.empty;
+}
 
 void main() {
   group('MockPracticeProvider', () {
-    test('builds linked sentences without mutating vocab contract', () {
+    test('builds cloze sentences without revealing answers', () {
       const provider = MockPracticeProvider();
       final exercise = provider.generate(
         vocabulary: const [
@@ -31,6 +133,11 @@ void main() {
       expect(exercise.configureHint, contains('AI_API_KEY'));
       expect(exercise.sentences.length, greaterThanOrEqualTo(3));
       expect(exercise.questions, isNotEmpty);
+      for (final sentence in exercise.sentences) {
+        expect(sentence.text.toLowerCase().contains('casa'), isFalse);
+        expect(sentence.text.toLowerCase().contains('perro'), isFalse);
+        expect(sentence.text.contains('____'), isTrue);
+      }
       expect(
         exercise.sentences.any((s) => s.linkedVocabularyIds.length >= 2),
         isTrue,
@@ -38,8 +145,14 @@ void main() {
     });
   });
 
-  group('answer normalization', () {
+  group('DefaultAiPracticeEngine.evaluateAnswer', () {
     test('verifies exact normalized matches only', () {
+      final engine = DefaultAiPracticeEngine(
+        preferLocalMock: true,
+        progressEngine: _FakeProgressEngine(),
+        vocabularyEngine: _StubVocabularyEngine(),
+        sessionStore: _MemorySessionStore(),
+      );
       const question = PracticeQuestion(
         id: 'q1',
         vocabularyId: '1',
@@ -49,34 +162,57 @@ void main() {
         correctAnswer: 'Casa',
       );
 
-      // Pure evaluation without constructing Firebase-backed engine.
-      PracticeAnswerResult eval(String response) {
-        final normalizedResponse =
-            response.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-        final normalizedCorrect = question.correctAnswer
-            .trim()
-            .toLowerCase()
-            .replaceAll(RegExp(r'\s+'), ' ');
-        final correct = normalizedResponse.isNotEmpty &&
-            normalizedResponse == normalizedCorrect;
-        return PracticeAnswerResult(
-          questionId: question.id,
-          vocabularyId: question.vocabularyId,
-          response: response.trim(),
-          correct: correct,
-          verified: correct,
-          quality: correct ? 4 : 1,
-        );
-      }
-
-      final ok = eval('  casa ');
+      final ok = engine.evaluateAnswer(question: question, response: '  casa ');
       expect(ok.correct, isTrue);
       expect(ok.verified, isTrue);
       expect(ok.quality, 4);
 
-      final bad = eval('home');
+      final bad = engine.evaluateAnswer(question: question, response: 'home');
       expect(bad.correct, isFalse);
       expect(bad.verified, isFalse);
+    });
+
+    test('awards mastery once per verified question', () async {
+      final progress = _FakeProgressEngine();
+      final engine = DefaultAiPracticeEngine(
+        preferLocalMock: true,
+        progressEngine: progress,
+        vocabularyEngine: _StubVocabularyEngine(),
+        sessionStore: _MemorySessionStore(),
+      );
+      final exercise = const MockPracticeProvider().generate(
+        vocabulary: const [
+          VocabularyItem(id: 'a', surfaceForm: 'bonjour', gloss: 'hello'),
+        ],
+        hint: null,
+      );
+      // Drop configureHint for cleaner session; mastery path is what we test.
+      final state = PracticeSessionState(
+        exercise: PracticeExercise(
+          sessionId: exercise.sessionId,
+          provider: 'mock_local',
+          vocabulary: exercise.vocabulary,
+          sentences: exercise.sentences,
+          questions: exercise.questions,
+        ),
+        startedAt: DateTime.now(),
+      );
+
+      final after = await engine.checkAnswer(
+        state: state,
+        response: exercise.questions.first.correctAnswer,
+      );
+      expect(after.results.first.verified, isTrue);
+      expect(after.masteryAwardedQuestionIds, [exercise.questions.first.id]);
+      expect(progress.mastery['a']?.repetitions, 1);
+
+      // Re-check same slot should no-op (already has result).
+      final again = await engine.checkAnswer(
+        state: after,
+        response: exercise.questions.first.correctAnswer,
+      );
+      expect(progress.mastery['a']?.repetitions, 1);
+      expect(again.masteryAwardedQuestionIds.length, 1);
     });
   });
 
@@ -100,12 +236,14 @@ void main() {
             quality: 4,
           ),
         ],
+        masteryAwardedQuestionIds: const ['q'],
         startedAt: DateTime(2026, 12, 9),
       );
       final restored = PracticeSessionState.fromJson(original.toJson());
       expect(restored.exercise.sessionId, original.exercise.sessionId);
       expect(restored.results.first.verified, isTrue);
       expect(restored.exercise.vocabularyMutationAllowed, isFalse);
+      expect(restored.masteryAwardedQuestionIds, ['q']);
     });
   });
 }

@@ -18,8 +18,10 @@ If the secret is missing, the function still succeeds with a **deterministic moc
 ### Behaviour
 
 - Requires Firebase Auth
-- Validates vocabulary ownership (proposed `vocabulary` + legacy `*phrases`)
-- Structured LLM prompt + JSON validation when a key is present
-- Caches exercises under `users/{uid}/practice_sessions/cache_*`
-- Rate limit: 20 generations / user / hour
+- Validates vocabulary ownership (legacy `*phrases` SoT first, then proposed `vocabulary`)
+- Structured LLM prompt + JSON validation when a key is present; invalid LLM output falls back to mock
+- Cloze sentences (blanks) so answers are not revealed upfront
+- Caches exercises under `users/{uid}/practice_sessions/cache_*` (keyed by vocab content + provider)
+- Fresh session ID per attempt (including cache hits)
+- Rate limit: 20 generations / user / hour in `users/{uid}/_server/ai_practice_rate` (client writes denied)
 - **Never writes vocabulary translations**

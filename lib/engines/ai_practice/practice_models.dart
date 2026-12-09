@@ -228,6 +228,7 @@ class PracticeSessionState {
     this.results = const [],
     this.completed = false,
     this.masteryRecorded = false,
+    this.masteryAwardedQuestionIds = const [],
     this.startedAt,
   });
 
@@ -236,6 +237,9 @@ class PracticeSessionState {
   final List<PracticeAnswerResult> results;
   final bool completed;
   final bool masteryRecorded;
+
+  /// Question IDs that already received a verified mastery bump (idempotent).
+  final List<String> masteryAwardedQuestionIds;
   final DateTime? startedAt;
 
   String get sessionId => exercise.sessionId;
@@ -255,6 +259,7 @@ class PracticeSessionState {
     List<PracticeAnswerResult>? results,
     bool? completed,
     bool? masteryRecorded,
+    List<String>? masteryAwardedQuestionIds,
     DateTime? startedAt,
   }) {
     return PracticeSessionState(
@@ -263,6 +268,8 @@ class PracticeSessionState {
       results: results ?? this.results,
       completed: completed ?? this.completed,
       masteryRecorded: masteryRecorded ?? this.masteryRecorded,
+      masteryAwardedQuestionIds:
+          masteryAwardedQuestionIds ?? this.masteryAwardedQuestionIds,
       startedAt: startedAt ?? this.startedAt,
     );
   }
@@ -273,6 +280,7 @@ class PracticeSessionState {
         'results': results.map((r) => r.toJson()).toList(),
         'completed': completed,
         'masteryRecorded': masteryRecorded,
+        'masteryAwardedQuestionIds': masteryAwardedQuestionIds,
         if (startedAt != null) 'startedAt': startedAt!.toIso8601String(),
       };
 
@@ -289,6 +297,10 @@ class PracticeSessionState {
           .toList(),
       completed: json['completed'] == true,
       masteryRecorded: json['masteryRecorded'] == true,
+      masteryAwardedQuestionIds:
+          (json['masteryAwardedQuestionIds'] as List<dynamic>? ?? const [])
+              .map((e) => e.toString())
+              .toList(),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
     );
   }

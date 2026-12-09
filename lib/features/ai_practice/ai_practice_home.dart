@@ -107,6 +107,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 
     final seen = <String>{};
     final items = <VocabularyItem>[];
+    var failures = 0;
     for (final code in codes) {
       try {
         final list = await _vocabulary.repository.listForLanguage(code);
@@ -114,7 +115,12 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
           if (item.surfaceForm.trim().isEmpty) continue;
           if (seen.add(item.id)) items.add(item);
         }
-      } catch (_) {}
+      } catch (_) {
+        failures++;
+      }
+    }
+    if (items.isEmpty && failures == codes.length && codes.isNotEmpty) {
+      throw StateError('Could not load vocabulary collections.');
     }
     items.sort(
       (a, b) => a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase()),

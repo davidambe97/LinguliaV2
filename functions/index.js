@@ -11,6 +11,8 @@ const aiApiKey = defineSecret("AI_API_KEY");
 const RATE_LIMIT_PER_HOUR = 20;
 /** Cache TTL for identical vocab selections (ms). */
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+/** Reject raw vocabularyIds arrays larger than this before work. */
+const MAX_RAW_VOCAB_IDS = 32;
 
 /**
  * Legacy notification HTTP function (unchanged behaviour).
@@ -85,6 +87,18 @@ exports.generatePractice = onCall({
 
   const uid = request.auth.uid;
   const data = request.data || {};
+
+  // Throttle before expensive work.
+  await enforceRateLimit(uid);
+
+  if (Array.isArray(data.vocabularyIds) &&
+      data.vocabularyIds.length > MAX_RAW_VOCAB_IDS) {
+    throw new HttpsError(
+        "invalid-argument",
+        `vocabularyIds must have at most ${MAX_RAW_VOCAB_IDS} raw entries.`,
+    );
+  }
+
   const vocabularyIds = normalizeIdList(data.vocabularyIds);
   const promptHint = typeof data.promptHint === "string" ?
     data.promptHint.trim().slice(0, 240) :
@@ -104,8 +118,6 @@ exports.generatePractice = onCall({
     );
   }
 
-  await enforceRateLimit(uid);
-
   const owned = await loadOwnedVocabulary(uid, vocabularyIds);
   if (owned.length !== vocabularyIds.length) {
     throw new HttpsError(
@@ -115,18 +127,24 @@ exports.generatePractice = onCall({
   }
 
   // Never mutate vocabulary docs — read-only ownership check above.
-  const cacheKey = cacheKeyFor(vocabularyIds, promptHint);
+  const apiKey = (aiApiKey.value() || process.env.AI_API_KEY || "").trim();
+  const providerMode = apiKey ?
+    (apiKey.startsWith("sk-ant") ? "anthropic" : "openai") :
+    "mock";
+  const cacheKey = cacheKeyFor(owned, promptHint, providerMode);
+
   if (!forceRefresh) {
     const cached = await readCache(uid, cacheKey);
     if (cached) {
+      const attempt = withFreshSessionId(cached);
+      await writePracticeSession(uid, attempt);
       return {
-        ...cached,
+        ...attempt,
         cached: true,
       };
     }
   }
 
-  const apiKey = (aiApiKey.value() || process.env.AI_API_KEY || "").trim();
   let exercise;
   if (!apiKey) {
     exercise = buildMockExercise(owned, promptHint, {
@@ -138,6 +156,7 @@ exports.generatePractice = onCall({
   } else {
     try {
       exercise = await generateWithLlm(apiKey, owned, promptHint);
+      exercise = validateExercise(exercise, owned);
     } catch (err) {
       console.error("LLM generatePractice failed; falling back to mock", err);
       exercise = buildMockExercise(owned, promptHint, {
@@ -150,11 +169,13 @@ exports.generatePractice = onCall({
   }
 
   const validated = validateExercise(exercise, owned);
-  await writeCache(uid, cacheKey, validated);
-  await writePracticeSession(uid, validated);
+  const attempt = withFreshSessionId(validated);
+  // Session first, then cache — cache hits also rewrite session records.
+  await writePracticeSession(uid, attempt);
+  await writeCache(uid, cacheKey, stripSessionForCache(attempt));
 
   return {
-    ...validated,
+    ...attempt,
     cached: false,
   };
 });
@@ -178,12 +199,25 @@ function normalizeIdList(value) {
 }
 
 /**
- * @param {string[]} vocabularyIds
+ * @param {object[]} owned
  * @param {string} promptHint
+ * @param {string} providerMode
  * @return {string}
  */
-function cacheKeyFor(vocabularyIds, promptHint) {
-  const material = [...vocabularyIds].sort().join("|") + "::" + promptHint;
+function cacheKeyFor(owned, promptHint, providerMode) {
+  const parts = owned
+      .map((v) => [
+        v.id,
+        String(v.surfaceForm || ""),
+        String(v.gloss || ""),
+        String(v.languageCode || ""),
+      ].join("\u001f"))
+      .sort();
+  const material = [
+    providerMode,
+    promptHint,
+    ...parts,
+  ].join("\u001e");
   return crypto
       .createHash("sha256")
       .update(material)
@@ -192,13 +226,14 @@ function cacheKeyFor(vocabularyIds, promptHint) {
 }
 
 /**
+ * Rate limit counter lives under users/{uid}/_server (client writes denied).
  * @param {string} uid
  */
 async function enforceRateLimit(uid) {
   const ref = admin.firestore()
       .collection("users")
       .doc(uid)
-      .collection("settings")
+      .collection("_server")
       .doc("ai_practice_rate");
   const now = Date.now();
   const windowMs = 60 * 60 * 1000;
@@ -227,7 +262,7 @@ async function enforceRateLimit(uid) {
 }
 
 /**
- * Load owned vocabulary from proposed path, falling back to legacy phrases.
+ * Prefer legacy phrase SoT during dual-read migration; proposed is fallback.
  * @param {string} uid
  * @param {string[]} vocabularyIds
  * @return {Promise<object[]>}
@@ -236,53 +271,65 @@ async function loadOwnedVocabulary(uid, vocabularyIds) {
   const db = admin.firestore();
   const userRef = db.collection("users").doc(uid);
   const owned = [];
+  let languageCols = null;
 
   for (const id of vocabularyIds) {
-    const proposed = await userRef.collection("vocabulary").doc(id).get();
-    if (proposed.exists) {
-      const d = proposed.data() || {};
-      owned.push({
-        id,
-        surfaceForm: String(d.surfaceForm || d.phrase || "").trim(),
-        gloss: d.gloss != null ? String(d.gloss) :
-          (d.translation != null ? String(d.translation) : null),
-        languageCode: String(d.languageCode || d.language || "General"),
-      });
-      continue;
-    }
-
-    // Legacy General phrases
+    // Legacy General phrases first (migration SoT).
     const legacy = await userRef.collection("phrases").doc(id).get();
     if (legacy.exists) {
       const d = legacy.data() || {};
-      owned.push({
-        id,
-        surfaceForm: String(d.phrase || "").trim(),
-        gloss: d.translation != null ? String(d.translation) : null,
-        languageCode: String(d.language || "General"),
-      });
-      continue;
+      const surface = String(d.phrase || "").trim();
+      if (surface) {
+        owned.push({
+          id,
+          surfaceForm: surface,
+          gloss: d.translation != null ? String(d.translation) : null,
+          languageCode: String(d.language || "General"),
+        });
+        continue;
+      }
     }
 
-    // Scan language-specific *phrases collections for this id (bounded).
-    const cols = await userRef.listCollections();
+    // Language-specific *phrases
+    if (!languageCols) {
+      languageCols = (await userRef.listCollections())
+          .filter((col) => col.id.endsWith("phrases") && col.id !== "phrases");
+    }
     let found = null;
-    for (const col of cols) {
-      if (!col.id.endsWith("phrases") || col.id === "phrases") continue;
+    for (const col of languageCols) {
       const doc = await col.doc(id).get();
       if (!doc.exists) continue;
       const d = doc.data() || {};
       const code = col.id.replace(/phrases$/, "") || "General";
+      const surface = String(d.phrase || "").trim();
+      if (!surface) continue;
       found = {
         id,
-        surfaceForm: String(d.phrase || "").trim(),
+        surfaceForm: surface,
         gloss: d.translation != null ? String(d.translation) : null,
         languageCode: String(d.language || code),
       };
       break;
     }
-    if (found && found.surfaceForm) {
+    if (found) {
       owned.push(found);
+      continue;
+    }
+
+    // Proposed vocabulary only if no legacy doc exists.
+    const proposed = await userRef.collection("vocabulary").doc(id).get();
+    if (proposed.exists) {
+      const d = proposed.data() || {};
+      const surface = String(d.surfaceForm || d.phrase || "").trim();
+      if (surface) {
+        owned.push({
+          id,
+          surfaceForm: surface,
+          gloss: d.gloss != null ? String(d.gloss) :
+            (d.translation != null ? String(d.translation) : null),
+          languageCode: String(d.languageCode || d.language || "General"),
+        });
+      }
     }
   }
 
@@ -351,6 +398,48 @@ async function writePracticeSession(uid, exercise) {
 }
 
 /**
+ * @return {string}
+ */
+function mintSessionId() {
+  return `practice_${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+}
+
+/**
+ * @param {object} exercise
+ * @return {object}
+ */
+function withFreshSessionId(exercise) {
+  return {
+    ...exercise,
+    sessionId: mintSessionId(),
+  };
+}
+
+/**
+ * Cache stores content without a sticky session id.
+ * @param {object} exercise
+ * @return {object}
+ */
+function stripSessionForCache(exercise) {
+  return {
+    ...exercise,
+    sessionId: "cache_template",
+  };
+}
+
+/**
+ * Cloze blank for a surface form (case-insensitive whole-word-ish replace).
+ * @param {string} text
+ * @param {string} surface
+ * @return {string}
+ */
+function blankSurface(text, surface) {
+  if (!surface) return text;
+  const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(escaped, "gi"), "____");
+}
+
+/**
  * Deterministic mock linked-sentence exercise for local/dev.
  * @param {object[]} vocab
  * @param {string} promptHint
@@ -358,8 +447,7 @@ async function writePracticeSession(uid, exercise) {
  * @return {object}
  */
 function buildMockExercise(vocab, promptHint, opts = {}) {
-  const idPart = vocab.map((v) => v.id).join("_").slice(0, 24);
-  const sessionId = `practice_${Date.now()}_${idPart}`;
+  const sessionId = mintSessionId();
   const sentences = [];
   const questions = [];
 
@@ -367,7 +455,7 @@ function buildMockExercise(vocab, promptHint, opts = {}) {
     const word = item.surfaceForm;
     const gloss = (item.gloss && String(item.gloss).trim()) || "meaning";
     const sentenceText =
-      `In everyday use, "${word}" fits naturally — ` +
+      `In everyday use, ____ fits naturally — ` +
       `think of it as relating to ${gloss}.` +
       (promptHint ? ` (${promptHint})` : "");
     sentences.push({
@@ -393,7 +481,7 @@ function buildMockExercise(vocab, promptHint, opts = {}) {
       vocabularyId: item.id,
       sentenceIndex: index,
       type: "multiple_choice",
-      prompt: "Which vocabulary word completes the idea in sentence " +
+      prompt: "Which vocabulary word completes the blank in sentence " +
         `${index + 1}?`,
       options,
       correctAnswer: word,
@@ -401,17 +489,18 @@ function buildMockExercise(vocab, promptHint, opts = {}) {
     });
   });
 
-  // Link sentences: one bridging cloze that uses first two words when possible.
+  // Bridge cloze: blanks both words; ask for the first by gloss/order.
   if (vocab.length >= 2) {
     const a = vocab[0];
     const b = vocab[1];
     const bridgeIndex = sentences.length;
+    const aGloss = (a.gloss && String(a.gloss).trim()) || "the first idea";
+    const bGloss = (b.gloss && String(b.gloss).trim()) || "the second idea";
     sentences.push({
       index: bridgeIndex,
       text:
-        "Linking your words: first recall " +
-        `"${a.surfaceForm}", then connect it ` +
-        `with "${b.surfaceForm}" in one thought.`,
+        "Linking your words: first think of ____ " +
+        `(${aGloss}), then connect it with ____ (${bGloss}).`,
       linkedVocabularyIds: [a.id, b.id],
     });
     questions.push({
@@ -419,8 +508,8 @@ function buildMockExercise(vocab, promptHint, opts = {}) {
       vocabularyId: a.id,
       sentenceIndex: bridgeIndex,
       type: "fill_blank",
-      prompt: "Type the first linked word from sentence " +
-        `${bridgeIndex + 1}.`,
+      prompt: "Type the word for the first blank in sentence " +
+        `${bridgeIndex + 1} (${aGloss}).`,
       options: [],
       correctAnswer: a.surfaceForm,
       blankLabel: a.surfaceForm,
@@ -478,7 +567,7 @@ async function generateWithLlm(apiKey, vocab, promptHint) {
     sentences: [
       {
         index: 0,
-        text: "sentence with vocabulary in context",
+        text: "sentence with ____ blank for the target word",
         linkedVocabularyIds: ["id"],
       },
     ],
@@ -502,9 +591,11 @@ async function generateWithLlm(apiKey, vocab, promptHint) {
     "Use the learner's vocabulary surface forms exactly in answers. " +
     "Do not invent new translations for the vocabulary list and do not " +
     "suggest overwriting existing glosses. " +
-    "Create 1 short contextual sentence per word plus one bridging sentence " +
-    "that links at least two words when possible. " +
-    "Each question must target one vocabularyId from the input.";
+    "Create 1 short contextual sentence per word with the target replaced " +
+    "by ____ (do not reveal the answer in the sentence text), plus one " +
+    "bridging sentence that links at least two words with blanks. " +
+    "Each selected vocabularyId must appear in at least one question. " +
+    "correctAnswer must equal the item's surfaceForm exactly.";
 
   const userPayload = {
     vocabulary: vocab,
@@ -529,9 +620,6 @@ async function generateWithLlm(apiKey, vocab, promptHint) {
     languageCode: v.languageCode,
   }));
   parsed.vocabularyMutationAllowed = false;
-  if (!parsed.sessionId) {
-    parsed.sessionId = `practice_${Date.now()}`;
-  }
   return parsed;
 }
 
@@ -627,22 +715,32 @@ function extractJson(raw) {
  */
 function validateExercise(exercise, owned) {
   if (!exercise || typeof exercise !== "object") {
-    throw new HttpsError("internal", "Invalid exercise payload.");
+    throw new Error("Invalid exercise payload.");
   }
   const byId = new Map(owned.map((v) => [v.id, v]));
-  const sessionId = String(exercise.sessionId || `practice_${Date.now()}`);
   const sentences = Array.isArray(exercise.sentences) ?
-    exercise.sentences.map((s, index) => ({
-      index: typeof s.index === "number" ? s.index : index,
-      text: String(s.text || "").trim(),
-      linkedVocabularyIds: normalizeIdList(s.linkedVocabularyIds)
-          .filter((id) => byId.has(id)),
-    })).filter((s) => s.text.length > 0) :
+    exercise.sentences.map((s, index) => {
+      const linked = normalizeIdList(s.linkedVocabularyIds)
+          .filter((id) => byId.has(id));
+      let text = String(s.text || "").trim();
+      // Defense: blank any owned surface forms that leaked into the sentence.
+      for (const id of linked) {
+        text = blankSurface(text, byId.get(id).surfaceForm);
+      }
+      return {
+        index: typeof s.index === "number" ? s.index : index,
+        text,
+        linkedVocabularyIds: linked,
+      };
+    }).filter((s) => s.text.length > 0) :
     [];
 
   if (sentences.length === 0) {
-    throw new HttpsError("internal", "Exercise missing sentences.");
+    throw new Error("Exercise missing sentences.");
   }
+
+  const validSentenceIndexes = new Set(sentences.map((s) => s.index));
+  const fallbackSentenceIndex = sentences[0].index;
 
   const questions = Array.isArray(exercise.questions) ?
     exercise.questions.map((q, index) => {
@@ -651,22 +749,23 @@ function validateExercise(exercise, owned) {
       const surface = byId.get(vocabularyId).surfaceForm;
       const type = q.type === "fill_blank" ? "fill_blank" : "multiple_choice";
       let options = Array.isArray(q.options) ?
-        q.options.map((o) => String(o)) :
+        q.options.map((o) => String(o)).filter((o) => o.trim().length > 0) :
         [];
-      const correctAnswer =
-        String(q.correctAnswer || surface).trim() || surface;
+      // Verified answers must match owned surface form — never provider invent.
+      const correctAnswer = surface;
       if (type === "multiple_choice") {
-        if (!options.includes(correctAnswer)) {
-          options = [correctAnswer, ...options];
-        }
-        options = [...new Set(options)].slice(0, 6);
+        const others = [...new Set(options.filter((o) => o !== correctAnswer))];
+        options = [correctAnswer, ...others].slice(0, 6);
         if (options.length < 2) {
           options = [correctAnswer, `${correctAnswer}?`];
         }
       }
-      const sentenceIndex = typeof q.sentenceIndex === "number" ?
+      let sentenceIndex = typeof q.sentenceIndex === "number" ?
         q.sentenceIndex :
-        0;
+        fallbackSentenceIndex;
+      if (!validSentenceIndexes.has(sentenceIndex)) {
+        sentenceIndex = fallbackSentenceIndex;
+      }
       return {
         id: String(q.id || `q_${index}`),
         vocabularyId,
@@ -675,17 +774,26 @@ function validateExercise(exercise, owned) {
         prompt: String(q.prompt || "Answer using your vocabulary.").trim(),
         options,
         correctAnswer,
-        blankLabel: String(q.blankLabel || surface),
+        blankLabel: surface,
       };
     }).filter(Boolean) :
     [];
 
   if (questions.length === 0) {
-    throw new HttpsError("internal", "Exercise missing valid questions.");
+    throw new Error("Exercise missing valid questions.");
+  }
+
+  const covered = new Set(questions.map((q) => q.vocabularyId));
+  for (const item of owned) {
+    if (!covered.has(item.id)) {
+      throw new Error(
+          `Exercise missing question for vocabularyId ${item.id}`,
+      );
+    }
   }
 
   return {
-    sessionId,
+    sessionId: mintSessionId(),
     provider: String(exercise.provider || "unknown"),
     configureHint: exercise.configureHint ?
       String(exercise.configureHint) :
