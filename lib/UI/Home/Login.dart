@@ -102,10 +102,11 @@ class _LoginScreenState extends State<LoginScreen> {
     final screenWidth = MediaQuery.of(context).size.width;
     final screenHeight = MediaQuery.of(context).size.height;
 
+    final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: Center(
           child: SingleChildScrollView(
             child: Padding(
@@ -117,7 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     'Login',
                     style: TextStyle(
                       fontSize: screenWidth * 0.08,
-                      color: Colors.indigoAccent,
+                      color: scheme.primary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -131,14 +132,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           controller: _emailController,
                           decoration: InputDecoration(
                             labelText: 'Email',
-                            labelStyle: TextStyle(color: Colors.indigoAccent),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(13),
-                              borderSide: BorderSide(
-                                color: Colors.indigoAccent,
-                                width: 2,
-                              ),
-                            ),
                             contentPadding: EdgeInsets.symmetric(
                               vertical: screenHeight * 0.02,
                               horizontal: screenWidth * 0.04,
@@ -160,14 +153,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           obscureText: true,
                           decoration: InputDecoration(
                             labelText: 'Password',
-                            labelStyle: TextStyle(color: Colors.indigoAccent),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(13),
-                              borderSide: BorderSide(
-                                color: Colors.indigoAccent,
-                                width: 2,
-                              ),
-                            ),
                             contentPadding: EdgeInsets.symmetric(
                               vertical: screenHeight * 0.02,
                               horizontal: screenWidth * 0.04,
@@ -189,6 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Checkbox(
                         value: _staySignedIn,
+                        activeColor: scheme.primary,
                         onChanged: (value) {
                           setState(() {
                             _staySignedIn = value ?? false;
@@ -198,45 +184,38 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text(
                         'Stay signed in',
                         style: TextStyle(
-                          color: Colors.indigoAccent,
+                          color: scheme.primary,
                           fontSize: screenWidth * 0.04,
                         ),
                       ),
                     ],
                   ),
                   SizedBox(height: screenHeight * 0.02),
-                  Container(
+                  SizedBox(
                     width: screenWidth * 0.5,
                     height: screenHeight * 0.07,
                     child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.indigoAccent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                      ),
                       onPressed: _isLoading ? null : signInUser,
                       child: _isLoading
-                          ? CircularProgressIndicator()
+                          ? const CircularProgressIndicator(color: Colors.white)
                           : Text(
-                        'Login',
-                        style: TextStyle(
-                          fontSize: screenWidth * 0.05,
-                          color: Colors.white,
-                        ),
-                      ),
+                              'Login',
+                              style: TextStyle(
+                                fontSize: screenWidth * 0.05,
+                                color: Colors.white,
+                              ),
+                            ),
                     ),
                   ),
                   SizedBox(height: screenHeight * 0.03),
                   TextButton(
                     onPressed: () {
-                      // Navigate to a signup or reset password screen
                       Navigator.pushNamed(context, ForgotPasswordScreen.id);
                     },
                     child: Text(
                       'Forgot Password?',
                       style: TextStyle(
-                        color: Colors.indigoAccent,
+                        color: scheme.primary,
                         fontSize: screenWidth * 0.04,
                       ),
                     ),
@@ -245,29 +224,22 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Row(
                         children: [
-                          Expanded(
-                            child: Divider(
-                              color: Colors.grey,
-                              thickness: 1,
-                            ),
-                          ),
+                          const Expanded(child: Divider(thickness: 1)),
                           Padding(
                             padding:
-                            const EdgeInsets.symmetric(horizontal: 8.0),
+                                const EdgeInsets.symmetric(horizontal: 8.0),
                             child: Text(
                               'or',
-                              style: TextStyle(color: Colors.grey, fontSize: 16),
+                              style: TextStyle(
+                                color: scheme.onSurface.withValues(alpha: 0.55),
+                                fontSize: 16,
+                              ),
                             ),
                           ),
-                          Expanded(
-                            child: Divider(
-                              color: Colors.grey,
-                              thickness: 1,
-                            ),
-                          ),
+                          const Expanded(child: Divider(thickness: 1)),
                         ],
                       ),
-                      SizedBox(height: 19),
+                      const SizedBox(height: 19),
                       GestureDetector(
                         onTap: () {
                           Navigator.pushNamed(context, RegistrationPage.id);
@@ -275,7 +247,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Text(
                           'Create an account',
                           style: TextStyle(
-                            color: Colors.indigoAccent,
+                            color: scheme.primary,
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),

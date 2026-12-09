@@ -12,6 +12,7 @@ import 'package:LingoMate/UI/Home/PhraseManagement.dart';
 import 'package:LingoMate/UI/Home/TranslationScreen.dart';
 import 'package:LingoMate/UI/Home/Welcome.dart';
 import 'package:LingoMate/firebase_options.dart';
+import 'package:LingoMate/theme/theme_controller.dart';
 import 'package:flutter_native_timezone/flutter_native_timezone.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'UI/Services/notificationService.dart';
@@ -86,6 +87,13 @@ void main() async {
     debugPrint('Startup prefs/notifications skipped: $e\n$st');
   }
 
+  try {
+    await themeController.load();
+  } catch (e, st) {
+    debugPrint(
+        'themeController.load failed; continuing with defaults: $e\n$st');
+  }
+
   runApp(
     LanguageLearning(
       firebaseInitialized: firebaseInitialized,
@@ -106,43 +114,81 @@ class LanguageLearning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      navigatorKey: navigatorKey, // you created it—use it
-      debugShowCheckedModeBanner: false,
-      home: WelcomeScreen(firebaseInitialized: firebaseInitialized),
-      routes: {
-        WelcomeScreen.id: (context) =>
-            WelcomeScreen(firebaseInitialized: firebaseInitialized),
-        HomeScreen.id: (context) => HomeScreen(),
-        LoginScreen.id: (context) => firebaseInitialized
-            ? LoginScreen()
-            : const ServiceUnavailableScreen(
-                title: 'Login unavailable',
-                message: 'No Firebase Web app is configured.\n\n'
-                    'Your project (central-octane-440120-e8 / 903750963518) '
-                    'currently has iOS + Android apps only. Web login needs a '
-                    'Web app (appId like 1:…:web:…).\n\n'
-                    'Do this:\n'
-                    '1) Firebase Console → Project settings → Your apps\n'
-                    '2) Add app → Web (</>)\n'
-                    '3) Copy apiKey, appId, messagingSenderId, projectId, '
-                    'authDomain, storageBucket\n'
-                    '4) Either paste into lib/firebase_options.dart or restart '
-                    'preview with FIREBASE_WEB_* dart-defines\n'
-                    '(or run: flutterfire configure and select Web)\n\n'
-                    'Do not reuse the iOS or Android appId for web.',
-              ),
-        NotificationSettingsScreen.id: (context) =>
-            NotificationSettingsScreen(),
-        RegistrationPage.id: (context) => RegistrationPage(),
-        PhraseManagementScreen.id: (context) => PhraseManagementScreen(),
-        AppSettings.id: (context) => AppSettings(),
-        TranslationsPage.id: (context) => TranslationsPage(),
-        PhraseHistoryScreen.id: (context) => PhraseHistoryScreen(),
-        ForgotPasswordScreen.id: (context) => ForgotPasswordScreen(),
+    return ListenableBuilder(
+      listenable: themeController,
+      builder: (context, _) {
+        return MaterialApp(
+          navigatorKey: navigatorKey,
+          debugShowCheckedModeBanner: false,
+          theme: themeController.lightTheme,
+          darkTheme: themeController.darkTheme,
+          themeMode: themeController.mode,
+          home: themeController.previewScreen == 'settings'
+              ? AppSettings(firebaseInitialized: firebaseInitialized)
+              : WelcomeScreen(firebaseInitialized: firebaseInitialized),
+          routes: {
+            WelcomeScreen.id: (context) =>
+                WelcomeScreen(firebaseInitialized: firebaseInitialized),
+            HomeScreen.id: (context) => _authRequiredScreen(
+                  firebaseInitialized: firebaseInitialized,
+                  builder: () => HomeScreen(),
+                ),
+            LoginScreen.id: (context) => firebaseInitialized
+                ? LoginScreen()
+                : const ServiceUnavailableScreen(
+                    title: 'Login unavailable',
+                    message:
+                        'Firebase failed to initialize for this build. Check web Firebase config.',
+                  ),
+            NotificationSettingsScreen.id: (context) =>
+                NotificationSettingsScreen(),
+            RegistrationPage.id: (context) => firebaseInitialized
+                ? RegistrationPage()
+                : const ServiceUnavailableScreen(
+                    title: 'Registration unavailable',
+                    message: 'Firebase is not available in this build.',
+                  ),
+            PhraseManagementScreen.id: (context) => _authRequiredScreen(
+                  firebaseInitialized: firebaseInitialized,
+                  builder: () => PhraseManagementScreen(),
+                ),
+            AppSettings.id: (context) =>
+                AppSettings(firebaseInitialized: firebaseInitialized),
+            TranslationsPage.id: (context) => TranslationsPage(),
+            PhraseHistoryScreen.id: (context) => _authRequiredScreen(
+                  firebaseInitialized: firebaseInitialized,
+                  builder: () => PhraseHistoryScreen(),
+                ),
+            ForgotPasswordScreen.id: (context) => firebaseInitialized
+                ? ForgotPasswordScreen()
+                : const ServiceUnavailableScreen(
+                    title: 'Password reset unavailable',
+                    message: 'Firebase is not available in this build.',
+                  ),
+          },
+        );
       },
     );
   }
+}
+
+Widget _authRequiredScreen({
+  required bool firebaseInitialized,
+  required Widget Function() builder,
+}) {
+  if (!firebaseInitialized) {
+    return const ServiceUnavailableScreen(
+      title: 'Unavailable',
+      message: 'Firebase is not available in this build.',
+    );
+  }
+  if (FirebaseAuth.instance.currentUser == null) {
+    return const ServiceUnavailableScreen(
+      title: 'Sign in required',
+      message: 'Please sign in to open this screen.',
+    );
+  }
+  return builder();
 }
 
 class ServiceUnavailableScreen extends StatelessWidget {

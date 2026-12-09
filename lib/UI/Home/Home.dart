@@ -545,22 +545,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          backgroundColor: Colors.indigoAccent,
-          title: Text(
-            _currentTitle,
-            style: TextStyle(color: Colors.white),
-          ),
+          title: Text(_currentTitle),
           actions: <Widget>[
             GestureDetector(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8.0),
-                child: Icon(
-                  Icons.g_translate_rounded,
-                  color: Colors.white,
-                ),
+              child: const Padding(
+                padding: EdgeInsets.only(right: 8.0),
+                child: Icon(Icons.g_translate_rounded),
               ),
               onTap: () {
                 Navigator.pushNamed(context, TranslationsPage.id);
@@ -570,7 +563,8 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         bottomNavigationBar: WaterDropNavBar(
-          backgroundColor: Colors.white,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+          waterDropColor: Theme.of(context).colorScheme.primary,
           onItemSelected: _onItemTapped,
           selectedIndex: _selectedIndex,
           barItems: [

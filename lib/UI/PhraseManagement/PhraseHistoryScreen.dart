@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:csv/csv.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -45,9 +47,15 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
       // Convert data to CSV format
       String csvContent = const ListToCsvConverter().convert(csvData);
 
-      // Share CSV content directly to stay web-compatible.
-      await Share.share(
-        csvContent,
+      // Share as a named CSV attachment without dart:io (works on web + mobile).
+      final xFile = XFile.fromData(
+        utf8.encode(csvContent),
+        mimeType: 'text/csv',
+        name: 'phrases.csv',
+      );
+      await Share.shareXFiles(
+        [xFile],
+        text: 'Here is my phrases list!',
         subject: 'Phrases export',
       );
     } catch (e) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:LingoMate/theme/app_theme.dart';
 
 const Color primary = Color(0xFF283593);
 const Color secondary = Color(0xFF2979ff);
@@ -6,7 +7,8 @@ const Color textColor = Color(0xFFeceff1);
 const Color whiteText = Color(0xFFFFFF);
 
 const String subtitleNoSpace = 'Daily Phrases For Remembering';
-const String manageNots = 'Here you can manage and set specific notifications for your phrases. You can also view all your entered phrases and their notifications.';
+const String manageNots =
+    'Here you can manage and set specific notifications for your phrases. You can also view all your entered phrases and their notifications.';
 const String subtitle = 'Daily Phrases For\n   Remembering';
 const String regSubTitle = '     Sign Up To Start \nReceving Daily Phrases';
 
@@ -23,20 +25,17 @@ class _SpinningAnimationState extends State<SpinningAnimation>
   void initState() {
     super.initState();
 
-
     _controller = AnimationController(
       duration: const Duration(seconds: 5),
       vsync: this,
     )..repeat();
   }
 
-
   @override
   void dispose() {
     _controller?.dispose();
     super.dispose();
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -55,11 +54,9 @@ class _SpinningAnimationState extends State<SpinningAnimation>
       },
     );
   }
-
 }
 
 class GradientAppBarBackground extends StatelessWidget {
-
   const GradientAppBarBackground();
 
   @override
@@ -83,9 +80,6 @@ class GradientAppBarBackground extends StatelessWidget {
   }
 }
 
-
-
-
 class GradientBackground extends StatelessWidget {
   final Widget child;
 
@@ -93,30 +87,15 @@ class GradientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).extension<LinguliaColors>();
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            /*Color(0xFF48C6EF), // Light blue color
-            Color(0xFF6F86D6), // Slightly darker blue
-            Color(0xFF7A4EFA), // Purple color*/
-
-            /*Color(0xFFB3E5FC),
-            Color(0xFFFFAB91),
-            Color(0xFFC8E6C9),*/
-
-            Color(0xFF42A5F5), //electric blue
-            Color(0xFFCDDC39), ///lime green
-
-            /*Color(0xFF2E7D32), //forest Green:
-            Color(0xFFB26500), //rust
-            Color(0xFFFFA726), //amber*/
-
-
-            /*Color(0xFFE57373), //dusty Rose
-            Color(0xFF3949AB),*/ //deep Indigo
+            colors?.gradientTop ?? const Color(0xFF42A5F5),
+            colors?.gradientBottom ?? const Color(0xFFCDDC39),
           ],
         ),
       ),
@@ -129,11 +108,12 @@ class BottomNavBarRaisedInsetFb1 extends StatefulWidget {
   const BottomNavBarRaisedInsetFb1({Key? key}) : super(key: key);
 
   @override
-  _BottomNavBarRaisedInsetFb1State createState() => _BottomNavBarRaisedInsetFb1State();
+  _BottomNavBarRaisedInsetFb1State createState() =>
+      _BottomNavBarRaisedInsetFb1State();
 }
 
-class _BottomNavBarRaisedInsetFb1State extends State<BottomNavBarRaisedInsetFb1> {
-
+class _BottomNavBarRaisedInsetFb1State
+    extends State<BottomNavBarRaisedInsetFb1> {
   //- - - - - - - - - instructions - - - - - - - - - - - - - - - - - -
   // WARNING! MUST ADD extendBody: true; TO CONTAINING SCAFFOLD
   //
@@ -173,7 +153,10 @@ class _BottomNavBarRaisedInsetFb1State extends State<BottomNavBarRaisedInsetFb1>
         children: [
           CustomPaint(
             size: Size(size.width, height),
-            painter: BottomNavCurvePainter(backgroundColor: backgroundColor, shadowColor: shadowColor, elevation: elevation),
+            painter: BottomNavCurvePainter(
+                backgroundColor: backgroundColor,
+                shadowColor: shadowColor,
+                elevation: elevation),
           ),
           Center(
             heightFactor: 0.6,
@@ -230,7 +213,11 @@ class _BottomNavBarRaisedInsetFb1State extends State<BottomNavBarRaisedInsetFb1>
 }
 
 class BottomNavCurvePainter extends CustomPainter {
-  BottomNavCurvePainter({this.backgroundColor = Colors.white, this.insetRadius = 38, this.shadowColor = Colors.grey, this.elevation = 100});
+  BottomNavCurvePainter(
+      {this.backgroundColor = Colors.white,
+      this.insetRadius = 38,
+      this.shadowColor = Colors.grey,
+      this.elevation = 100});
 
   Color backgroundColor;
   Color shadowColor;
@@ -238,7 +225,6 @@ class BottomNavCurvePainter extends CustomPainter {
   double insetRadius;
   @override
   void paint(Canvas canvas, Size size) {
-
     Paint paint = Paint()
       ..color = backgroundColor
       ..style = PaintingStyle.fill;
@@ -271,12 +257,12 @@ class BottomNavCurvePainter extends CustomPainter {
 class NavBarIcon extends StatelessWidget {
   const NavBarIcon(
       {Key? key,
-        required this.text,
-        required this.icon,
-        required this.selected,
-        required this.onPressed,
-        this.selectedColor = const Color(0xffFF8527),
-        this.defaultColor = Colors.black54})
+      required this.text,
+      required this.icon,
+      required this.selected,
+      required this.onPressed,
+      this.selectedColor = const Color(0xffFF8527),
+      this.defaultColor = Colors.black54})
       : super(key: key);
   final String text;
   final IconData icon;
@@ -305,20 +291,23 @@ class NavBarIcon extends StatelessWidget {
   }
 }
 
-
-
 class CustomTextField extends StatelessWidget {
   final String labelText;
   final bool obscureText;
 
-  const CustomTextField({required this.labelText, this.obscureText = false, required TextEditingController controller, required TextInputType keyboardType, required String? Function(dynamic value) validator});
+  const CustomTextField(
+      {required this.labelText,
+      this.obscureText = false,
+      required TextEditingController controller,
+      required TextInputType keyboardType,
+      required String? Function(dynamic value) validator});
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       textAlign: TextAlign.center,
       obscureText: obscureText, // Apply the obscureText property
-      decoration:InputDecoration(
+      decoration: InputDecoration(
         labelText: labelText,
         contentPadding: EdgeInsets.symmetric(vertical: 10.0, horizontal: 20.0),
         border: OutlineInputBorder(
@@ -342,7 +331,11 @@ class CustomTextFieldRegistration extends StatelessWidget {
   final Icon prefixIcon;
   final String hintText;
 
-  const CustomTextFieldRegistration({super.key, required this.hintText, this.obscureText = false, required this.prefixIcon});
+  const CustomTextFieldRegistration(
+      {super.key,
+      required this.hintText,
+      this.obscureText = false,
+      required this.prefixIcon});
 
   @override
   Widget build(BuildContext context) {
@@ -351,7 +344,7 @@ class CustomTextFieldRegistration extends StatelessWidget {
       child: TextField(
         textAlign: TextAlign.left,
         obscureText: obscureText, // Apply the obscureText property
-        decoration:InputDecoration(
+        decoration: InputDecoration(
           filled: true,
           fillColor: Colors.white,
           hintText: hintText,
@@ -373,4 +366,3 @@ class CustomTextFieldRegistration extends StatelessWidget {
     );
   }
 }
-
