@@ -10,6 +10,9 @@ class SessionKinds {
   static const review = 'review';
   static const game = 'game';
   static const practice = 'practice';
+
+  /// Per-game unfinished snapshots (Hangman, Word Sudoku, …).
+  static String forGame(String gameId) => 'game_$gameId';
 }
 
 /// Serializable snapshot of an unfinished exercise / game / review.

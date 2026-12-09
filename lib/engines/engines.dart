@@ -1,5 +1,10 @@
 export 'ai_practice/ai_practice_engine.dart';
 export 'game/game_engine.dart';
+export 'game/hangman/hangman_engine.dart';
+export 'game/hangman/hangman_state.dart';
+export 'game/sudoku/word_sudoku_engine.dart';
+export 'game/sudoku/word_sudoku_generator.dart';
+export 'game/sudoku/word_sudoku_state.dart';
 export 'notification/notification_engine.dart';
 export 'progress/default_progress_engine.dart';
 export 'progress/progress_engine.dart';
