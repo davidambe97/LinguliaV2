@@ -11,7 +11,12 @@ import 'package:LingoMate/features/phrase_management/phrase_management_screen.da
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/engines/game/game_config.dart';
+import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
+import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
+import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/retention/review_results_screen.dart';
 import 'package:LingoMate/features/retention/review_session_screen.dart';
 import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
@@ -46,6 +51,12 @@ class LinguliaApp extends StatelessWidget {
             break;
           case 'play':
             home = const GamesHubPlaceholder();
+            break;
+          case 'hangman':
+            home = HangmanScreen(initialState: _previewHangmanSession());
+            break;
+          case 'sudoku':
+            home = WordSudokuScreen(initialState: _previewSudokuSession());
             break;
           case 'remember':
             home = const RetentionPlaceholder();
@@ -132,7 +143,58 @@ class LinguliaApp extends StatelessWidget {
   }
 }
 
-/// Unsigned web preview helpers for Phase 6 screenshots.
+/// Unsigned web preview helpers for Phase 6–7 screenshots.
+HangmanSessionState _previewHangmanSession() {
+  return HangmanSessionState(
+    sessionId: 'preview_hangman',
+    vocabularyId: 'preview-casa',
+    secretWord: 'CASA',
+    languageCode: 'Spanish',
+    hint: 'A home; a house.',
+    guessedLetters: const ['A', 'S'],
+    maxWrong: HangmanDifficultyDefaults.medium.maxWrong,
+    difficulty: GameDifficulty.medium,
+    collectionKey: 'Spanish',
+    startedAt: DateTime.now(),
+  );
+}
+
+WordSudokuSessionState _previewSudokuSession() {
+  const symbols = ['casa', 'perro', 'gato', 'sol'];
+  const solution = [
+    ['casa', 'perro', 'gato', 'sol'],
+    ['gato', 'sol', 'casa', 'perro'],
+    ['perro', 'casa', 'sol', 'gato'],
+    ['sol', 'gato', 'perro', 'casa'],
+  ];
+  const board = [
+    ['casa', '', 'gato', ''],
+    ['', 'sol', '', 'perro'],
+    ['perro', '', '', 'gato'],
+    ['', 'gato', 'perro', ''],
+  ];
+  const givenMask = [
+    [true, false, true, false],
+    [false, true, false, true],
+    [true, false, false, true],
+    [false, true, true, false],
+  ];
+  return WordSudokuSessionState(
+    sessionId: 'preview_sudoku',
+    size: 4,
+    boxRows: 2,
+    boxCols: 2,
+    symbols: symbols,
+    vocabularyIds: const ['1', '2', '3', '4'],
+    board: board.map((r) => List<String>.from(r)).toList(),
+    solution: solution.map((r) => List<String>.from(r)).toList(),
+    givenMask: givenMask.map((r) => List<bool>.from(r)).toList(),
+    difficulty: GameDifficulty.beginner,
+    languageCode: 'Spanish',
+    startedAt: DateTime.now(),
+  );
+}
+
 ReviewSessionState _previewReviewSession() {
   const questions = [
     ReviewQuestion(

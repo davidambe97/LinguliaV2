@@ -4,9 +4,10 @@ import 'package:LingoMate/shared/models/mastery.dart';
 
 export 'package:LingoMate/engines/progress/progress_summary.dart';
 
-/// Progress Engine — mastery + learning events (Phase 5).
+/// Progress Engine — mastery + learning events (Phase 5+).
 ///
-/// SRS scheduling, Hangman, Sudoku, and AI practice remain out of scope.
+/// Retention and Games call [updateMastery] / [recordEvent]; AI practice remains
+/// out of scope until Phase 8.
 abstract class ProgressEngine {
   Future<Mastery> getMastery(String vocabularyId, {String? uid});
 
