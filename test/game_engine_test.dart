@@ -167,6 +167,32 @@ void main() {
       expect(state.powerAssisted, isTrue);
     });
 
+    test('applyGuess / applyRevealLetter / applyRevealContext are pure', () {
+      final start = HangmanSessionState(
+        sessionId: 'pure',
+        vocabularyId: 'v',
+        secretWord: 'PERRO',
+        languageCode: 'General',
+        hint: 'dog',
+        contextBlurb: 'Language: General\nList: phrases',
+        maxWrong: 8,
+      );
+      final wrong = start.applyGuess('X');
+      expect(wrong.wrongCount, 1);
+      expect(wrong.remainingLives, 7);
+
+      final hit = wrong.applyGuess('P');
+      expect(hit.displaySlots.first, 'P');
+
+      final powered = hit.applyRevealLetter(Random(1));
+      expect(powered.letterRevealUsed, isTrue);
+      expect(powered.guessedLetters.length, greaterThan(hit.guessedLetters.length));
+
+      final ctx = powered.applyRevealContext();
+      expect(ctx.contextRevealed, isTrue);
+      expect(ctx.powerAssisted, isTrue);
+    });
+
     test('round-trips JSON for autosave including powers', () {
       final original = HangmanSessionState(
         sessionId: 's',
@@ -211,7 +237,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: LinguliaThemes.cosmicDark,
-          home: HangmanScreen(initialState: state),
+          home: HangmanScreen(initialState: state, onExit: () {}),
         ),
       );
 
@@ -255,6 +281,85 @@ void main() {
         find.text('ES word · 4 letters (no gloss saved)'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('letter keys and powers update board without an engine',
+        (tester) async {
+      var exited = false;
+      final state = HangmanSessionState(
+        sessionId: 'play',
+        vocabularyId: 'perro',
+        secretWord: 'PERRO',
+        languageCode: 'General',
+        hint: 'dog',
+        contextBlurb: 'Language: General\nList: phrases',
+        maxWrong: 8,
+        difficulty: GameDifficulty.beginner,
+      );
+
+      await tester.binding.setSurfaceSize(const Size(900, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: LinguliaThemes.cosmicDark,
+          home: HangmanScreen(
+            initialState: state,
+            random: Random(42),
+            onExit: () => exited = true,
+          ),
+        ),
+      );
+
+      expect(find.text('Lives: 8 / 8'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('hangman_key_P')));
+      await tester.pumpAndSettle();
+      expect(find.text('P'), findsWidgets);
+
+      await tester.tap(find.byKey(const Key('hangman_key_X')));
+      await tester.pumpAndSettle();
+      expect(find.text('Lives: 7 / 8'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('hangman_power_word_context')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hangman_context_blurb')), findsOneWidget);
+      expect(find.text('Context used'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('hangman_power_reveal_letter')));
+      await tester.pumpAndSettle();
+      expect(find.text('Letter used'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('hangman_back')));
+      await tester.pumpAndSettle();
+      expect(exited, isTrue);
+    });
+
+    testWidgets('wrong letters can lose the round locally', (tester) async {
+      final state = HangmanSessionState(
+        sessionId: 'lose',
+        vocabularyId: 'hi',
+        secretWord: 'HI',
+        languageCode: 'EN',
+        hint: 'greeting',
+        maxWrong: 2,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: LinguliaThemes.cosmicDark,
+          home: HangmanScreen(initialState: state, onExit: () {}),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('hangman_key_X')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('hangman_key_Y')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('hangman_lost')), findsOneWidget);
+      expect(find.textContaining('Word was HI'), findsOneWidget);
+      expect(find.byKey(const Key('hangman_back_hub')), findsOneWidget);
     });
   });
 

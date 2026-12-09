@@ -58,16 +58,21 @@ class LinguliaApp extends StatelessWidget {
             home = const GamesHubPlaceholder();
             break;
           case 'hangman':
-            home = HangmanScreen(initialState: _previewHangmanSession());
+            home = HangmanScreen(
+              initialState: _previewHangmanSession(),
+              onExit: () => themeController.setPreviewScreen('play'),
+            );
             break;
           case 'hangman-context':
             home = HangmanScreen(
               initialState: _previewHangmanSession(contextRevealed: true),
+              onExit: () => themeController.setPreviewScreen('play'),
             );
             break;
           case 'hangman-letter':
             home = HangmanScreen(
               initialState: _previewHangmanSession(letterRevealUsed: true),
+              onExit: () => themeController.setPreviewScreen('play'),
             );
             break;
           case 'sudoku':

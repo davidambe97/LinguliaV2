@@ -18,6 +18,13 @@ class ThemeController extends ChangeNotifier {
   /// Optional first-route hint for web preview screenshots (`?screen=settings`).
   String? previewScreen;
 
+  /// Switch unsigned web preview route (e.g. Hangman → Play hub).
+  void setPreviewScreen(String? screen) {
+    if (previewScreen == screen) return;
+    previewScreen = screen;
+    notifyListeners();
+  }
+
   LinguliaThemeFamily get family => _family;
   ThemeMode get mode => _mode;
 

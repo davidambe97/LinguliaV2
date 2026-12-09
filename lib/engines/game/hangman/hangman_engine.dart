@@ -161,29 +161,12 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     required String letter,
   }) async {
     _assertOwner(state);
-    if (state.status != HangmanStatus.playing) return state;
-    final normalized = letter.trim().toUpperCase();
-    if (normalized.length != 1 ||
-        !RegExp(r'\p{L}', unicode: true).hasMatch(normalized)) {
+    var next = state.applyGuess(letter);
+    if (identical(next, state) ||
+        next.guessedLetters.length == state.guessedLetters.length) {
       return state;
     }
-    if (state.guessedLetters.contains(normalized)) return state;
-
-    var next = state.copyWith(
-      guessedLetters: [...state.guessedLetters, normalized],
-    );
-
-    if (next.status != HangmanStatus.playing) {
-      next = next.copyWith(completed: true);
-      // Persist terminal board before rewards so a crash can resume safely.
-      await saveSession(next);
-      next = await _maybeRecordMastery(next);
-      await completeSession(next);
-      return next;
-    }
-
-    await saveSession(next);
-    return next;
+    return _persistAfterMove(next);
   }
 
   /// Legacy: gloss is always visible now. Kept for old UI / snapshots.
@@ -200,45 +183,31 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
   /// Power: reveal one still-hidden letter (once per game). Lowers mastery.
   Future<HangmanSessionState> revealLetter(HangmanSessionState state) async {
     _assertOwner(state);
-    if (state.status != HangmanStatus.playing) return state;
-    if (state.letterRevealUsed) return state;
-    final pending = state.unrevealedLetters;
-    if (pending.isEmpty) return state;
-
-    final pick = pending[_random.nextInt(pending.length)];
-    var next = state.copyWith(
-      letterRevealUsed: true,
-      guessedLetters: [...state.guessedLetters, pick],
-    );
-
-    if (next.status != HangmanStatus.playing) {
-      next = next.copyWith(completed: true);
-      await saveSession(next);
-      next = await _maybeRecordMastery(next);
-      await completeSession(next);
-      return next;
-    }
-
-    await saveSession(next);
-    return next;
+    final next = state.applyRevealLetter(_random);
+    if (identical(next, state)) return state;
+    return _persistAfterMove(next);
   }
 
   /// Power: show language / list / gloss-direction context (once per game).
   Future<HangmanSessionState> revealContext(HangmanSessionState state) async {
     _assertOwner(state);
-    if (state.status != HangmanStatus.playing) return state;
-    if (state.contextRevealed) return state;
-    if (state.contextBlurb == null || state.contextBlurb!.trim().isEmpty) {
-      // Still consume the power so the button disables; UI shows a fallback.
-      final next = state.copyWith(
-        contextRevealed: true,
-        contextBlurb:
-            'Language: ${state.languageCode}\nList: ${state.collectionKey}',
-      );
+    final next = state.applyRevealContext();
+    if (identical(next, state)) return state;
+    await saveSession(next);
+    return next;
+  }
+
+  Future<HangmanSessionState> _persistAfterMove(
+    HangmanSessionState moved,
+  ) async {
+    var next = moved;
+    if (next.status != HangmanStatus.playing) {
+      // Persist terminal board before rewards so a crash can resume safely.
       await saveSession(next);
+      next = await _maybeRecordMastery(next);
+      await completeSession(next);
       return next;
     }
-    final next = state.copyWith(contextRevealed: true);
     await saveSession(next);
     return next;
   }

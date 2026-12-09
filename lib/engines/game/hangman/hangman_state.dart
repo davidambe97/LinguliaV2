@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 
@@ -277,5 +279,53 @@ class HangmanSessionState {
     }
     final list = extras.toList()..sort();
     return list;
+  }
+
+  /// Pure letter guess (no I/O). Used by UI + engine so clicks always work.
+  HangmanSessionState applyGuess(String letter) {
+    if (status != HangmanStatus.playing) return this;
+    final normalized = letter.trim().toUpperCase();
+    if (normalized.length != 1 ||
+        !RegExp(r'\p{L}', unicode: true).hasMatch(normalized)) {
+      return this;
+    }
+    if (guessedLetters.contains(normalized)) return this;
+    final next = copyWith(
+      guessedLetters: [...guessedLetters, normalized],
+    );
+    if (next.status != HangmanStatus.playing) {
+      return next.copyWith(completed: true);
+    }
+    return next;
+  }
+
+  /// Pure one-shot letter reveal power.
+  HangmanSessionState applyRevealLetter(Random random) {
+    if (status != HangmanStatus.playing) return this;
+    if (letterRevealUsed) return this;
+    final pending = unrevealedLetters;
+    if (pending.isEmpty) return this;
+    final pick = pending[random.nextInt(pending.length)];
+    final next = copyWith(
+      letterRevealUsed: true,
+      guessedLetters: [...guessedLetters, pick],
+    );
+    if (next.status != HangmanStatus.playing) {
+      return next.copyWith(completed: true);
+    }
+    return next;
+  }
+
+  /// Pure one-shot word-context power.
+  HangmanSessionState applyRevealContext() {
+    if (status != HangmanStatus.playing) return this;
+    if (contextRevealed) return this;
+    if (contextBlurb == null || contextBlurb!.trim().isEmpty) {
+      return copyWith(
+        contextRevealed: true,
+        contextBlurb: 'Language: $languageCode\nList: $collectionKey',
+      );
+    }
+    return copyWith(contextRevealed: true);
   }
 }
