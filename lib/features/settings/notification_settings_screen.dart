@@ -1,7 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:LingoMate/features/services/notification_service.dart';
+
+import 'package:LingoMate/engines/notification/default_notification_engine.dart';
+import 'package:LingoMate/engines/notification/notification_prefs.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   static const String id = 'NotificationSettingsScreen';
@@ -16,11 +17,14 @@ class NotificationSettingsScreen extends StatefulWidget {
 class _NotificationSettingsScreenState
     extends State<NotificationSettingsScreen> {
   bool _pushNotificationsEnabled = false;
-  TimeOfDay _startTime = const TimeOfDay(hour: 8, minute: 0); // Default 8:00 AM
-  TimeOfDay _endTime = const TimeOfDay(hour: 21, minute: 0); // Default 9:00 PM
-  int _notificationsPerHour = 2; // Default value
+  TimeOfDay _startTime = const TimeOfDay(hour: 8, minute: 0);
+  TimeOfDay _endTime = const TimeOfDay(hour: 21, minute: 0);
+  int _notificationsPerHour = 2;
   final TextEditingController _notificationsPerHourController =
-  TextEditingController();
+      TextEditingController();
+  bool _busy = false;
+
+  final _engine = DefaultNotificationEngine.instance;
 
   @override
   void initState() {
@@ -34,11 +38,37 @@ class _NotificationSettingsScreenState
     super.dispose();
   }
 
-  Future<void> _saveNotificationsPerHour() async {
-    // Parse the input from the text field
-    final int? enteredValue = int.tryParse(_notificationsPerHourController.text);
+  NotificationPrefs get _currentPrefs => NotificationPrefs(
+        enabled: _pushNotificationsEnabled,
+        startHour: _startTime.hour,
+        startMinute: _startTime.minute,
+        endHour: _endTime.hour,
+        endMinute: _endTime.minute,
+        notificationsPerHour: _notificationsPerHour,
+      );
 
-    // Validate the input: must be a positive number
+  Future<void> _persistAndReschedule() async {
+    final userID = FirebaseAuth.instance.currentUser?.uid;
+    // Persist first so any in-flight scheduleForUser re-reads the new value.
+    await _engine.syncPreferences(_currentPrefs, userId: userID);
+    if (userID == null) {
+      if (!_pushNotificationsEnabled) {
+        await _engine.cancelAll('');
+      }
+      return;
+    }
+    if (_pushNotificationsEnabled) {
+      await _engine.scheduleForUser(userID);
+    } else {
+      // cancelAll also bumps the schedule generation to stop in-flight work.
+      await _engine.cancelAll(userID);
+    }
+  }
+
+  Future<void> _saveNotificationsPerHour() async {
+    final int? enteredValue =
+        int.tryParse(_notificationsPerHourController.text);
+
     if (enteredValue == null || enteredValue <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -49,91 +79,62 @@ class _NotificationSettingsScreenState
       return;
     }
 
-    // Update the state and save the value
     setState(() {
-      _notificationsPerHour = enteredValue;
+      _notificationsPerHour = enteredValue.clamp(1, 12);
+      _notificationsPerHourController.text = '$_notificationsPerHour';
+      _busy = true;
     });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt('notificationsPerHour', _notificationsPerHour);
 
-    // If notifications are enabled, re-schedule them
-    if (_pushNotificationsEnabled) {
-      final userID = FirebaseAuth.instance.currentUser?.uid;
-      if (userID != null) {
-        await NotificationService.enableNotifications(
-          userID,
-          startHour: _startTime.hour,
-          endHour: _endTime.hour,
-          notificationsPerHour: _notificationsPerHour,
-        );
-      }
+    try {
+      await _persistAndReschedule();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Notification frequency saved successfully.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
-
-    // Notify the user that the value was saved
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Notification frequency saved successfully.'),
-        backgroundColor: Colors.green,
-      ),
-    );
   }
 
   Future<void> _loadNotificationPreferences() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = await _engine.loadPreferences();
+    if (!mounted) return;
     setState(() {
-      _pushNotificationsEnabled = prefs.getBool('pushNotifications') ?? false;
-      final startHour = prefs.getInt('startHour') ?? 8;
-      final startMinute = prefs.getInt('startMinute') ?? 0;
-      final endHour = prefs.getInt('endHour') ?? 21;
-      final endMinute = prefs.getInt('endMinute') ?? 0;
-      _startTime = TimeOfDay(hour: startHour, minute: startMinute);
-      _endTime = TimeOfDay(hour: endHour, minute: endMinute);
-      _notificationsPerHour =
-          prefs.getInt('notificationsPerHour') ?? _notificationsPerHour;
-      _notificationsPerHourController.text = _notificationsPerHour.toString();
+      _pushNotificationsEnabled = prefs.enabled;
+      _startTime =
+          TimeOfDay(hour: prefs.startHour, minute: prefs.startMinute);
+      _endTime = TimeOfDay(hour: prefs.endHour, minute: prefs.endMinute);
+      _notificationsPerHour = prefs.clampedPerHour;
+      _notificationsPerHourController.text = '$_notificationsPerHour';
     });
-  }
-
-  Future<void> _saveNotificationPreferences() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('pushNotifications', _pushNotificationsEnabled);
-    await prefs.setInt('startHour', _startTime.hour);
-    await prefs.setInt('startMinute', _startTime.minute);
-    await prefs.setInt('endHour', _endTime.hour);
-    await prefs.setInt('endMinute', _endTime.minute);
   }
 
   void _togglePushNotifications() async {
     setState(() {
       _pushNotificationsEnabled = !_pushNotificationsEnabled;
+      _busy = true;
     });
 
-    if (_pushNotificationsEnabled) {
-      final userID = FirebaseAuth.instance.currentUser?.uid;
-      if (userID != null) {
-        await NotificationService.enableNotifications(
-          userID,
-          startHour: _startTime.hour,
-          endHour: _endTime.hour,
-          notificationsPerHour: _notificationsPerHour,
-        );
-      }
-    } else {
-      await NotificationService.disableNotifications();
-    }
-
-    _saveNotificationPreferences();
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Push notifications ${_pushNotificationsEnabled ? 'enabled' : 'disabled'}',
-          style: const TextStyle(color: Colors.white),
+    try {
+      await _persistAndReschedule();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Push notifications ${_pushNotificationsEnabled ? 'enabled' : 'disabled'}',
+            style: const TextStyle(color: Colors.white),
+          ),
+          backgroundColor:
+              _pushNotificationsEnabled ? Colors.green : Colors.red,
+          duration: const Duration(seconds: 2),
         ),
-        backgroundColor: _pushNotificationsEnabled ? Colors.green : Colors.red,
-        duration: const Duration(seconds: 2),
-      ),
-    );
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   void _pickTime(bool isStart) async {
@@ -148,8 +149,13 @@ class _NotificationSettingsScreenState
         } else {
           _endTime = pickedTime;
         }
+        _busy = true;
       });
-      _saveNotificationPreferences();
+      try {
+        await _persistAndReschedule();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
   }
 
@@ -183,7 +189,7 @@ class _NotificationSettingsScreenState
                     ),
                     Switch.adaptive(
                       value: _pushNotificationsEnabled,
-                      onChanged: (_) => _togglePushNotifications(),
+                      onChanged: _busy ? null : (_) => _togglePushNotifications(),
                       activeColor: Colors.blue,
                       activeTrackColor: Colors.blue.shade200,
                     ),
@@ -203,8 +209,9 @@ class _NotificationSettingsScreenState
                   children: [
                     ListTile(
                       title: const Text('Start Time'),
+                      subtitle: const Text('Active window start (quiet outside)'),
                       trailing: TextButton(
-                        onPressed: () => _pickTime(true),
+                        onPressed: _busy ? null : () => _pickTime(true),
                         child: Text(
                           _startTime.format(context),
                           style: const TextStyle(
@@ -217,8 +224,9 @@ class _NotificationSettingsScreenState
                     const Divider(),
                     ListTile(
                       title: const Text('End Time'),
+                      subtitle: const Text('Active window end'),
                       trailing: TextButton(
-                        onPressed: () => _pickTime(false),
+                        onPressed: _busy ? null : () => _pickTime(false),
                         child: Text(
                           _endTime.format(context),
                           style: const TextStyle(
@@ -234,18 +242,29 @@ class _NotificationSettingsScreenState
                       subtitle: TextField(
                         controller: _notificationsPerHourController,
                         keyboardType: TextInputType.number,
+                        enabled: !_busy,
                         decoration: const InputDecoration(
                           labelText: 'Enter number of notifications per hour',
                           border: OutlineInputBorder(),
+                          helperText: 'Phrase reminders · 1–12',
                         ),
                       ),
                       trailing: ElevatedButton(
-                        onPressed: _saveNotificationsPerHour,
+                        onPressed: _busy ? null : _saveNotificationsPerHour,
                         child: const Text('Save'),
                       ),
                     ),
                   ],
                 ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Also schedules: retention due, 15-min continue for unfinished '
+                'Hangman / Sudoku / Review / AI, weekly puzzle stub, and streak.',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
           ],

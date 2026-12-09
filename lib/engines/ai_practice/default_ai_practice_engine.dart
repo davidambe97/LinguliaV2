@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:LingoMate/engines/ai_practice/ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
+import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
@@ -251,6 +252,13 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
         savedAt: DateTime.now(),
       ),
     );
+    if (!safe.completed) {
+      await notifyUnfinishedSessionSaved(
+        kind: _sessionKind,
+        sessionId: safe.sessionId,
+        body: 'Continue AI Practice',
+      );
+    }
   }
 
   @override
@@ -272,6 +280,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   @override
   Future<void> discardSession() async {
     await _sessions.clearUnfinished(_sessionKind);
+    await notifyUnfinishedSessionCleared(_sessionKind);
   }
 
   @override

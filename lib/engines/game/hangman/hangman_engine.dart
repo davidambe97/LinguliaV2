@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:LingoMate/engines/game/game_engine.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
+import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
@@ -279,6 +280,13 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
         savedAt: DateTime.now(),
       ),
     );
+    if (!state.completed) {
+      await notifyUnfinishedSessionSaved(
+        kind: _sessionKind,
+        sessionId: state.sessionId,
+        body: 'Continue Hangman',
+      );
+    }
   }
 
   @override
@@ -352,6 +360,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
   @override
   Future<void> discardSession() async {
     await _sessions.clearUnfinished(_sessionKind);
+    await notifyUnfinishedSessionCleared(_sessionKind);
   }
 
   @override

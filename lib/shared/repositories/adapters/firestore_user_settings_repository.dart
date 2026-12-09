@@ -32,9 +32,12 @@ class FirestoreUserSettingsRepository implements UserSettingsRepository {
   Future<Map<String, dynamic>> getLocalNotificationPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     return {
-      'pushNotifications': prefs.getBool('pushNotifications') ?? true,
+      // Opt-in default matches Notification Settings UI.
+      'pushNotifications': prefs.getBool('pushNotifications') ?? false,
       'startHour': prefs.getInt('startHour') ?? 8,
-      'endHour': prefs.getInt('endHour') ?? 23,
+      'startMinute': prefs.getInt('startMinute') ?? 0,
+      'endHour': prefs.getInt('endHour') ?? 21,
+      'endMinute': prefs.getInt('endMinute') ?? 0,
       'notificationsPerHour': prefs.getInt('notificationsPerHour') ?? 2,
     };
   }
@@ -45,11 +48,15 @@ class FirestoreUserSettingsRepository implements UserSettingsRepository {
     required int startHour,
     required int endHour,
     required int notificationsPerHour,
+    int startMinute = 0,
+    int endMinute = 0,
   }) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('pushNotifications', pushNotifications);
     await prefs.setInt('startHour', startHour);
+    await prefs.setInt('startMinute', startMinute);
     await prefs.setInt('endHour', endHour);
+    await prefs.setInt('endMinute', endMinute);
     await prefs.setInt('notificationsPerHour', notificationsPerHour);
   }
 }

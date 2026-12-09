@@ -2,7 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:LingoMate/features/services/notification_service.dart';
+import 'package:LingoMate/engines/notification/default_notification_engine.dart';
 
 /// Owns Firebase Auth session helpers (sign-out, current user).
 class AuthService {
@@ -38,10 +38,13 @@ class AuthService {
     return _auth.sendPasswordResetEmail(email: email.trim());
   }
 
-  /// Signs out, clears stay-signed-in preference, cancels local schedules.
+  /// Signs out, clears stay-signed-in preference, cancels managed schedules.
   Future<void> signOut() async {
+    final uid = _auth.currentUser?.uid;
     try {
-      await NotificationService.flutterLocalNotificationsPlugin.cancelAll();
+      final engine = DefaultNotificationEngine.instance;
+      await engine.cancelAll(uid ?? '');
+      await engine.clearFcmRegistration(userId: uid);
     } catch (e, st) {
       debugPrint('AuthService.signOut: cancel notifications failed: $e\n$st');
     }

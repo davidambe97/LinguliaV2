@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
@@ -330,11 +331,19 @@ class DefaultRetentionEngine implements RetentionEngine {
         savedAt: DateTime.now(),
       ),
     );
+    if (!state.completed) {
+      await notifyUnfinishedSessionSaved(
+        kind: SessionKinds.review,
+        sessionId: state.sessionId,
+        body: 'Continue your review session',
+      );
+    }
   }
 
   @override
   Future<void> clearSession() async {
     await _sessions.clearUnfinished(SessionKinds.review);
+    await notifyUnfinishedSessionCleared(SessionKinds.review);
   }
 }
 
