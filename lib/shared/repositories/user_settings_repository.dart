@@ -16,5 +16,7 @@ abstract class UserSettingsRepository {
     required int startHour,
     required int endHour,
     required int notificationsPerHour,
+    int startMinute = 0,
+    int endMinute = 0,
   });
 }

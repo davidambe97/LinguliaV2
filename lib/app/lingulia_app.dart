@@ -82,6 +82,9 @@ class LinguliaApp extends StatelessWidget {
               initialState: _previewPracticeSession(),
             );
             break;
+          case 'notifications':
+            home = const NotificationSettingsScreen();
+            break;
           case 'shell':
           case 'home':
             home = const MainShell();

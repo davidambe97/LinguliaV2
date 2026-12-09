@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:LingoMate/engines/game/game_engine.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_generator.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
+import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
@@ -304,6 +305,13 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
         savedAt: DateTime.now(),
       ),
     );
+    if (!state.completed) {
+      await notifyUnfinishedSessionSaved(
+        kind: _sessionKind,
+        sessionId: state.sessionId,
+        body: 'Continue Word Sudoku',
+      );
+    }
   }
 
   @override
@@ -376,6 +384,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
   @override
   Future<void> discardSession() async {
     await _sessions.clearUnfinished(_sessionKind);
+    await notifyUnfinishedSessionCleared(_sessionKind);
   }
 
   @override

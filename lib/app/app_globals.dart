@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
-    FlutterLocalNotificationsPlugin();
+import 'package:LingoMate/engines/notification/default_notification_engine.dart';
+
+/// Shared with [DefaultNotificationEngine] so cancel-all / taps stay consistent.
+FlutterLocalNotificationsPlugin get flutterLocalNotificationsPlugin =>
+    DefaultNotificationEngine.instance.plugin;
 final navigatorKey = GlobalKey<NavigatorState>();
 
 /// Shown when a required service (e.g. Firebase web) failed to initialize.

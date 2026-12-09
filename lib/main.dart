@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:LingoMate/app/lingulia_app.dart';
 import 'package:LingoMate/core/config/app_env.dart';
-import 'package:LingoMate/features/services/notification_service.dart';
+import 'package:LingoMate/engines/notification/default_notification_engine.dart';
 import 'package:LingoMate/firebase_options.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 import 'package:flutter_native_timezone/flutter_native_timezone.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
 
@@ -41,10 +40,10 @@ void main() async {
   }
 
   try {
-    await NotificationService.init();
+    await DefaultNotificationEngine.instance.init();
     notificationsInitialized = true;
   } catch (e, st) {
-    debugPrint('NotificationService.init failed: $e\n$st');
+    debugPrint('NotificationEngine.init failed: $e\n$st');
   }
 
   tz.initializeTimeZones();
@@ -58,21 +57,22 @@ void main() async {
   }
 
   try {
-    final prefs = await SharedPreferences.getInstance();
-    final startHour = prefs.getInt('startHour') ?? 8;
-    final endHour = prefs.getInt('endHour') ?? 23;
-
     final user = firebaseInitialized ? FirebaseAuth.instance.currentUser : null;
     if (!notificationsInitialized) {
       debugPrint(
           'Skipping notification scheduling: notifications are unavailable.');
     } else if (user != null) {
-      await NotificationService.enableNotifications(
-        user.uid,
-        startHour: startHour,
-        endHour: endHour,
-        notificationsPerHour: 2,
-      );
+      final engine = DefaultNotificationEngine.instance;
+      final prefs = await engine.loadPreferences();
+      // Honour pushNotifications toggle (previously ignored at boot).
+      if (prefs.enabled) {
+        await engine.scheduleForUser(user.uid);
+      } else {
+        await engine.cancelAll(user.uid);
+        debugPrint(
+          'Boot: pushNotifications=false; cancelled managed schedules.',
+        );
+      }
     } else {
       debugPrint('No logged-in user yet; skipping notification scheduling.');
     }
