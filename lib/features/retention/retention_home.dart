@@ -44,6 +44,8 @@ class _RetentionHomeState extends State<RetentionHome> {
   bool _starting = false;
   bool _hasUnfinished = false;
   String? _error;
+  int _configQueryGen = 0;
+  int _progressEpoch = 0;
 
   @override
   void initState() {
@@ -52,6 +54,21 @@ class _RetentionHomeState extends State<RetentionHome> {
     _vocabulary = widget.vocabularyEngine ?? DefaultVocabularyEngine();
     _configStore = widget.configStore ?? RetentionConfigStore();
     _bootstrap();
+  }
+
+  RetentionConfig _normalizeConfig(
+    RetentionConfig config,
+    List<VocabCollection> collections,
+  ) {
+    if (config.collectionKey == RetentionConfig.allCollectionsKey) {
+      return config;
+    }
+    final codes = collections
+        .map((c) => c.languageCode ?? c.name)
+        .where((c) => c.isNotEmpty)
+        .toSet();
+    if (codes.contains(config.collectionKey)) return config;
+    return config.copyWith(collectionKey: RetentionConfig.allCollectionsKey);
   }
 
   Future<void> _bootstrap() async {
@@ -64,18 +81,27 @@ class _RetentionHomeState extends State<RetentionHome> {
     List<VocabCollection> collections = const [];
     var dueCount = 0;
     var hasUnfinished = false;
+    String? error;
 
     try {
       config = await _configStore.load();
       if (FirebaseAuth.instance.currentUser != null) {
         collections = await _vocabulary.listCollections();
-        final due = await _retention.getDueVocabulary(config: config);
+        final normalized = _normalizeConfig(config, collections);
+        if (normalized.collectionKey != config.collectionKey) {
+          await _configStore.save(normalized);
+        }
+        config = normalized;
+        final due = await _retention.getDueVocabulary(
+          config: config,
+          applySessionLimit: false,
+        );
         dueCount = due.length;
         final unfinished = await _retention.loadUnfinishedSession();
         hasUnfinished = unfinished != null;
       }
     } catch (e) {
-      _error = 'Could not load retention data.';
+      error = 'Could not load retention data.';
     }
 
     if (!mounted) return;
@@ -84,19 +110,28 @@ class _RetentionHomeState extends State<RetentionHome> {
       _collections = collections;
       _dueCount = dueCount;
       _hasUnfinished = hasUnfinished;
+      _error = error;
       _loading = false;
+      _progressEpoch++;
     });
   }
 
   Future<void> _onConfigChanged(RetentionConfig config) async {
+    final gen = ++_configQueryGen;
     setState(() => _config = config);
     await _configStore.save(config);
     if (FirebaseAuth.instance.currentUser == null) return;
     try {
-      final due = await _retention.getDueVocabulary(config: config);
-      if (!mounted) return;
+      final due = await _retention.getDueVocabulary(
+        config: config,
+        applySessionLimit: false,
+      );
+      if (!mounted || gen != _configQueryGen) return;
       setState(() => _dueCount = due.length);
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted || gen != _configQueryGen) return;
+      setState(() => _error = 'Could not refresh due words.');
+    }
   }
 
   Future<void> _startReview({bool resume = false}) async {
@@ -117,7 +152,9 @@ class _RetentionHomeState extends State<RetentionHome> {
       if (state.questions.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('No due words to review right now.'),
+            content: Text(
+              'No reviewable due words. Add phrases with translations in Learn.',
+            ),
           ),
         );
         setState(() => _starting = false);
@@ -169,7 +206,7 @@ class _RetentionHomeState extends State<RetentionHome> {
         child: ListView(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [
-            const ProgressDashboardSection(),
+            ProgressDashboardSection(key: ValueKey(_progressEpoch)),
             const SizedBox(height: LinguliaTokens.spaceLg),
             if (_error != null)
               Padding(
@@ -192,7 +229,7 @@ class _RetentionHomeState extends State<RetentionHome> {
             const SizedBox(height: LinguliaTokens.spaceLg),
             Text(
               'Ladder: New → Learning → Familiar → Known → Strong → Mastered '
-              '(0 / 1 / 3 / 7 / 14 / 30 days).',
+              '(0 / 1 / 3 / 7 / 14 / 30 days). Review schedule floors intervals.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: linguliaColorsOf(context).mutedText,

@@ -26,7 +26,7 @@ void main() {
       expect(MasteryLadder.nextLevel(currentLevel: 0, quality: 0), 0);
     });
 
-    test('failed recall is due immediately', () {
+    test('failed recall is due immediately; cadence floors success', () {
       final now = DateTime(2026, 12, 8, 12);
       expect(
         MasteryLadder.nextReviewAt(level: 3, quality: 1, asOf: now),
@@ -36,11 +36,20 @@ void main() {
         MasteryLadder.nextReviewAt(level: 3, quality: 4, asOf: now),
         now.add(const Duration(days: 7)),
       );
+      expect(
+        MasteryLadder.nextReviewAt(
+          level: 1,
+          quality: 4,
+          asOf: now,
+          minIntervalDays: 3,
+        ),
+        now.add(const Duration(days: 3)),
+      );
     });
   });
 
   group('ReviewQuestionBuilder', () {
-    test('builds MC foreign→native with distractors', () {
+    test('builds MC foreign→native with real distractors', () {
       const item = VocabularyItem(
         id: '1',
         surfaceForm: 'la estación',
@@ -81,8 +90,51 @@ void main() {
       expect(q, isNotNull);
       expect(q!.prompt, 'la estación');
       expect(q.correctAnswer, 'the season');
+      expect(q.format, ReviewQuestionFormat.multipleChoice);
       expect(q.options.length, 4);
       expect(q.options.contains('the season'), isTrue);
+      expect(q.options.any((o) => o.startsWith('Option ')), isFalse);
+      expect(
+        q.options.toSet().intersection({
+          'the train',
+          'the house',
+          'the book',
+        }).length,
+        3,
+      );
+    });
+
+    test('skips glossless items', () {
+      const item = VocabularyItem(
+        id: '1',
+        surfaceForm: 'hola',
+        languageCode: 'ES',
+      );
+      final q = ReviewQuestionBuilder.build(
+        item: item,
+        config: const RetentionConfig(),
+        distractorPool: const [item],
+      );
+      expect(q, isNull);
+    });
+
+    test('falls back to typed when distractors are thin', () {
+      const item = VocabularyItem(
+        id: '1',
+        surfaceForm: 'hola',
+        gloss: 'hello',
+        languageCode: 'ES',
+      );
+      final q = ReviewQuestionBuilder.build(
+        item: item,
+        config: const RetentionConfig(
+          format: ReviewQuestionFormat.multipleChoice,
+        ),
+        distractorPool: const [item],
+      );
+      expect(q, isNotNull);
+      expect(q!.format, ReviewQuestionFormat.typed);
+      expect(q.options, isEmpty);
     });
 
     test('typed normalize matches case-insensitively', () {

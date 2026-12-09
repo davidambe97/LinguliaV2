@@ -36,6 +36,21 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     super.initState();
     _engine = widget.retentionEngine ?? DefaultRetentionEngine();
     _state = widget.initialState;
+    _restorePendingFeedback();
+  }
+
+  /// If we saved after Check but before Next, results.length > currentIndex.
+  void _restorePendingFeedback() {
+    if (_state.results.length > _state.currentIndex &&
+        _state.currentIndex >= 0 &&
+        _state.currentIndex < _state.questions.length) {
+      _lastResult = _state.results[_state.currentIndex];
+      if (_lastResult != null &&
+          _state.questions[_state.currentIndex].format ==
+              ReviewQuestionFormat.multipleChoice) {
+        _selectedOption = _lastResult!.response;
+      }
+    }
   }
 
   @override
@@ -52,15 +67,25 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     return _state.questions[_state.currentIndex];
   }
 
-  Future<void> _autosave(ReviewSessionState state) async {
+  Future<bool> _autosave(ReviewSessionState state) async {
     try {
       await _engine.saveSession(state);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not autosave this review. Try again.'),
+          ),
+        );
+      }
+      return false;
+    }
   }
 
   Future<void> _checkAnswer() async {
     final question = _current;
-    if (question == null || _submitting) return;
+    if (question == null || _submitting || _lastResult != null) return;
 
     final response = question.format == ReviewQuestionFormat.typed
         ? _typedController.text
@@ -76,14 +101,27 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
         question: question,
         response: response,
         sessionId: _state.sessionId,
+        config: _state.config,
       );
     } catch (_) {
-      // Local evaluation still stands if Firestore write fails.
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not save mastery. Check connection and retry.'),
+        ),
+      );
+      return;
     }
 
     final nextResults = [..._state.results, evaluated];
     final updated = _state.copyWith(results: nextResults);
-    await _autosave(updated);
+    final saved = await _autosave(updated);
+    if (!saved) {
+      if (!mounted) return;
+      setState(() => _submitting = false);
+      return;
+    }
 
     if (!mounted) return;
     setState(() {
@@ -97,7 +135,8 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final nextIndex = _state.currentIndex + 1;
     if (nextIndex >= _state.questions.length) {
       final done = _state.copyWith(completed: true, currentIndex: nextIndex);
-      await _autosave(done);
+      final saved = await _autosave(done);
+      if (!saved) return;
       await _engine.clearSession();
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
@@ -109,7 +148,8 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     }
 
     final updated = _state.copyWith(currentIndex: nextIndex);
-    await _autosave(updated);
+    final saved = await _autosave(updated);
+    if (!saved) return;
     if (!mounted) return;
     setState(() {
       _state = updated;
@@ -150,7 +190,8 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final question = _current;
     final total = _state.total;
     final index = _state.currentIndex;
-    final progress = total == 0 ? 0.0 : (index + (_lastResult != null ? 1 : 0)) / total;
+    final progress =
+        total == 0 ? 0.0 : (index + (_lastResult != null ? 1 : 0)) / total;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Prompt / answer direction for retention reviews.
@@ -93,7 +94,7 @@ class RetentionConfig {
 
   final int wordsPerSession;
 
-  /// Preferred review cadence in days (UI + soft scheduling hint).
+  /// Preferred review cadence in days — floors successful ladder intervals.
   final int frequencyDays;
 
   final ReviewDirection direction;
@@ -137,16 +138,27 @@ class RetentionConfig {
   }
 }
 
-/// SharedPreferences-backed retention config store.
+/// SharedPreferences-backed retention config store (scoped per auth user).
 class RetentionConfigStore {
-  RetentionConfigStore({SharedPreferences? prefs}) : _prefs = prefs;
+  RetentionConfigStore({
+    SharedPreferences? prefs,
+    FirebaseAuth? auth,
+  })  : _prefs = prefs,
+        _auth = auth ?? FirebaseAuth.instance;
 
   SharedPreferences? _prefs;
+  final FirebaseAuth _auth;
 
-  static const _key = 'lingulia_retention_config';
+  static const _prefix = 'lingulia_retention_config';
 
   Future<SharedPreferences> _ensurePrefs() async {
     return _prefs ??= await SharedPreferences.getInstance();
+  }
+
+  String get _key {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return _prefix;
+    return '${_prefix}_$uid';
   }
 
   Future<RetentionConfig> load() async {

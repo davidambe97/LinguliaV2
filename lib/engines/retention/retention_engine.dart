@@ -10,10 +10,14 @@ export 'package:LingoMate/engines/retention/review_question.dart';
 /// Retention / spaced-review engine (Phase 6).
 abstract class RetentionEngine {
   /// Due vocabulary from mastery intervals (New → Mastered ladder).
+  ///
+  /// When [applySessionLimit] is true (default), results are capped by
+  /// [limit] or `config.wordsPerSession`. Pass false for an uncapped due count.
   Future<List<VocabularyItem>> getDueVocabulary({
     DateTime? asOf,
     RetentionConfig? config,
     int? limit,
+    bool applySessionLimit = true,
   });
 
   /// Alias used by early Phase 6 stubs.
@@ -21,6 +25,7 @@ abstract class RetentionEngine {
     DateTime? asOf,
     RetentionConfig? config,
     int? limit,
+    bool applySessionLimit = true,
   });
 
   /// Schedule next review after recall quality (0–5) and update mastery.
@@ -29,6 +34,7 @@ abstract class RetentionEngine {
     required int quality,
     String? sessionId,
     DateTime? asOf,
+    RetentionConfig? config,
   });
 
   /// Record a review answer: learning event + mastery scheduling.
@@ -39,6 +45,7 @@ abstract class RetentionEngine {
     String? response,
     bool? correct,
     DateTime? asOf,
+    RetentionConfig? config,
   });
 
   /// Start a review session from due words (MC or typed).
@@ -59,6 +66,7 @@ abstract class RetentionEngine {
     required String response,
     required String sessionId,
     DateTime? asOf,
+    RetentionConfig? config,
   });
 
   Future<ReviewSessionState?> loadUnfinishedSession();

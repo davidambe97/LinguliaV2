@@ -17,37 +17,37 @@ class SessionSnapshot {
   const SessionSnapshot({
     required this.kind,
     this.sessionId,
+    this.ownerUid,
     this.payload = const {},
     required this.savedAt,
-    this.uid,
   });
 
   final String kind;
   final String? sessionId;
+
+  /// Auth uid that owns this snapshot (rejects cross-account restore).
+  final String? ownerUid;
   final Map<String, dynamic> payload;
   final DateTime savedAt;
-
-  /// Account that owns this snapshot (prevents cross-account restore).
-  final String? uid;
 
   Map<String, dynamic> toJson() => {
         'kind': kind,
         if (sessionId != null) 'sessionId': sessionId,
+        if (ownerUid != null) 'ownerUid': ownerUid,
         'payload': payload,
         'savedAt': savedAt.toIso8601String(),
-        if (uid != null) 'uid': uid,
       };
 
   factory SessionSnapshot.fromJson(Map<String, dynamic> json) {
     return SessionSnapshot(
       kind: json['kind'] as String? ?? SessionKinds.review,
       sessionId: json['sessionId'] as String?,
+      ownerUid: json['ownerUid'] as String?,
       payload: Map<String, dynamic>.from(
         (json['payload'] as Map<String, dynamic>?) ?? const {},
       ),
       savedAt: DateTime.tryParse(json['savedAt'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
-      uid: json['uid'] as String?,
     );
   }
 }
@@ -65,7 +65,7 @@ abstract class SessionStore {
   Future<bool> hasUnfinished(String kind);
 }
 
-/// SharedPreferences-backed [SessionStore], namespaced by Firebase uid.
+/// SharedPreferences-backed [SessionStore], scoped per authenticated user.
 class SharedPreferencesSessionStore implements SessionStore {
   SharedPreferencesSessionStore({
     SharedPreferences? prefs,
@@ -82,47 +82,49 @@ class SharedPreferencesSessionStore implements SessionStore {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
-  String? get _uid => _auth.currentUser?.uid;
-
-  String _key(String kind, {String? uid}) {
-    final account = uid ?? _uid ?? 'guest';
-    return '$_prefix${account}_$kind';
+  String _key(String kind) {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return '$_prefix$kind';
+    return '$_prefix${uid}_$kind';
   }
 
   @override
   Future<void> saveUnfinished(SessionSnapshot snapshot) async {
     final prefs = await _ensurePrefs();
-    final uid = snapshot.uid ?? _uid;
+    final uid = _auth.currentUser?.uid;
     if (uid == null || uid.isEmpty) {
       throw StateError('Cannot save unfinished session without a signed-in user');
     }
-    final toStore = SessionSnapshot(
+    final owned = SessionSnapshot(
       kind: snapshot.kind,
       sessionId: snapshot.sessionId,
+      ownerUid: uid,
       payload: snapshot.payload,
       savedAt: snapshot.savedAt,
-      uid: uid,
     );
-    final ok = await prefs.setString(
-      _key(snapshot.kind, uid: uid),
-      jsonEncode(toStore.toJson()),
-    );
+    final ok =
+        await prefs.setString(_key(owned.kind), jsonEncode(owned.toJson()));
     if (!ok) {
-      throw StateError('Failed to persist unfinished session (${snapshot.kind})');
+      throw StateError('Failed to persist unfinished session (${owned.kind})');
     }
   }
 
   @override
   Future<SessionSnapshot?> loadUnfinished(String kind) async {
-    final uid = _uid;
-    if (uid == null) return null;
     final prefs = await _ensurePrefs();
-    final raw = prefs.getString(_key(kind, uid: uid));
+    final raw = prefs.getString(_key(kind));
     if (raw == null || raw.isEmpty) return null;
     try {
       final map = jsonDecode(raw) as Map<String, dynamic>;
       final snap = SessionSnapshot.fromJson(map);
-      if (snap.uid != null && snap.uid != uid) return null;
+      final uid = _auth.currentUser?.uid;
+      if (uid != null &&
+          snap.ownerUid != null &&
+          snap.ownerUid!.isNotEmpty &&
+          snap.ownerUid != uid) {
+        await clearUnfinished(kind);
+        return null;
+      }
       return snap;
     } catch (_) {
       return null;
@@ -131,10 +133,8 @@ class SharedPreferencesSessionStore implements SessionStore {
 
   @override
   Future<void> clearUnfinished(String kind) async {
-    final uid = _uid;
-    if (uid == null) return;
     final prefs = await _ensurePrefs();
-    await prefs.remove(_key(kind, uid: uid));
+    await prefs.remove(_key(kind));
   }
 
   @override

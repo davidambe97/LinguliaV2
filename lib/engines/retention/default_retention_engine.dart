@@ -45,8 +45,14 @@ class DefaultRetentionEngine implements RetentionEngine {
     DateTime? asOf,
     RetentionConfig? config,
     int? limit,
+    bool applySessionLimit = true,
   }) {
-    return getDueVocabulary(asOf: asOf, config: config, limit: limit);
+    return getDueVocabulary(
+      asOf: asOf,
+      config: config,
+      limit: limit,
+      applySessionLimit: applySessionLimit,
+    );
   }
 
   @override
@@ -54,27 +60,25 @@ class DefaultRetentionEngine implements RetentionEngine {
     DateTime? asOf,
     RetentionConfig? config,
     int? limit,
+    bool applySessionLimit = true,
   }) async {
     if (!_signedIn) return const [];
 
     final cfg = config ?? await _configStore.load();
     final now = asOf ?? DateTime.now();
-    final cap = limit ?? cfg.wordsPerSession;
 
     final items = await _loadVocabulary(cfg);
     if (items.isEmpty) return const [];
 
-    Map<String, Mastery> masteryById = {};
-    try {
-      final all = await _mastery.listAll();
-      masteryById = {for (final m in all) m.vocabularyId: m};
-    } catch (_) {
-      masteryById = {};
-    }
+    final all = await _mastery.listAll();
+    final masteryById = {for (final m in all) m.vocabularyId: m};
 
     final due = <_DueCandidate>[];
     for (final item in items) {
       if (item.id.isEmpty || item.surfaceForm.trim().isEmpty) continue;
+      // Reviewable items need a gloss (translation recall).
+      final gloss = item.gloss?.trim();
+      if (gloss == null || gloss.isEmpty) continue;
       final mastery = masteryById[item.id] ?? Mastery.initial(item.id);
       if (_isDue(mastery, now)) {
         due.add(_DueCandidate(item: item, mastery: mastery));
@@ -94,7 +98,12 @@ class DefaultRetentionEngine implements RetentionEngine {
       return a.mastery.level.compareTo(b.mastery.level);
     });
 
-    return due.take(cap.clamp(1, 100)).map((c) => c.item).toList();
+    if (!applySessionLimit) {
+      return due.map((c) => c.item).toList();
+    }
+
+    final cap = (limit ?? cfg.wordsPerSession).clamp(1, 100).toInt();
+    return due.take(cap).map((c) => c.item).toList();
   }
 
   bool _isDue(Mastery mastery, DateTime asOf) {
@@ -106,7 +115,10 @@ class DefaultRetentionEngine implements RetentionEngine {
   Future<List<VocabularyItem>> _loadVocabulary(RetentionConfig config) async {
     final collections = await _vocabulary.listCollections();
     final codes = <String>[];
-    if (config.collectionKey == RetentionConfig.allCollectionsKey) {
+    final singleCollection =
+        config.collectionKey != RetentionConfig.allCollectionsKey;
+
+    if (!singleCollection) {
       for (final c in collections) {
         codes.add(c.languageCode ?? c.name);
       }
@@ -117,15 +129,28 @@ class DefaultRetentionEngine implements RetentionEngine {
 
     final seen = <String>{};
     final items = <VocabularyItem>[];
+    Object? lastError;
+    var failures = 0;
+
     for (final code in codes) {
       try {
         final list = await _vocabulary.repository.listForLanguage(code);
         for (final item in list) {
           if (seen.add(item.id)) items.add(item);
         }
-      } catch (_) {
-        // Skip missing language lists.
+      } catch (e) {
+        failures++;
+        lastError = e;
+        if (singleCollection) {
+          throw StateError(
+            'Could not load vocabulary for collection "$code": $e',
+          );
+        }
       }
+    }
+
+    if (items.isEmpty && failures > 0 && lastError != null) {
+      throw StateError('Could not load vocabulary collections: $lastError');
     }
     return items;
   }
@@ -136,12 +161,14 @@ class DefaultRetentionEngine implements RetentionEngine {
     required int quality,
     String? sessionId,
     DateTime? asOf,
+    RetentionConfig? config,
   }) async {
     return recordReview(
       vocabularyId: vocabularyId,
       quality: quality,
       sessionId: sessionId,
       asOf: asOf,
+      config: config,
     );
   }
 
@@ -153,23 +180,32 @@ class DefaultRetentionEngine implements RetentionEngine {
     String? response,
     bool? correct,
     DateTime? asOf,
+    RetentionConfig? config,
   }) async {
     if (!_signedIn || vocabularyId.isEmpty) {
       return Mastery.initial(vocabularyId);
     }
 
+    final cfg = config ?? await _configStore.load();
     final now = asOf ?? DateTime.now();
-    final q = quality.clamp(0, 5);
+    final q = quality.clamp(0, 5).toInt();
     final current = await _progress.getMastery(vocabularyId);
     final nextLevel = MasteryLadder.nextLevel(
       currentLevel: current.level,
       quality: q,
     );
-    final interval = MasteryLadder.intervalDaysForLevel(nextLevel);
+    final ladderInterval = MasteryLadder.intervalDaysForLevel(nextLevel);
+    // User cadence floors successful intervals; failures stay immediate.
+    final interval = q <= 1
+        ? 0
+        : (ladderInterval < cfg.frequencyDays
+            ? cfg.frequencyDays
+            : ladderInterval);
     final nextAt = MasteryLadder.nextReviewAt(
       level: nextLevel,
       quality: q,
       asOf: now,
+      minIntervalDays: cfg.frequencyDays,
     );
 
     final updated = await _progress.updateMastery(
@@ -193,6 +229,7 @@ class DefaultRetentionEngine implements RetentionEngine {
             'level': updated.level,
             'stage': MasteryLadder.labelForLevel(updated.level),
             'intervalDays': updated.intervalDays,
+            'frequencyDays': cfg.frequencyDays,
             if (correct != null) 'correct': correct,
             if (response != null) 'response': response,
           },
@@ -200,7 +237,8 @@ class DefaultRetentionEngine implements RetentionEngine {
         ),
       );
     } catch (_) {
-      // Best-effort — review UX must not fail on event write.
+      // Best-effort event write (Phase 5 pattern) — mastery is the SoT for
+      // scheduling; event history can lag without blocking the review UX.
     }
 
     return updated;
@@ -212,7 +250,6 @@ class DefaultRetentionEngine implements RetentionEngine {
     required String response,
   }) {
     final correct = question.matches(response);
-    // MC / typed binary map onto SM-2-ish quality bands.
     final quality = correct ? 4 : 1;
     return ReviewAnswerResult(
       vocabularyId: question.vocabularyId,
@@ -228,6 +265,7 @@ class DefaultRetentionEngine implements RetentionEngine {
     required String response,
     required String sessionId,
     DateTime? asOf,
+    RetentionConfig? config,
   }) async {
     final evaluated = evaluateAnswer(question: question, response: response);
     return recordReview(
@@ -237,6 +275,7 @@ class DefaultRetentionEngine implements RetentionEngine {
       response: response,
       correct: evaluated.correct,
       asOf: asOf,
+      config: config,
     );
   }
 
@@ -250,8 +289,7 @@ class DefaultRetentionEngine implements RetentionEngine {
 
     final due = await getDueVocabulary(asOf: asOf, config: cfg);
     final pool = await _loadVocabulary(cfg);
-    final sessionId =
-        'review_${DateTime.now().millisecondsSinceEpoch}';
+    final sessionId = 'review_${DateTime.now().millisecondsSinceEpoch}';
 
     final state = ReviewSessionState.fromVocabulary(
       sessionId: sessionId,
@@ -287,6 +325,7 @@ class DefaultRetentionEngine implements RetentionEngine {
       SessionSnapshot(
         kind: SessionKinds.review,
         sessionId: state.sessionId,
+        ownerUid: _auth.currentUser?.uid,
         payload: state.toJson(),
         savedAt: DateTime.now(),
       ),

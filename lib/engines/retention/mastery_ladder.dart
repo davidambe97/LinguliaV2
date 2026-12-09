@@ -66,7 +66,7 @@ extension MasteryStageX on MasteryStage {
   }
 
   static MasteryStage fromLevel(int level) {
-    final clamped = level.clamp(0, 5);
+    final clamped = level.clamp(0, 5).toInt();
     return MasteryStage.values.firstWhere((s) => s.level == clamped);
   }
 }
@@ -91,24 +91,28 @@ class MasteryLadder {
   /// - 2–3 hard: stay
   /// - 4–5 good/easy: advance one stage (cap Mastered)
   static int nextLevel({required int currentLevel, required int quality}) {
-    final q = quality.clamp(0, 5);
-    final level = currentLevel.clamp(minLevel, maxLevel);
-    if (q <= 1) return (level - 1).clamp(minLevel, maxLevel);
+    final q = quality.clamp(0, 5).toInt();
+    final level = currentLevel.clamp(minLevel, maxLevel).toInt();
+    if (q <= 1) return (level - 1).clamp(minLevel, maxLevel).toInt();
     if (q <= 3) return level;
-    return (level + 1).clamp(minLevel, maxLevel);
+    return (level + 1).clamp(minLevel, maxLevel).toInt();
   }
 
-  /// Next review timestamp from [asOf] using the ladder interval for [level].
+  /// Next review timestamp from [asOf] using the interval days for [level].
   /// Failed recalls (quality ≤ 1) are due again immediately (same day).
+  ///
+  /// [minIntervalDays] floors successful schedules (user cadence preference).
   static DateTime nextReviewAt({
     required int level,
     required int quality,
     DateTime? asOf,
+    int minIntervalDays = 0,
   }) {
     final now = asOf ?? DateTime.now();
-    final q = quality.clamp(0, 5);
+    final q = quality.clamp(0, 5).toInt();
     if (q <= 1) return now;
-    final days = intervalDaysForLevel(level);
+    final ladderDays = intervalDaysForLevel(level);
+    final days = ladderDays < minIntervalDays ? minIntervalDays : ladderDays;
     if (days <= 0) return now;
     return now.add(Duration(days: days));
   }

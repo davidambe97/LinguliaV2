@@ -220,21 +220,18 @@ class ReviewQuestionBuilder {
     if (surface.isEmpty) return null;
 
     final gloss = item.gloss?.trim();
-    final hasGloss = gloss != null && gloss.isNotEmpty;
+    // Translation recall requires a real gloss — never use surface as both
+    // prompt and answer (that reveals the answer).
+    if (gloss == null || gloss.isEmpty) return null;
 
-    // Prefer configured direction; fall back when gloss is missing.
-    var direction = config.direction;
-    if (!hasGloss && direction == ReviewDirection.nativeToForeign) {
-      direction = ReviewDirection.foreignToNative;
-    }
-
+    final direction = config.direction;
     final String prompt;
     final String correct;
     if (direction == ReviewDirection.foreignToNative) {
       prompt = surface;
-      correct = hasGloss ? gloss : surface;
+      correct = gloss;
     } else {
-      prompt = gloss!;
+      prompt = gloss;
       correct = surface;
     }
 
@@ -260,6 +257,20 @@ class ReviewQuestionBuilder {
       random: rng,
     );
 
+    // Not enough real distractors → typed instead of obvious placeholders.
+    if (options == null) {
+      return ReviewQuestion(
+        vocabularyId: item.id,
+        prompt: prompt,
+        correctAnswer: correct,
+        languageCode: item.languageCode,
+        direction: direction,
+        format: ReviewQuestionFormat.typed,
+        surfaceForm: surface,
+        gloss: gloss,
+      );
+    }
+
     return ReviewQuestion(
       vocabularyId: item.id,
       prompt: prompt,
@@ -273,7 +284,8 @@ class ReviewQuestionBuilder {
     );
   }
 
-  static List<String> _buildOptions({
+  /// Returns four shuffled options, or null when fewer than 3 real distractors.
+  static List<String>? _buildOptions({
     required String correct,
     required VocabularyItem item,
     required ReviewDirection direction,
@@ -284,12 +296,13 @@ class ReviewQuestionBuilder {
     final shuffled = List<VocabularyItem>.from(pool)..shuffle(random);
     for (final other in shuffled) {
       if (other.id == item.id) continue;
+      final otherGloss = other.gloss?.trim();
       final candidate = direction == ReviewDirection.foreignToNative
-          ? (other.gloss?.trim().isNotEmpty == true
-              ? other.gloss!.trim()
-              : other.surfaceForm.trim())
+          ? (otherGloss != null && otherGloss.isNotEmpty
+              ? otherGloss
+              : null)
           : other.surfaceForm.trim();
-      if (candidate.isEmpty) continue;
+      if (candidate == null || candidate.isEmpty) continue;
       if (ReviewQuestion.normalizeAnswer(candidate) ==
           ReviewQuestion.normalizeAnswer(correct)) {
         continue;
@@ -298,16 +311,7 @@ class ReviewQuestionBuilder {
       if (distractors.length >= 3) break;
     }
 
-    // Pad with placeholders if the pool is thin so MC always has 4 slots.
-    var pad = 1;
-    while (distractors.length < 3) {
-      final filler = 'Option $pad';
-      if (ReviewQuestion.normalizeAnswer(filler) !=
-          ReviewQuestion.normalizeAnswer(correct)) {
-        distractors.add(filler);
-      }
-      pad++;
-    }
+    if (distractors.length < 3) return null;
 
     final options = [correct, ...distractors.take(3)];
     options.shuffle(random);
