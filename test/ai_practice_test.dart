@@ -53,16 +53,17 @@ class _FakeProgressEngine implements ProgressEngine {
   final Map<String, Mastery> mastery = {};
 
   @override
-  Future<Mastery> getMastery(String vocabularyId) async =>
+  Future<Mastery> getMastery(String vocabularyId, {String? uid}) async =>
       mastery[vocabularyId] ?? Mastery.initial(vocabularyId);
 
   @override
-  Future<Mastery> initialiseMastery(String vocabularyId) async =>
-      getMastery(vocabularyId);
+  Future<Mastery> initialiseMastery(String vocabularyId, {String? uid}) async =>
+      getMastery(vocabularyId, uid: uid);
 
   @override
   Future<Mastery> updateMastery(
     String vocabularyId, {
+    String? uid,
     int levelDelta = 0,
     int repetitionDelta = 0,
     double? easeFactor,
@@ -70,7 +71,7 @@ class _FakeProgressEngine implements ProgressEngine {
     DateTime? lastReviewedAt,
     DateTime? nextReviewAt,
   }) async {
-    final current = await getMastery(vocabularyId);
+    final current = await getMastery(vocabularyId, uid: uid);
     final updated = current.copyWith(
       level: (current.level + levelDelta).clamp(0, 10).toInt(),
       repetitions: (current.repetitions + repetitionDelta).clamp(0, 9999).toInt(),
@@ -81,29 +82,35 @@ class _FakeProgressEngine implements ProgressEngine {
   }
 
   @override
-  Future<void> recordEvent(LearningEvent event) async {
+  Future<void> recordEvent(LearningEvent event, {String? uid}) async {
     events.add(event);
   }
 
   @override
-  Stream<List<LearningEvent>> watchRecentEvents({int limit = 50}) =>
+  Stream<List<LearningEvent>> watchRecentEvents({int limit = 50, String? uid}) =>
       Stream.value(events);
+
+  @override
+  Stream<List<Mastery>> watchMastery({String? uid}) =>
+      Stream.value(mastery.values.toList());
 
   @override
   Future<void> onVocabularyAdded({
     required String vocabularyId,
     String? languageCode,
     String? surfaceForm,
+    String? boundUid,
   }) async {}
 
   @override
   Future<void> onVocabularyDeleted({
     required String vocabularyId,
     String? languageCode,
+    String? boundUid,
   }) async {}
 
   @override
-  Future<ProgressSummary> getSummary() async => ProgressSummary.empty;
+  Future<ProgressSummary> getSummary({String? uid}) async => ProgressSummary.empty;
 }
 
 void main() {
