@@ -9,6 +9,7 @@ class HangmanSessionState {
     required this.vocabularyId,
     required this.secretWord,
     required this.languageCode,
+    this.userId,
     this.hint,
     this.guessedLetters = const [],
     this.maxWrong = 6,
@@ -21,6 +22,9 @@ class HangmanSessionState {
   });
 
   final String sessionId;
+
+  /// Auth uid that owns this round (cross-account restore rejected).
+  final String? userId;
   final String vocabularyId;
 
   /// Normalized uppercase letters A–Z only (spaces / punctuation stripped).
@@ -47,7 +51,7 @@ class HangmanSessionState {
 
   int get wrongCount => wrongLetters.length;
 
-  int get remainingLives => (maxWrong - wrongCount).clamp(0, maxWrong);
+  int get remainingLives => (maxWrong - wrongCount).clamp(0, maxWrong).toInt();
 
   bool get isWon =>
       secretLetters.isNotEmpty &&
@@ -70,6 +74,7 @@ class HangmanSessionState {
 
   HangmanSessionState copyWith({
     String? sessionId,
+    String? userId,
     String? vocabularyId,
     String? secretWord,
     String? languageCode,
@@ -86,6 +91,7 @@ class HangmanSessionState {
   }) {
     return HangmanSessionState(
       sessionId: sessionId ?? this.sessionId,
+      userId: userId ?? this.userId,
       vocabularyId: vocabularyId ?? this.vocabularyId,
       secretWord: secretWord ?? this.secretWord,
       languageCode: languageCode ?? this.languageCode,
@@ -103,6 +109,7 @@ class HangmanSessionState {
 
   Map<String, dynamic> toJson() => {
         'sessionId': sessionId,
+        if (userId != null) 'userId': userId,
         'vocabularyId': vocabularyId,
         'secretWord': secretWord,
         'languageCode': languageCode,
@@ -120,6 +127,7 @@ class HangmanSessionState {
   factory HangmanSessionState.fromJson(Map<String, dynamic> json) {
     return HangmanSessionState(
       sessionId: json['sessionId'] as String? ?? '',
+      userId: json['userId'] as String?,
       vocabularyId: json['vocabularyId'] as String? ?? '',
       secretWord: json['secretWord'] as String? ?? '',
       languageCode: json['languageCode'] as String? ?? 'General',
@@ -140,15 +148,32 @@ class HangmanSessionState {
   }
 
   /// Normalize vocabulary surface into hangman letters.
+  ///
+  /// Keeps Unicode letters (accents / non-Latin scripts). Drops digits,
+  /// punctuation, and whitespace so phrases like "la casa!" → "LACASA"
+  /// and "café" → "CAFÉ".
   static String normalizeSecret(String surface) {
     final upper = surface.toUpperCase();
+    final letter = RegExp(r'\p{L}', unicode: true);
     final buf = StringBuffer();
     for (final rune in upper.runes) {
       final ch = String.fromCharCode(rune);
-      if (RegExp(r'[A-Z]').hasMatch(ch)) {
+      if (letter.hasMatch(ch)) {
         buf.write(ch);
       }
     }
     return buf.toString();
+  }
+
+  /// Extra keyboard letters beyond A–Z present in [secretWord].
+  List<String> get extraKeyboardLetters {
+    final extras = <String>{};
+    for (final ch in secretLetters) {
+      if (!RegExp(r'^[A-Z]$').hasMatch(ch)) {
+        extras.add(ch);
+      }
+    }
+    final list = extras.toList()..sort();
+    return list;
   }
 }

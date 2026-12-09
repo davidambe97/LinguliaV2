@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_engine.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Word Sudoku play surface — grid + symbol picker with session restore.

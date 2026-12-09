@@ -49,6 +49,20 @@ void main() {
       expect(won.isWon, isTrue);
     });
 
+    test('keeps accented letters in secrets', () {
+      expect(HangmanSessionState.normalizeSecret('café'), 'CAFÉ');
+      expect(HangmanSessionState.normalizeSecret('niño'), 'NIÑO');
+      final state = HangmanSessionState(
+        sessionId: 't-accent',
+        vocabularyId: 'v',
+        secretWord: HangmanSessionState.normalizeSecret('café'),
+        languageCode: 'ES',
+        maxWrong: 6,
+      );
+      expect(state.extraKeyboardLetters, contains('É'));
+      expect(state.remainingLives, 6);
+    });
+
     test('wrong guesses deplete lives', () {
       final state = HangmanSessionState(
         sessionId: 't2',

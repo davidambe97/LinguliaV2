@@ -44,13 +44,47 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
 
   String get _sessionKind => SessionKinds.forGame(gameId);
 
-  bool get _signedIn => _auth.currentUser != null;
+  String _requireUid(String userId) {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Sign in to play Word Sudoku.');
+    }
+    if (userId.isNotEmpty && userId != uid) {
+      throw StateError(
+        'Word Sudoku session user does not match signed-in account.',
+      );
+    }
+    return uid;
+  }
+
+  void _assertOwner(WordSudokuSessionState state) {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Sign in to continue Word Sudoku.');
+    }
+    if (state.userId != null &&
+        state.userId!.isNotEmpty &&
+        state.userId != uid) {
+      throw StateError('Word Sudoku session belongs to another account.');
+    }
+  }
+
+  GameDifficulty _difficultyForSize(int size) {
+    if (size >= WordSudokuDifficultyDefaults.advanced.size) {
+      return GameDifficulty.advanced;
+    }
+    if (size >= WordSudokuDifficultyDefaults.medium.size) {
+      return GameDifficulty.medium;
+    }
+    return GameDifficulty.beginner;
+  }
 
   @override
   Future<WordSudokuSessionState> createSession({
     required String userId,
     GameLaunchConfig? config,
   }) async {
+    final uid = _requireUid(userId);
     final cfg = config ?? await _configStore.load(gameId);
     await _configStore.save(gameId, cfg);
 
@@ -87,8 +121,10 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       throw StateError('Could not generate a unique Word Sudoku puzzle.');
     }
 
+    final effectiveDifficulty = _difficultyForSize(defaults.size);
     final state = WordSudokuSessionState(
       sessionId: 'sudoku_${DateTime.now().millisecondsSinceEpoch}',
+      userId: uid,
       size: defaults.size,
       boxRows: defaults.boxRows,
       boxCols: defaults.boxCols,
@@ -97,7 +133,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       board: puzzle.board,
       solution: puzzle.solution,
       givenMask: puzzle.givenMask,
-      difficulty: cfg.difficulty,
+      difficulty: effectiveDifficulty,
       collectionKey: cfg.collectionKey,
       languageCode: selected.first.languageCode,
       startedAt: DateTime.now(),
@@ -126,7 +162,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
   }
 
   Future<List<VocabularyItem>> _loadVocabulary(GameLaunchConfig config) async {
-    if (!_signedIn) return const [];
+    _requireUid(_auth.currentUser?.uid ?? '');
     final collections = await _vocabulary.listCollections();
     final codes = <String>[];
     if (config.collectionKey == GameLaunchConfig.allCollectionsKey) {
@@ -140,14 +176,30 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
 
     final seen = <String>{};
     final items = <VocabularyItem>[];
+    Object? firstError;
+    var successCount = 0;
     for (final code in codes) {
       try {
         final list = await _vocabulary.repository.listForLanguage(code);
+        successCount++;
         for (final item in list) {
           if (item.surfaceForm.trim().isEmpty) continue;
           if (seen.add(item.id)) items.add(item);
         }
-      } catch (_) {}
+      } catch (e) {
+        firstError ??= e;
+      }
+    }
+
+    if (config.collectionKey != GameLaunchConfig.allCollectionsKey &&
+        successCount == 0 &&
+        firstError != null) {
+      throw StateError('Could not load vocabulary for this collection.');
+    }
+    if (config.collectionKey == GameLaunchConfig.allCollectionsKey &&
+        successCount == 0 &&
+        firstError != null) {
+      throw StateError('Could not load vocabulary collections.');
     }
     return items;
   }
@@ -159,10 +211,12 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
     required int col,
     required String value,
   }) async {
+    _assertOwner(state);
     if (state.status == WordSudokuStatus.solved) return state;
     var next = state.withCell(row, col, value);
     if (next.isSolved) {
       next = next.copyWith(completed: true);
+      await saveSession(next);
       next = await _recordSolve(next);
       await completeSession(next);
       return next;
@@ -174,6 +228,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
   /// Explicit check button — validates without revealing solution.
   Future<({WordSudokuSessionState state, bool allCorrect, int mistakes})>
       checkBoard(WordSudokuSessionState state) async {
+    _assertOwner(state);
     var mistakes = 0;
     for (var r = 0; r < state.size; r++) {
       for (var c = 0; c < state.size; c++) {
@@ -186,6 +241,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
     var next = state;
     if (complete && !state.masteryRecorded) {
       next = next.copyWith(completed: true);
+      await saveSession(next);
       next = await _recordSolve(next);
       await completeSession(next);
     } else {
@@ -203,7 +259,6 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       for (var i = 0; i < state.vocabularyIds.length; i++) {
         final vocabId = state.vocabularyIds[i];
         if (vocabId.isEmpty) continue;
-        // Verified solve — full weight; no hint path in Sudoku.
         final mastery = await _progress.updateMastery(
           vocabId,
           levelDelta: 1,
@@ -212,7 +267,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
         );
         await _progress.recordEvent(
           LearningEvent(
-            id: '',
+            id: 'game_${state.sessionId}_$vocabId',
             type: LearningEventType.gamePlayed,
             vocabularyId: vocabId,
             sessionId: state.sessionId,
@@ -230,8 +285,12 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
           ),
         );
       }
-    } catch (_) {}
-    return state.copyWith(masteryRecorded: true);
+      final recorded = state.copyWith(masteryRecorded: true);
+      await saveSession(recorded);
+      return recorded;
+    } catch (_) {
+      return state;
+    }
   }
 
   @override
@@ -240,6 +299,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       SessionSnapshot(
         kind: _sessionKind,
         sessionId: state.sessionId,
+        ownerUid: state.userId ?? _auth.currentUser?.uid,
         payload: state.toJson(),
         savedAt: DateTime.now(),
       ),
@@ -248,13 +308,39 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
 
   @override
   Future<WordSudokuSessionState?> resumeSession({String? userId}) async {
+    final uid = _auth.currentUser?.uid;
+    if (userId != null &&
+        userId.isNotEmpty &&
+        uid != null &&
+        userId != uid) {
+      return null;
+    }
     final snap = await _sessions.loadUnfinished(_sessionKind);
     if (snap == null) return null;
     try {
-      final state = WordSudokuSessionState.fromJson(snap.payload);
-      if (state.completed || state.symbols.isEmpty || state.board.isEmpty) {
+      var state = WordSudokuSessionState.fromJson(snap.payload);
+      if (state.userId != null &&
+          uid != null &&
+          state.userId!.isNotEmpty &&
+          state.userId != uid) {
         await discardSession();
         return null;
+      }
+      if (state.symbols.isEmpty || state.board.isEmpty) {
+        await discardSession();
+        return null;
+      }
+      if (state.completed && state.masteryRecorded) {
+        await _clearIfSession(state.sessionId);
+        return null;
+      }
+      if (state.completed && !state.masteryRecorded) {
+        state = await _recordSolve(state);
+        if (state.masteryRecorded) {
+          await _clearIfSession(state.sessionId);
+          return null;
+        }
+        return state;
       }
       return state;
     } catch (_) {
@@ -264,7 +350,27 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
 
   @override
   Future<void> completeSession(WordSudokuSessionState state) async {
-    await discardSession();
+    _assertOwner(state);
+    var next = state;
+    if (!next.completed) {
+      next = next.copyWith(completed: true);
+      await saveSession(next);
+    }
+    if (!next.masteryRecorded && next.isSolved) {
+      next = await _recordSolve(next);
+    }
+    if (!next.masteryRecorded) {
+      return;
+    }
+    await _clearIfSession(next.sessionId);
+  }
+
+  Future<void> _clearIfSession(String sessionId) async {
+    final snap = await _sessions.loadUnfinished(_sessionKind);
+    if (snap == null) return;
+    if (snap.sessionId == null || snap.sessionId == sessionId) {
+      await discardSession();
+    }
   }
 
   @override

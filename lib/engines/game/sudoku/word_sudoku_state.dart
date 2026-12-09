@@ -14,6 +14,7 @@ class WordSudokuSessionState {
     required this.board,
     required this.solution,
     required this.givenMask,
+    this.userId,
     this.difficulty = GameDifficulty.medium,
     this.collectionKey = GameLaunchConfig.allCollectionsKey,
     this.languageCode = 'General',
@@ -23,6 +24,9 @@ class WordSudokuSessionState {
   });
 
   final String sessionId;
+
+  /// Auth uid that owns this round (cross-account restore rejected).
+  final String? userId;
   final int size;
   final int boxRows;
   final int boxCols;
@@ -68,6 +72,7 @@ class WordSudokuSessionState {
 
   WordSudokuSessionState copyWith({
     String? sessionId,
+    String? userId,
     int? size,
     int? boxRows,
     int? boxCols,
@@ -85,6 +90,7 @@ class WordSudokuSessionState {
   }) {
     return WordSudokuSessionState(
       sessionId: sessionId ?? this.sessionId,
+      userId: userId ?? this.userId,
       size: size ?? this.size,
       boxRows: boxRows ?? this.boxRows,
       boxCols: boxCols ?? this.boxCols,
@@ -113,6 +119,7 @@ class WordSudokuSessionState {
 
   Map<String, dynamic> toJson() => {
         'sessionId': sessionId,
+        if (userId != null) 'userId': userId,
         'size': size,
         'boxRows': boxRows,
         'boxCols': boxCols,
@@ -154,6 +161,7 @@ class WordSudokuSessionState {
 
     return WordSudokuSessionState(
       sessionId: json['sessionId'] as String? ?? '',
+      userId: json['userId'] as String?,
       size: (json['size'] as num?)?.toInt() ?? 4,
       boxRows: (json['boxRows'] as num?)?.toInt() ?? 2,
       boxCols: (json['boxCols'] as num?)?.toInt() ?? 2,

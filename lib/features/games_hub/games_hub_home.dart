@@ -9,8 +9,8 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
 import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Play tab — Games Hub (Hangman + Word Sudoku + weekly stub).
@@ -106,11 +106,27 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     await _configStore.save(GameIds.wordSudoku, config);
   }
 
+  GameLaunchConfig _resolvedConfig(GameLaunchConfig config) {
+    final keys = {
+      GameLaunchConfig.allCollectionsKey,
+      ..._collections.map((c) => c.languageCode ?? c.name),
+    };
+    if (keys.contains(config.collectionKey)) return config;
+    return config.copyWith(collectionKey: GameLaunchConfig.allCollectionsKey);
+  }
+
   Future<void> _openHangman({required bool resume}) async {
     if (_launching) return;
     setState(() => _launching = true);
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid ?? 'preview';
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null || uid.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sign in to play Hangman.')),
+        );
+        return;
+      }
       if (resume) {
         final existing = await _hangman.resumeSession(userId: uid);
         if (!mounted) return;
@@ -130,10 +146,14 @@ class _GamesHubHomeState extends State<GamesHubHome> {
           ),
         );
       } else {
-        await _configStore.save(GameIds.hangman, _hangmanConfig);
+        final config = _resolvedConfig(_hangmanConfig);
+        if (config.collectionKey != _hangmanConfig.collectionKey) {
+          await _updateHangman(config);
+        }
+        await _configStore.save(GameIds.hangman, config);
         final state = await _hangman.createSession(
           userId: uid,
-          config: _hangmanConfig,
+          config: config,
         );
         if (!mounted) return;
         await Navigator.of(context).push(
@@ -165,7 +185,14 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     if (_launching) return;
     setState(() => _launching = true);
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid ?? 'preview';
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null || uid.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sign in to play Word Sudoku.')),
+        );
+        return;
+      }
       if (resume) {
         final existing = await _sudoku.resumeSession(userId: uid);
         if (!mounted) return;
@@ -185,10 +212,14 @@ class _GamesHubHomeState extends State<GamesHubHome> {
           ),
         );
       } else {
-        await _configStore.save(GameIds.wordSudoku, _sudokuConfig);
+        final config = _resolvedConfig(_sudokuConfig);
+        if (config.collectionKey != _sudokuConfig.collectionKey) {
+          await _updateSudoku(config);
+        }
+        await _configStore.save(GameIds.wordSudoku, config);
         final state = await _sudoku.createSession(
           userId: uid,
-          config: _sudokuConfig,
+          config: config,
         );
         if (!mounted) return;
         await Navigator.of(context).push(
@@ -369,6 +400,13 @@ class _GameCard extends StatelessWidget {
     )
         ? config.collectionKey
         : GameLaunchConfig.allCollectionsKey;
+
+    // Keep persisted config aligned with the fallback shown in the dropdown.
+    if (selectedCollection != config.collectionKey) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        onConfigChanged(config.copyWith(collectionKey: selectedCollection));
+      });
+    }
 
     return DecoratedBox(
       decoration: BoxDecoration(

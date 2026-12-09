@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_engine.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Hangman play surface — letter keyboard with autosave / resume.
@@ -118,7 +118,9 @@ class _HangmanScreenState extends State<HangmanScreen> {
                       .toList(),
                 ),
                 const SizedBox(height: LinguliaTokens.spaceMd),
-                if (_state.defaults.hintAvailable && _state.hint != null) ...[
+                if (_state.defaults.hintAvailable &&
+                    _state.hint != null &&
+                    status == HangmanStatus.playing) ...[
                   if (_state.hintRevealed)
                     Text(
                       'Hint: ${_state.hint}',
@@ -134,6 +136,16 @@ class _HangmanScreenState extends State<HangmanScreen> {
                       label: const Text('Reveal hint (lower mastery weight)'),
                     ),
                 ],
+                if (status != HangmanStatus.playing &&
+                    _state.hintRevealed &&
+                    _state.hint != null)
+                  Text(
+                    'Hint used: ${_state.hint}',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.mutedText,
+                        ),
+                  ),
                 if (status == HangmanStatus.won)
                   Padding(
                     padding: const EdgeInsets.only(top: LinguliaTokens.spaceMd),
@@ -161,7 +173,11 @@ class _HangmanScreenState extends State<HangmanScreen> {
                     ),
                   ),
                 const Spacer(),
-                for (final row in _rows)
+                for (final row in [
+                  ..._rows,
+                  if (_state.extraKeyboardLetters.isNotEmpty)
+                    _state.extraKeyboardLetters.join(),
+                ])
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Row(

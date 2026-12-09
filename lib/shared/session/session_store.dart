@@ -108,7 +108,7 @@ class SharedPreferencesSessionStore implements SessionStore {
     final ok =
         await prefs.setString(_key(owned.kind), jsonEncode(owned.toJson()));
     if (!ok) {
-      throw StateError('Failed to persist unfinished session (${owned.kind})');
+      throw StateError('Failed to autosave unfinished ${owned.kind} session');
     }
   }
 

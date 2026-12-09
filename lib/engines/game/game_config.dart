@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Shared difficulty bands for Games Hub (architecture Beginner / Medium / Advanced).
@@ -194,11 +195,16 @@ class GameLaunchConfig {
   }
 }
 
-/// Persists last-used Games Hub selectors per game.
+/// Persists last-used Games Hub selectors per game (scoped per auth user).
 class GameLaunchConfigStore {
-  GameLaunchConfigStore({SharedPreferences? prefs}) : _prefs = prefs;
+  GameLaunchConfigStore({
+    SharedPreferences? prefs,
+    FirebaseAuth? auth,
+  })  : _prefs = prefs,
+        _auth = auth;
 
   SharedPreferences? _prefs;
+  final FirebaseAuth? _auth;
 
   static const _prefix = 'lingulia_game_launch_';
 
@@ -206,9 +212,23 @@ class GameLaunchConfigStore {
     return _prefs ??= await SharedPreferences.getInstance();
   }
 
+  String? get _uid {
+    try {
+      return (_auth ?? FirebaseAuth.instance).currentUser?.uid;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _key(String gameId) {
+    final uid = _uid;
+    if (uid == null || uid.isEmpty) return '$_prefix$gameId';
+    return '$_prefix${uid}_$gameId';
+  }
+
   Future<GameLaunchConfig> load(String gameId) async {
     final prefs = await _ensurePrefs();
-    final raw = prefs.getString('$_prefix$gameId');
+    final raw = prefs.getString(_key(gameId));
     if (raw == null || raw.isEmpty) {
       return GameLaunchConfig(
         difficulty: gameId == GameIds.wordSudoku
@@ -227,7 +247,11 @@ class GameLaunchConfigStore {
 
   Future<void> save(String gameId, GameLaunchConfig config) async {
     final prefs = await _ensurePrefs();
-    await prefs.setString('$_prefix$gameId', jsonEncode(config.toJson()));
+    final ok =
+        await prefs.setString(_key(gameId), jsonEncode(config.toJson()));
+    if (!ok) {
+      throw StateError('Failed to save game launch config for $gameId');
+    }
   }
 }
 

@@ -40,13 +40,35 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
   String get _sessionKind => SessionKinds.forGame(gameId);
 
-  bool get _signedIn => _auth.currentUser != null;
+  String _requireUid(String userId) {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Sign in to play Hangman.');
+    }
+    if (userId.isNotEmpty && userId != uid) {
+      throw StateError('Hangman session user does not match signed-in account.');
+    }
+    return uid;
+  }
+
+  void _assertOwner(HangmanSessionState state) {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Sign in to continue Hangman.');
+    }
+    if (state.userId != null &&
+        state.userId!.isNotEmpty &&
+        state.userId != uid) {
+      throw StateError('Hangman session belongs to another account.');
+    }
+  }
 
   @override
   Future<HangmanSessionState> createSession({
     required String userId,
     GameLaunchConfig? config,
   }) async {
+    final uid = _requireUid(userId);
     final cfg = config ?? await _configStore.load(gameId);
     await _configStore.save(gameId, cfg);
 
@@ -70,6 +92,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     final secret = HangmanSessionState.normalizeSecret(item.surfaceForm);
     final state = HangmanSessionState(
       sessionId: 'hangman_${DateTime.now().millisecondsSinceEpoch}',
+      userId: uid,
       vocabularyId: item.id,
       secretWord: secret,
       languageCode: item.languageCode,
@@ -80,12 +103,13 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
       startedAt: DateTime.now(),
     );
 
+    // One unfinished Hangman round per user — new game replaces prior snapshot.
     await saveSession(state);
     return state;
   }
 
   Future<List<VocabularyItem>> _loadVocabulary(GameLaunchConfig config) async {
-    if (!_signedIn) return const [];
+    _requireUid(_auth.currentUser?.uid ?? '');
     final collections = await _vocabulary.listCollections();
     final codes = <String>[];
     if (config.collectionKey == GameLaunchConfig.allCollectionsKey) {
@@ -99,14 +123,31 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
     final seen = <String>{};
     final items = <VocabularyItem>[];
+    Object? firstError;
+    var successCount = 0;
     for (final code in codes) {
       try {
         final list = await _vocabulary.repository.listForLanguage(code);
+        successCount++;
         for (final item in list) {
           if (item.surfaceForm.trim().isEmpty) continue;
           if (seen.add(item.id)) items.add(item);
         }
-      } catch (_) {}
+      } catch (e) {
+        firstError ??= e;
+      }
+    }
+
+    // Specific collection: surface load failures instead of "add phrases".
+    if (config.collectionKey != GameLaunchConfig.allCollectionsKey &&
+        successCount == 0 &&
+        firstError != null) {
+      throw StateError('Could not load vocabulary for this collection.');
+    }
+    if (config.collectionKey == GameLaunchConfig.allCollectionsKey &&
+        successCount == 0 &&
+        firstError != null) {
+      throw StateError('Could not load vocabulary collections.');
     }
     return items;
   }
@@ -116,9 +157,11 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     required HangmanSessionState state,
     required String letter,
   }) async {
+    _assertOwner(state);
     if (state.status != HangmanStatus.playing) return state;
     final normalized = letter.trim().toUpperCase();
-    if (normalized.length != 1 || !RegExp(r'^[A-Z]$').hasMatch(normalized)) {
+    if (normalized.length != 1 ||
+        !RegExp(r'\p{L}', unicode: true).hasMatch(normalized)) {
       return state;
     }
     if (state.guessedLetters.contains(normalized)) return state;
@@ -129,6 +172,8 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
     if (next.status != HangmanStatus.playing) {
       next = next.copyWith(completed: true);
+      // Persist terminal board before rewards so a crash can resume safely.
+      await saveSession(next);
       next = await _maybeRecordMastery(next);
       await completeSession(next);
       return next;
@@ -140,6 +185,8 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
   /// Reveal gloss hint (when difficulty allows); lowers mastery weight on win.
   Future<HangmanSessionState> revealHint(HangmanSessionState state) async {
+    _assertOwner(state);
+    if (state.status != HangmanStatus.playing) return state;
     if (!state.defaults.hintAvailable) return state;
     if (state.hint == null || state.hint!.isEmpty) return state;
     if (state.hintRevealed) return state;
@@ -152,12 +199,14 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     HangmanSessionState state,
   ) async {
     if (state.masteryRecorded) return state;
+
+    final eventId = 'game_${state.sessionId}';
+
     if (state.status != HangmanStatus.won) {
-      // Loss still emits a game_played event without mastery bump.
       try {
         await _progress.recordEvent(
           LearningEvent(
-            id: '',
+            id: eventId,
             type: LearningEventType.gamePlayed,
             vocabularyId: state.vocabularyId,
             sessionId: state.sessionId,
@@ -171,15 +220,18 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
             createdAt: DateTime.now(),
           ),
         );
-      } catch (_) {}
-      return state.copyWith(masteryRecorded: true);
+        final recorded = state.copyWith(masteryRecorded: true);
+        await saveSession(recorded);
+        return recorded;
+      } catch (_) {
+        return state;
+      }
     }
 
     final defaults = state.defaults;
     final hintAssisted = state.hintRevealed;
     final quality =
         hintAssisted ? defaults.hintAssistedWeight : defaults.verifiedWeight;
-    // Hint-assisted verified answers get a smaller mastery bump.
     final levelDelta = hintAssisted ? 0 : 1;
 
     try {
@@ -191,7 +243,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
       );
       await _progress.recordEvent(
         LearningEvent(
-          id: '',
+          id: eventId,
           type: LearningEventType.gamePlayed,
           vocabularyId: state.vocabularyId,
           sessionId: state.sessionId,
@@ -207,11 +259,13 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
           createdAt: DateTime.now(),
         ),
       );
+      final recorded = state.copyWith(masteryRecorded: true);
+      await saveSession(recorded);
+      return recorded;
     } catch (_) {
-      // Best-effort — game UX must not fail on progress write.
+      // Leave masteryRecorded false so complete/resume can retry.
+      return state;
     }
-
-    return state.copyWith(masteryRecorded: true);
   }
 
   @override
@@ -220,6 +274,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
       SessionSnapshot(
         kind: _sessionKind,
         sessionId: state.sessionId,
+        ownerUid: state.userId ?? _auth.currentUser?.uid,
         payload: state.toJson(),
         savedAt: DateTime.now(),
       ),
@@ -228,13 +283,39 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
   @override
   Future<HangmanSessionState?> resumeSession({String? userId}) async {
+    final uid = _auth.currentUser?.uid;
+    if (userId != null &&
+        userId.isNotEmpty &&
+        uid != null &&
+        userId != uid) {
+      return null;
+    }
     final snap = await _sessions.loadUnfinished(_sessionKind);
     if (snap == null) return null;
     try {
-      final state = HangmanSessionState.fromJson(snap.payload);
-      if (state.completed || state.secretWord.isEmpty) {
+      var state = HangmanSessionState.fromJson(snap.payload);
+      if (state.userId != null &&
+          uid != null &&
+          state.userId!.isNotEmpty &&
+          state.userId != uid) {
         await discardSession();
         return null;
+      }
+      if (state.secretWord.isEmpty) {
+        await discardSession();
+        return null;
+      }
+      if (state.completed && state.masteryRecorded) {
+        await _clearIfSession(state.sessionId);
+        return null;
+      }
+      if (state.completed && !state.masteryRecorded) {
+        state = await _maybeRecordMastery(state);
+        if (state.masteryRecorded) {
+          await _clearIfSession(state.sessionId);
+          return null;
+        }
+        return state;
       }
       return state;
     } catch (_) {
@@ -244,8 +325,28 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
   @override
   Future<void> completeSession(HangmanSessionState state) async {
-    // Keep a completed snapshot briefly cleared so hub shows "new game".
-    await discardSession();
+    _assertOwner(state);
+    var next = state;
+    if (!next.completed) {
+      next = next.copyWith(completed: true);
+      await saveSession(next);
+    }
+    if (!next.masteryRecorded) {
+      next = await _maybeRecordMastery(next);
+    }
+    if (!next.masteryRecorded) {
+      // Keep snapshot so resume can retry progress writes.
+      return;
+    }
+    await _clearIfSession(next.sessionId);
+  }
+
+  Future<void> _clearIfSession(String sessionId) async {
+    final snap = await _sessions.loadUnfinished(_sessionKind);
+    if (snap == null) return;
+    if (snap.sessionId == null || snap.sessionId == sessionId) {
+      await discardSession();
+    }
   }
 
   @override
