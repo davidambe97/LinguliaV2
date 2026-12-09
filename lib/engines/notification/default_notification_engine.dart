@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -50,6 +51,12 @@ class DefaultNotificationEngine implements NotificationEngine {
   final Random _random;
 
   bool _initialized = false;
+  int _scheduleGeneration = 0;
+  String? _pendingLaunchPayload;
+
+  static const _prefsBlobKey = 'lingulia_notification_prefs_v1';
+  static const _legacyCancelledKey = 'lingulia_legacy_notif_ids_cleared';
+  static const _migratedOptInKey = 'lingulia_push_opt_in_migrated';
 
   static final DefaultNotificationEngine instance = DefaultNotificationEngine();
 
@@ -69,10 +76,14 @@ class DefaultNotificationEngine implements NotificationEngine {
         onDidReceiveNotificationResponse: notificationTapCallback,
         onDidReceiveBackgroundNotificationResponse: notificationTapCallback,
       );
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.requestNotificationsPermission();
+      final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await androidPlugin?.requestNotificationsPermission();
+      try {
+        await androidPlugin?.requestExactAlarmsPermission();
+      } catch (e, st) {
+        debugPrint('Exact alarm permission request failed: $e\n$st');
+      }
 
       bindContinuationHooks(
         schedule: ({
@@ -92,16 +103,32 @@ class DefaultNotificationEngine implements NotificationEngine {
 
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp == true) {
-        final payload = launch!.notificationResponse?.payload;
-        // Defer until navigator exists.
-        Future<void>.delayed(const Duration(milliseconds: 400), () {
-          handleNotificationPayload(payload);
-        });
+        _pendingLaunchPayload = launch!.notificationResponse?.payload;
+        _dispatchPendingLaunchPayload();
       }
       _initialized = true;
     } catch (e, st) {
+      _initialized = false;
       debugPrint('DefaultNotificationEngine.init failed: $e\n$st');
+      rethrow;
     }
+  }
+
+  void _dispatchPendingLaunchPayload({int attempt = 0}) {
+    final payload = _pendingLaunchPayload;
+    if (payload == null) return;
+    Future<void>.delayed(Duration(milliseconds: 200 + attempt * 200), () async {
+      if (_pendingLaunchPayload != payload) return;
+      try {
+        await handleNotificationPayload(payload);
+        _pendingLaunchPayload = null;
+      } catch (e, st) {
+        debugPrint('launch payload dispatch failed: $e\n$st');
+        if (attempt < 15) {
+          _dispatchPendingLaunchPayload(attempt: attempt + 1);
+        }
+      }
+    });
   }
 
   @override
@@ -112,6 +139,16 @@ class DefaultNotificationEngine implements NotificationEngine {
   @override
   Future<NotificationPrefs> loadPreferences() async {
     final prefs = await _prefs();
+    await _migrateOptInIfNeeded(prefs);
+
+    final blob = prefs.getString(_prefsBlobKey);
+    if (blob != null && blob.isNotEmpty) {
+      try {
+        final map = jsonDecode(blob) as Map<String, dynamic>;
+        return NotificationPrefs.fromMap(map);
+      } catch (_) {}
+    }
+
     return NotificationPrefs(
       enabled: prefs.getBool(NotificationPrefs.storageKeys.pushNotifications) ??
           false,
@@ -126,35 +163,60 @@ class DefaultNotificationEngine implements NotificationEngine {
     );
   }
 
+  /// Prior builds scheduled at boot even when the key was unset. Migrate once
+  /// for existing installs; leave brand-new installs opt-in=false.
+  Future<void> _migrateOptInIfNeeded(SharedPreferences prefs) async {
+    if (prefs.getBool(_migratedOptInKey) == true) return;
+    if (!prefs.containsKey(NotificationPrefs.storageKeys.pushNotifications)) {
+      final likelyUpgrade = prefs.containsKey('startHour') ||
+          prefs.containsKey('staySignedIn') ||
+          prefs.containsKey('notificationsPerHour') ||
+          prefs.containsKey('endHour');
+      if (likelyUpgrade) {
+        await prefs.setBool(
+          NotificationPrefs.storageKeys.pushNotifications,
+          true,
+        );
+      }
+    }
+    await prefs.setBool(_migratedOptInKey, true);
+  }
+
   @override
   Future<void> syncPreferences(
     NotificationPrefs notificationPrefs, {
     String? userId,
   }) async {
+    final normalized = notificationPrefs.copyWith(
+      notificationsPerHour: notificationPrefs.clampedPerHour,
+    );
     final prefs = await _prefs();
+    final blob = jsonEncode(normalized.toMap());
+    await prefs.setString(_prefsBlobKey, blob);
+    // Keep individual keys for older readers / repository helpers.
     await prefs.setBool(
       NotificationPrefs.storageKeys.pushNotifications,
-      notificationPrefs.enabled,
+      normalized.enabled,
     );
     await prefs.setInt(
       NotificationPrefs.storageKeys.startHour,
-      notificationPrefs.startHour,
+      normalized.startHour,
     );
     await prefs.setInt(
       NotificationPrefs.storageKeys.startMinute,
-      notificationPrefs.startMinute,
+      normalized.startMinute,
     );
     await prefs.setInt(
       NotificationPrefs.storageKeys.endHour,
-      notificationPrefs.endHour,
+      normalized.endHour,
     );
     await prefs.setInt(
       NotificationPrefs.storageKeys.endMinute,
-      notificationPrefs.endMinute,
+      normalized.endMinute,
     );
     await prefs.setInt(
       NotificationPrefs.storageKeys.notificationsPerHour,
-      notificationPrefs.clampedPerHour,
+      normalized.clampedPerHour,
     );
 
     if (userId != null && userId.isNotEmpty) {
@@ -165,7 +227,7 @@ class DefaultNotificationEngine implements NotificationEngine {
             .collection('settings')
             .doc('notifications')
             .set({
-          ...notificationPrefs.toMap(),
+          ...normalized.toMap(),
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       } catch (e, st) {
@@ -176,11 +238,12 @@ class DefaultNotificationEngine implements NotificationEngine {
 
   @override
   Future<void> cancelAll(String userId) async {
+    // Invalidate any in-flight scheduleForUser.
+    _scheduleGeneration++;
     await _cancelManaged();
-    try {
-      await _plugin.cancelAll();
-    } catch (e, st) {
-      debugPrint('cancelAll failed: $e\n$st');
+    await _cancelLegacyIdsOnce(force: true);
+    if (userId.isNotEmpty) {
+      await clearFcmRegistration(userId: userId);
     }
   }
 
@@ -192,18 +255,34 @@ class DefaultNotificationEngine implements NotificationEngine {
     }
   }
 
+  Future<void> _cancelLegacyIdsOnce({bool force = false}) async {
+    final prefs = await _prefs();
+    if (!force && prefs.getBool(_legacyCancelledKey) == true) return;
+    for (final id in NotificationIds.legacyIds) {
+      try {
+        await _plugin.cancel(id);
+      } catch (_) {}
+    }
+    await prefs.setBool(_legacyCancelledKey, true);
+  }
+
+  bool _isCancelled(int generation) => generation != _scheduleGeneration;
+
   @override
   Future<void> scheduleForUser(String userId) async {
     if (userId.isEmpty) return;
-    final prefs = await loadPreferences();
+    final generation = ++_scheduleGeneration;
 
-    // Always wipe managed schedules first so obsolete reminders disappear.
+    await _cancelLegacyIdsOnce();
     await _cancelManaged();
+    if (_isCancelled(generation)) return;
 
+    var prefs = await loadPreferences();
     if (!prefs.enabled) {
       debugPrint(
         'NotificationEngine: pushNotifications=false; schedules cleared.',
       );
+      await clearFcmRegistration(userId: userId);
       return;
     }
 
@@ -211,22 +290,58 @@ class DefaultNotificationEngine implements NotificationEngine {
       debugPrint(
         'NotificationEngine: local zoned schedules skipped on web.',
       );
-      // Still attempt FCM soft-init (no-op on web).
+      if (_isCancelled(generation)) return;
       await maybeInitFcm(userId);
       return;
     }
 
     try {
-      await _scheduleVocabReminders(userId, prefs);
+      prefs = await loadPreferences();
+      if (!prefs.enabled || _isCancelled(generation)) {
+        await _cancelManaged();
+        return;
+      }
+      await _scheduleVocabReminders(userId, prefs, generation);
+      if (_isCancelled(generation)) return;
+      prefs = await loadPreferences();
+      if (!prefs.enabled) {
+        await _cancelManaged();
+        return;
+      }
       await _scheduleRetentionDue(prefs);
+      if (_isCancelled(generation)) return;
       await _scheduleContinuationReminders(prefs);
+      if (_isCancelled(generation)) return;
       await _scheduleWeeklyPuzzleStub(prefs);
+      if (_isCancelled(generation)) return;
       await _scheduleStreakReminder(prefs);
     } catch (e, st) {
       debugPrint('scheduleForUser failed: $e\n$st');
     }
 
+    if (_isCancelled(generation)) return;
+    prefs = await loadPreferences();
+    if (!prefs.enabled) {
+      await _cancelManaged();
+      await clearFcmRegistration(userId: userId);
+      return;
+    }
     await maybeInitFcm(userId);
+  }
+
+  bool _isArchived(Map<String, dynamic> data) {
+    if (data['archived'] == true) return true;
+    final status = (data['status'] as String?)?.toLowerCase();
+    return status == 'archived' || status == 'deleted';
+  }
+
+  String? _phraseFromDoc(Map<String, dynamic> data) {
+    if (_isArchived(data)) return null;
+    final phrase = (data['phrase'] as String?)?.trim();
+    if (phrase != null && phrase.isNotEmpty) return phrase;
+    final surface = (data['surfaceForm'] as String?)?.trim();
+    if (surface != null && surface.isNotEmpty) return surface;
+    return null;
   }
 
   Future<List<String>> _fetchPhraseBodies(String userId) async {
@@ -236,16 +351,16 @@ class DefaultNotificationEngine implements NotificationEngine {
           .doc(userId)
           .collection('phrases')
           .get();
-      final phrases = snap.docs
-          .map((d) => (d.data()['phrase'] as String?)?.trim() ?? '')
-          .where((p) => p.isNotEmpty)
-          .toList();
+      final phrases = <String>[];
+      for (final doc in snap.docs) {
+        final phrase = _phraseFromDoc(doc.data());
+        if (phrase != null) phrases.add(phrase);
+      }
       if (phrases.isNotEmpty) return phrases;
     } catch (e) {
       debugPrint('fetch phrases failed: $e');
     }
 
-    // Fallback: language-coded legacy lists + vocabulary surface forms.
     try {
       final userDoc =
           await _firestore.collection('users').doc(userId).get();
@@ -267,8 +382,8 @@ class DefaultNotificationEngine implements NotificationEngine {
             .collection('${code}phrases')
             .get();
         for (final doc in snap.docs) {
-          final phrase = (doc.data()['phrase'] as String?)?.trim();
-          if (phrase != null && phrase.isNotEmpty) out.add(phrase);
+          final phrase = _phraseFromDoc(doc.data());
+          if (phrase != null) out.add(phrase);
         }
       }
       if (out.isNotEmpty) return out;
@@ -280,9 +395,8 @@ class DefaultNotificationEngine implements NotificationEngine {
           .limit(100)
           .get();
       for (final doc in vocab.docs) {
-        final surface =
-            (doc.data()['surfaceForm'] as String?)?.trim() ?? '';
-        if (surface.isNotEmpty) out.add(surface);
+        final phrase = _phraseFromDoc(doc.data());
+        if (phrase != null) out.add(phrase);
       }
       return out;
     } catch (e) {
@@ -294,21 +408,23 @@ class DefaultNotificationEngine implements NotificationEngine {
   Future<void> _scheduleVocabReminders(
     String userId,
     NotificationPrefs prefs,
+    int generation,
   ) async {
     final phrases = await _fetchPhraseBodies(userId);
     if (phrases.isEmpty) {
       debugPrint('No phrases available to schedule notifications.');
       return;
     }
+    if (_isCancelled(generation)) return;
     phrases.shuffle(_random);
 
     final now = DateTime.now();
     final perHour = prefs.clampedPerHour;
     var notificationId = NotificationIds.vocabBase;
 
-    // Walk hours in the active window for today (and tomorrow if needed).
     final slots = _activeHourSlots(prefs, now);
     for (final hourStart in slots) {
+      if (_isCancelled(generation)) return;
       for (var i = 0; i < perHour; i++) {
         if (notificationId > NotificationIds.vocabMax) return;
         final randomMinute = _random.nextInt(60);
@@ -316,9 +432,7 @@ class DefaultNotificationEngine implements NotificationEngine {
         if (scheduled.isBefore(now.add(const Duration(minutes: 1)))) {
           continue;
         }
-        if (!prefs.isWithinActiveWindow(scheduled)) {
-          scheduled = prefs.nextAllowedTime(scheduled);
-        }
+        if (!prefs.isWithinActiveWindow(scheduled)) continue;
         final phrase = phrases[notificationId % phrases.length];
         await _zonedSchedule(
           id: notificationId,
@@ -334,27 +448,36 @@ class DefaultNotificationEngine implements NotificationEngine {
     }
   }
 
-  /// Hour starts (DateTime) that fall inside the active window today/tomorrow.
+  /// Hour starts whose intervals overlap the active window (next 7 days).
   List<DateTime> _activeHourSlots(NotificationPrefs prefs, DateTime now) {
     final slots = <DateTime>[];
-    for (final dayOffset in [0, 1]) {
+    for (var dayOffset = 0; dayOffset < 7; dayOffset++) {
       final day = DateTime(now.year, now.month, now.day)
           .add(Duration(days: dayOffset));
       for (var hour = 0; hour < 24; hour++) {
         final candidate = DateTime(day.year, day.month, day.day, hour);
-        // Include hour if any part of it overlaps the active window.
-        final mid = candidate.add(const Duration(minutes: 30));
-        if (prefs.isWithinActiveWindow(mid) ||
-            prefs.isWithinActiveWindow(candidate)) {
-          if (candidate
-              .add(const Duration(hours: 1))
-              .isAfter(now.add(const Duration(minutes: 1)))) {
-            slots.add(candidate);
-          }
+        if (!_hourOverlapsActive(prefs, candidate)) continue;
+        if (candidate
+            .add(const Duration(hours: 1))
+            .isAfter(now.add(const Duration(minutes: 1)))) {
+          slots.add(candidate);
         }
       }
     }
     return slots;
+  }
+
+  bool _hourOverlapsActive(NotificationPrefs prefs, DateTime hourStart) {
+    for (var m = 0; m < 60; m += 5) {
+      if (prefs.isWithinActiveWindow(hourStart.add(Duration(minutes: m)))) {
+        return true;
+      }
+    }
+    // Catch windows that end just after the hour start (e.g. xx:00–xx:02).
+    return prefs.isWithinActiveWindow(hourStart) ||
+        prefs.isWithinActiveWindow(
+          hourStart.add(const Duration(minutes: 59)),
+        );
   }
 
   Future<void> _scheduleRetentionDue(NotificationPrefs prefs) async {
@@ -452,7 +575,6 @@ class DefaultNotificationEngine implements NotificationEngine {
   }
 
   Future<void> _scheduleWeeklyPuzzleStub(NotificationPrefs prefs) async {
-    // Next Monday at start of active window (stub — Games Hub weekly card).
     final now = DateTime.now();
     var daysUntilMonday = (DateTime.monday - now.weekday) % 7;
     if (daysUntilMonday == 0 &&
@@ -482,27 +604,31 @@ class DefaultNotificationEngine implements NotificationEngine {
   }
 
   Future<void> _scheduleStreakReminder(NotificationPrefs prefs) async {
-    // Afternoon nudge inside the active window — encourages daily activity.
     final now = DateTime.now();
-    var when = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      prefs.endHour > 0 ? ((prefs.startHour + prefs.endHour) ~/ 2) : 17,
-      0,
-    );
-    if (!prefs.isWithinActiveWindow(when) || !when.isAfter(now)) {
-      when = prefs.nextAllowedTime(now.add(const Duration(hours: 3)));
+    for (var day = 0; day < NotificationIds.streakHorizon; day++) {
+      final dayBase = DateTime(now.year, now.month, now.day)
+          .add(Duration(days: day));
+      var when = DateTime(
+        dayBase.year,
+        dayBase.month,
+        dayBase.day,
+        prefs.endHour > 0 ? ((prefs.startHour + prefs.endHour) ~/ 2) : 17,
+        0,
+      );
+      if (!prefs.isWithinActiveWindow(when)) {
+        when = prefs.nextAllowedTime(when);
+      }
+      if (!when.isAfter(now)) continue;
+      await _zonedSchedule(
+        id: NotificationIds.streakForDayOffset(day),
+        title: 'Keep your streak going',
+        body: 'Open Lingulia for a quick Learn, Play, or Remember session.',
+        when: when,
+        payload: NotificationPayloads.streak,
+        channelId: 'streak_channel',
+        channelName: 'Streak Reminders',
+      );
     }
-    await _zonedSchedule(
-      id: NotificationIds.streak,
-      title: 'Keep your streak going',
-      body: 'Open Lingulia for a quick Learn, Play, or Remember session.',
-      when: when,
-      payload: NotificationPayloads.streak,
-      channelId: 'streak_channel',
-      channelName: 'Streak Reminders',
-    );
   }
 
   Future<void> _zonedSchedule({
@@ -517,34 +643,51 @@ class DefaultNotificationEngine implements NotificationEngine {
     if (when.isBefore(DateTime.now().add(const Duration(seconds: 30)))) {
       return;
     }
-    try {
-      await _plugin.zonedSchedule(
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelId,
+        channelName,
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: const DarwinNotificationDetails(),
+    );
+    final tzWhen = tz.TZDateTime.from(when, tz.local);
+
+    Future<void> schedule(AndroidScheduleMode mode) {
+      return _plugin.zonedSchedule(
         id,
         title,
         body,
-        tz.TZDateTime.from(when, tz.local),
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            channelId,
-            channelName,
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          iOS: const DarwinNotificationDetails(),
-        ),
+        tzWhen,
+        details,
         payload: payload,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        androidScheduleMode: mode,
       );
+    }
+
+    try {
+      await schedule(AndroidScheduleMode.exactAllowWhileIdle);
       debugPrint('Scheduled #$id at $when payload=$payload');
     } catch (e, st) {
-      debugPrint('zonedSchedule #$id failed: $e\n$st');
+      debugPrint('exact schedule #$id failed, trying inexact: $e\n$st');
+      try {
+        await schedule(AndroidScheduleMode.inexactAllowWhileIdle);
+        debugPrint('Scheduled inexact #$id at $when payload=$payload');
+      } catch (e2, st2) {
+        debugPrint('zonedSchedule #$id failed: $e2\n$st2');
+      }
     }
   }
 
   @override
   Future<void> maybeInitFcm(String userId) => _fcm.maybeInit(userId);
+
+  @override
+  Future<void> clearFcmRegistration({String? userId}) =>
+      _fcm.clearRegistration(userId: userId);
 }
 
 @pragma('vm:entry-point')

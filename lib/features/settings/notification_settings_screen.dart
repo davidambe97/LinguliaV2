@@ -49,11 +49,18 @@ class _NotificationSettingsScreenState
 
   Future<void> _persistAndReschedule() async {
     final userID = FirebaseAuth.instance.currentUser?.uid;
+    // Persist first so any in-flight scheduleForUser re-reads the new value.
     await _engine.syncPreferences(_currentPrefs, userId: userID);
-    if (userID == null) return;
+    if (userID == null) {
+      if (!_pushNotificationsEnabled) {
+        await _engine.cancelAll('');
+      }
+      return;
+    }
     if (_pushNotificationsEnabled) {
       await _engine.scheduleForUser(userID);
     } else {
+      // cancelAll also bumps the schedule generation to stop in-flight work.
       await _engine.cancelAll(userID);
     }
   }

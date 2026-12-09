@@ -20,6 +20,15 @@ class NotificationIds {
 
   static const testFlash = 10;
 
+  /// Pre-Phase-9 scheduler used sequential ids starting at 0.
+  static const legacyMax = 999;
+
+  /// Streak reminders for the next several days (2300…).
+  static const streakHorizon = 7;
+
+  static int streakForDayOffset(int dayOffset) =>
+      streak + dayOffset.clamp(0, streakHorizon - 1);
+
   static int continuationForKind(String kind) {
     switch (kind) {
       case 'review':
@@ -44,7 +53,15 @@ class NotificationIds {
       yield i;
     }
     yield weeklyPuzzle;
-    yield streak;
+    for (var i = 0; i < streakHorizon; i++) {
+      yield streakForDayOffset(i);
+    }
     yield testFlash;
+  }
+
+  static Iterable<int> get legacyIds sync* {
+    for (var i = 0; i <= legacyMax; i++) {
+      yield i;
+    }
   }
 }

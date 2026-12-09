@@ -68,6 +68,7 @@ class NotificationService {
     final current = await engine.loadPreferences();
     await engine.syncPreferences(current.copyWith(enabled: false));
     await engine.cancelAll('');
+    await engine.clearFcmRegistration();
   }
 
   static Future<void> scheduleNotification(

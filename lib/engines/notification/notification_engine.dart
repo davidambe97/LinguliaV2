@@ -26,5 +26,7 @@ abstract class NotificationEngine {
 
   Future<void> maybeInitFcm(String userId);
 
+  Future<void> clearFcmRegistration({String? userId});
+
   Future<void> handleNotificationPayload(String? payload);
 }

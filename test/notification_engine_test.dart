@@ -35,6 +35,19 @@ void main() {
       expect(prefs.isWithinActiveWindow(DateTime(2026, 1, 1, 17, 0)), isFalse);
     });
 
+    test('short sub-hour windows still contain their minutes', () {
+      const prefs = NotificationPrefs(
+        startHour: 9,
+        startMinute: 45,
+        endHour: 10,
+        endMinute: 0,
+      );
+      expect(prefs.isWithinActiveWindow(DateTime(2026, 1, 1, 9, 44)), isFalse);
+      expect(prefs.isWithinActiveWindow(DateTime(2026, 1, 1, 9, 45)), isTrue);
+      expect(prefs.isWithinActiveWindow(DateTime(2026, 1, 1, 9, 59)), isTrue);
+      expect(prefs.isWithinActiveWindow(DateTime(2026, 1, 1, 10, 0)), isFalse);
+    });
+
     test('nextAllowedTime jumps to window start outside quiet/active bounds',
         () {
       const prefs = NotificationPrefs(

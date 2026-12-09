@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -13,12 +15,33 @@ import 'package:timezone/data/latest.dart' as tz;
 export 'package:LingoMate/app/app_globals.dart'
     show flutterLocalNotificationsPlugin, navigatorKey, ServiceUnavailableScreen;
 
+StreamSubscription<User?>? _authNotificationSub;
+
 Future<String> _getDeviceTimezone() async {
   try {
     return await FlutterNativeTimezone.getLocalTimezone();
   } catch (e) {
-    print("Error fetching device timezone: $e");
+    debugPrint('Error fetching device timezone: $e');
     return 'UTC';
+  }
+}
+
+Future<void> _syncNotificationsForUser(
+  String? uid, {
+  required bool notificationsInitialized,
+}) async {
+  if (!notificationsInitialized) return;
+  final engine = DefaultNotificationEngine.instance;
+  if (uid == null || uid.isEmpty) {
+    await engine.cancelAll('');
+    await engine.clearFcmRegistration();
+    return;
+  }
+  final prefs = await engine.loadPreferences();
+  if (prefs.enabled) {
+    await engine.scheduleForUser(uid);
+  } else {
+    await engine.cancelAll(uid);
   }
 }
 
@@ -43,6 +66,7 @@ void main() async {
     await DefaultNotificationEngine.instance.init();
     notificationsInitialized = true;
   } catch (e, st) {
+    notificationsInitialized = false;
     debugPrint('NotificationEngine.init failed: $e\n$st');
   }
 
@@ -50,34 +74,35 @@ void main() async {
   final timezone = await _getDeviceTimezone();
   try {
     tz.setLocalLocation(tz.getLocation(timezone));
-    print("Timezone successfully set to: $timezone");
+    debugPrint('Timezone successfully set to: $timezone');
   } catch (e) {
-    print("Failed to set timezone. Defaulting to UTC: $e");
+    debugPrint('Failed to set timezone. Defaulting to UTC: $e');
     tz.setLocalLocation(tz.getLocation('UTC'));
   }
 
   try {
     final user = firebaseInitialized ? FirebaseAuth.instance.currentUser : null;
-    if (!notificationsInitialized) {
-      debugPrint(
-          'Skipping notification scheduling: notifications are unavailable.');
-    } else if (user != null) {
-      final engine = DefaultNotificationEngine.instance;
-      final prefs = await engine.loadPreferences();
-      // Honour pushNotifications toggle (previously ignored at boot).
-      if (prefs.enabled) {
-        await engine.scheduleForUser(user.uid);
-      } else {
-        await engine.cancelAll(user.uid);
-        debugPrint(
-          'Boot: pushNotifications=false; cancelled managed schedules.',
-        );
-      }
-    } else {
-      debugPrint('No logged-in user yet; skipping notification scheduling.');
-    }
+    await _syncNotificationsForUser(
+      user?.uid,
+      notificationsInitialized: notificationsInitialized,
+    );
   } catch (e, st) {
     debugPrint('Startup prefs/notifications skipped: $e\n$st');
+  }
+
+  if (firebaseInitialized && notificationsInitialized) {
+    await _authNotificationSub?.cancel();
+    _authNotificationSub =
+        FirebaseAuth.instance.authStateChanges().listen((user) async {
+      try {
+        await _syncNotificationsForUser(
+          user?.uid,
+          notificationsInitialized: true,
+        );
+      } catch (e, st) {
+        debugPrint('auth notification sync failed: $e\n$st');
+      }
+    });
   }
 
   try {

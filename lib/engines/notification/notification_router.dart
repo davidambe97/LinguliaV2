@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/app/app_globals.dart';
@@ -22,30 +23,38 @@ class NotificationRouter {
     HangmanEngine? hangman,
     WordSudokuEngine? sudoku,
     DefaultAiPracticeEngine? practice,
+    FirebaseAuth? auth,
   })  : _retention = retention ?? DefaultRetentionEngine(),
         _hangman = hangman ?? HangmanEngine(),
         _sudoku = sudoku ?? WordSudokuEngine(),
-        _practice = practice ?? DefaultAiPracticeEngine();
+        _practice = practice ?? DefaultAiPracticeEngine(),
+        _auth = auth ?? FirebaseAuth.instance;
 
   final DefaultRetentionEngine _retention;
   final HangmanEngine _hangman;
   final WordSudokuEngine _sudoku;
   final DefaultAiPracticeEngine _practice;
+  final FirebaseAuth _auth;
 
-  Future<void> handlePayload(String? payload) async {
+  Future<void> handlePayload(String? payload, {int attempt = 0}) async {
     final route = NotificationPayloads.parse(payload);
     if (route == null) {
       debugPrint('NotificationRouter: ignore payload=$payload');
       return;
     }
-    await handleRoute(route);
+    await handleRoute(route, attempt: attempt);
   }
 
-  Future<void> handleRoute(NotificationRoute route) async {
+  Future<void> handleRoute(NotificationRoute route, {int attempt = 0}) async {
     final nav = navigatorKey.currentState;
     if (nav == null) {
-      debugPrint('NotificationRouter: navigator not ready');
-      return;
+      if (attempt >= 20) {
+        debugPrint('NotificationRouter: navigator never ready');
+        throw StateError('Navigator not ready');
+      }
+      debugPrint('NotificationRouter: navigator not ready; retry $attempt');
+      await Future<void>.delayed(Duration(milliseconds: 200 + attempt * 100));
+      return handleRoute(route, attempt: attempt + 1);
     }
 
     switch (route.type) {
@@ -66,24 +75,42 @@ class NotificationRouter {
     }
   }
 
+  bool get _signedIn => _auth.currentUser != null;
+
+  bool _sessionIdMatches(String? expected, String? actual) {
+    if (expected == null || expected.isEmpty) return true;
+    return actual == expected;
+  }
+
   Future<void> _openContinuation(
     NavigatorState nav,
     NotificationRoute route,
   ) async {
+    if (!_signedIn) {
+      debugPrint('NotificationRouter: continuation requires sign-in');
+      await _openShell(nav, tab: 0);
+      return;
+    }
+
     final kind = route.sessionKind ?? '';
+    final expectedId = route.sessionId;
     try {
       if (kind == SessionKinds.review) {
         final state = await _retention.loadUnfinishedSession();
-        if (state == null || state.questions.isEmpty) {
+        if (state == null ||
+            state.questions.isEmpty ||
+            !_sessionIdMatches(expectedId, state.sessionId)) {
           await _openShell(nav, tab: 2);
           return;
         }
         await _openShell(nav, tab: 2);
         await nav.push(
           MaterialPageRoute(
-            builder: (_) => ReviewSessionScreen(
-              initialState: state,
-              retentionEngine: _retention,
+            builder: (_) => AuthGate(
+              child: ReviewSessionScreen(
+                initialState: state,
+                retentionEngine: _retention,
+              ),
             ),
           ),
         );
@@ -93,16 +120,19 @@ class NotificationRouter {
       if (kind == SessionKinds.forGame(GameIds.hangman) ||
           kind == GameIds.hangman) {
         final state = await _hangman.resumeSession();
-        if (state == null) {
+        if (state == null ||
+            !_sessionIdMatches(expectedId, state.sessionId)) {
           await _openShell(nav, tab: 1);
           return;
         }
         await _openShell(nav, tab: 1);
         await nav.push(
           MaterialPageRoute(
-            builder: (_) => HangmanScreen(
-              initialState: state,
-              engine: _hangman,
+            builder: (_) => AuthGate(
+              child: HangmanScreen(
+                initialState: state,
+                engine: _hangman,
+              ),
             ),
           ),
         );
@@ -112,16 +142,19 @@ class NotificationRouter {
       if (kind == SessionKinds.forGame(GameIds.wordSudoku) ||
           kind == GameIds.wordSudoku) {
         final state = await _sudoku.resumeSession();
-        if (state == null) {
+        if (state == null ||
+            !_sessionIdMatches(expectedId, state.sessionId)) {
           await _openShell(nav, tab: 1);
           return;
         }
         await _openShell(nav, tab: 1);
         await nav.push(
           MaterialPageRoute(
-            builder: (_) => WordSudokuScreen(
-              initialState: state,
-              engine: _sudoku,
+            builder: (_) => AuthGate(
+              child: WordSudokuScreen(
+                initialState: state,
+                engine: _sudoku,
+              ),
             ),
           ),
         );
@@ -130,16 +163,19 @@ class NotificationRouter {
 
       if (kind == SessionKinds.practice) {
         final state = await _practice.loadUnfinishedSession();
-        if (state == null) {
+        if (state == null ||
+            !_sessionIdMatches(expectedId, state.sessionId)) {
           await _openShell(nav, tab: 2);
           return;
         }
         await _openShell(nav, tab: 2);
         await nav.push(
           MaterialPageRoute(
-            builder: (_) => AiPracticeSessionScreen(
-              initialState: state,
-              practiceEngine: _practice,
+            builder: (_) => AuthGate(
+              child: AiPracticeSessionScreen(
+                initialState: state,
+                practiceEngine: _practice,
+              ),
             ),
           ),
         );
@@ -163,7 +199,6 @@ class NotificationRouter {
       ),
       (route) => false,
     );
-    // Let the shell mount before pushing a session route on top.
     await Future<void>.delayed(const Duration(milliseconds: 50));
   }
 }
