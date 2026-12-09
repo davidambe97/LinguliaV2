@@ -1,0 +1,206 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import 'package:LingoMate/engines/retention/default_retention_engine.dart';
+import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
+import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/progress/progress_dashboard_section.dart';
+import 'package:LingoMate/features/retention/retention_config_section.dart';
+import 'package:LingoMate/features/retention/review_session_screen.dart';
+import 'package:LingoMate/features/settings/app_settings.dart';
+import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/theme/app_theme.dart';
+
+/// Remember tab — Progress dashboard + Retention config → review flow.
+///
+/// Does not replace Home / Learn phrase list.
+class RetentionHome extends StatefulWidget {
+  const RetentionHome({
+    super.key,
+    this.retentionEngine,
+    this.vocabularyEngine,
+    this.configStore,
+  });
+
+  final RetentionEngine? retentionEngine;
+  final VocabularyEngine? vocabularyEngine;
+  final RetentionConfigStore? configStore;
+
+  @override
+  State<RetentionHome> createState() => _RetentionHomeState();
+}
+
+class _RetentionHomeState extends State<RetentionHome> {
+  late final RetentionEngine _retention;
+  late final VocabularyEngine _vocabulary;
+  late final RetentionConfigStore _configStore;
+
+  RetentionConfig _config = const RetentionConfig();
+  List<VocabCollection> _collections = const [];
+  int _dueCount = 0;
+  bool _loading = true;
+  bool _starting = false;
+  bool _hasUnfinished = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _retention = widget.retentionEngine ?? DefaultRetentionEngine();
+    _vocabulary = widget.vocabularyEngine ?? DefaultVocabularyEngine();
+    _configStore = widget.configStore ?? RetentionConfigStore();
+    _bootstrap();
+  }
+
+  Future<void> _bootstrap() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    RetentionConfig config = const RetentionConfig();
+    List<VocabCollection> collections = const [];
+    var dueCount = 0;
+    var hasUnfinished = false;
+
+    try {
+      config = await _configStore.load();
+      if (FirebaseAuth.instance.currentUser != null) {
+        collections = await _vocabulary.listCollections();
+        final due = await _retention.getDueVocabulary(config: config);
+        dueCount = due.length;
+        final unfinished = await _retention.loadUnfinishedSession();
+        hasUnfinished = unfinished != null;
+      }
+    } catch (e) {
+      _error = 'Could not load retention data.';
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _config = config;
+      _collections = collections;
+      _dueCount = dueCount;
+      _hasUnfinished = hasUnfinished;
+      _loading = false;
+    });
+  }
+
+  Future<void> _onConfigChanged(RetentionConfig config) async {
+    setState(() => _config = config);
+    await _configStore.save(config);
+    if (FirebaseAuth.instance.currentUser == null) return;
+    try {
+      final due = await _retention.getDueVocabulary(config: config);
+      if (!mounted) return;
+      setState(() => _dueCount = due.length);
+    } catch (_) {}
+  }
+
+  Future<void> _startReview({bool resume = false}) async {
+    if (_starting) return;
+    setState(() => _starting = true);
+
+    try {
+      ReviewSessionState? state;
+      if (resume) {
+        state = await _retention.loadUnfinishedSession();
+      }
+      if (state == null) {
+        await _configStore.save(_config);
+        state = await _retention.startSession(config: _config);
+      }
+
+      if (!mounted) return;
+      if (state.questions.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No due words to review right now.'),
+          ),
+        );
+        setState(() => _starting = false);
+        await _bootstrap();
+        return;
+      }
+
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ReviewSessionScreen(
+            initialState: state!,
+            retentionEngine: _retention,
+          ),
+        ),
+      );
+      if (!mounted) return;
+      await _bootstrap();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not start review session.')),
+      );
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        title: const Text('Remember'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh),
+            onPressed: _loading ? null : _bootstrap,
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => Navigator.of(context).pushNamed(AppSettings.id),
+          ),
+        ],
+      ),
+      body: GradientShell(
+        child: ListView(
+          padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
+          children: [
+            const ProgressDashboardSection(),
+            const SizedBox(height: LinguliaTokens.spaceLg),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            RetentionConfigSection(
+              config: _config,
+              collections: _collections,
+              dueCount: _dueCount,
+              loading: _loading || _starting,
+              hasUnfinished: _hasUnfinished,
+              onChanged: _onConfigChanged,
+              onStart: () => _startReview(resume: false),
+              onResume: () => _startReview(resume: true),
+            ),
+            const SizedBox(height: LinguliaTokens.spaceLg),
+            Text(
+              'Ladder: New → Learning → Familiar → Known → Strong → Mastered '
+              '(0 / 1 / 3 / 7 / 14 / 30 days).',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: linguliaColorsOf(context).mutedText,
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -11,6 +11,9 @@ import 'package:LingoMate/features/phrase_management/phrase_management_screen.da
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/features/retention/review_results_screen.dart';
+import 'package:LingoMate/features/retention/review_session_screen.dart';
 import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
@@ -46,6 +49,14 @@ class LinguliaApp extends StatelessWidget {
             break;
           case 'remember':
             home = const RetentionPlaceholder();
+            break;
+          case 'review':
+            home = ReviewSessionScreen(
+              initialState: _previewReviewSession(),
+            );
+            break;
+          case 'review-results':
+            home = ReviewResultsScreen(state: _previewReviewResults());
             break;
           case 'shell':
           case 'home':
@@ -119,4 +130,60 @@ class LinguliaApp extends StatelessWidget {
       },
     );
   }
+}
+
+/// Unsigned web preview helpers for Phase 6 screenshots.
+ReviewSessionState _previewReviewSession() {
+  const questions = [
+    ReviewQuestion(
+      vocabularyId: 'preview-1',
+      prompt: 'la estación',
+      correctAnswer: 'the season',
+      languageCode: 'Spanish',
+      direction: ReviewDirection.foreignToNative,
+      format: ReviewQuestionFormat.multipleChoice,
+      options: ['the season', 'the station', 'the reason', 'the event'],
+      surfaceForm: 'la estación',
+      gloss: 'the season',
+    ),
+    ReviewQuestion(
+      vocabularyId: 'preview-2',
+      prompt: 'bonjour',
+      correctAnswer: 'hello',
+      languageCode: 'French',
+      direction: ReviewDirection.foreignToNative,
+      format: ReviewQuestionFormat.multipleChoice,
+      options: ['hello', 'goodbye', 'please', 'thanks'],
+      surfaceForm: 'bonjour',
+      gloss: 'hello',
+    ),
+  ];
+  return ReviewSessionState(
+    sessionId: 'preview_review',
+    questions: questions,
+    currentIndex: 0,
+    startedAt: DateTime.now(),
+  );
+}
+
+ReviewSessionState _previewReviewResults() {
+  final base = _previewReviewSession();
+  return base.copyWith(
+    completed: true,
+    currentIndex: base.questions.length,
+    results: const [
+      ReviewAnswerResult(
+        vocabularyId: 'preview-1',
+        response: 'the season',
+        correct: true,
+        quality: 4,
+      ),
+      ReviewAnswerResult(
+        vocabularyId: 'preview-2',
+        response: 'goodbye',
+        correct: false,
+        quality: 1,
+      ),
+    ],
+  );
 }
