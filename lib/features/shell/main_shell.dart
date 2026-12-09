@@ -20,11 +20,24 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late int _index;
+  final GlobalKey<RetentionPlaceholderState> _rememberKey =
+      GlobalKey<RetentionPlaceholderState>();
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, 2);
+  }
+
+  void _selectTab(int i) {
+    setState(() => _index = i);
+    // Remember stays mounted in IndexedStack — nudge a refresh when selected.
+    if (i == 2) {
+      final state = _rememberKey.currentState;
+      if (state is RetentionPlaceholderState) {
+        state.refreshProgress();
+      }
+    }
   }
 
   @override
@@ -53,7 +66,7 @@ class _MainShellState extends State<MainShell> {
     final pages = [
       HomeScreen(embeddedInShell: true),
       const GamesHubPlaceholder(),
-      const RetentionPlaceholder(),
+      RetentionPlaceholder(key: _rememberKey),
     ];
 
     if (wide) {
@@ -62,7 +75,7 @@ class _MainShellState extends State<MainShell> {
           children: [
             NavigationRail(
               selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: _selectTab,
               labelType: NavigationRailLabelType.all,
               leading: Padding(
                 padding: const EdgeInsets.symmetric(vertical: LinguliaTokens.spaceMd),
@@ -121,7 +134,7 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _selectTab,
         destinations: destinations,
       ),
     );
