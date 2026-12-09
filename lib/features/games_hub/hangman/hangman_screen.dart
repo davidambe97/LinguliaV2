@@ -6,7 +6,7 @@ import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-/// Hangman play surface — letter keyboard with autosave / resume.
+/// Hangman play surface — meaning hint, powers, letter keyboard.
 class HangmanScreen extends StatefulWidget {
   const HangmanScreen({
     super.key,
@@ -22,9 +22,12 @@ class HangmanScreen extends StatefulWidget {
 }
 
 class _HangmanScreenState extends State<HangmanScreen> {
-  late final HangmanEngine _engine;
+  HangmanEngine? _ownedEngine;
   late HangmanSessionState _state;
   bool _busy = false;
+
+  HangmanEngine get _engine =>
+      widget.engine ?? (_ownedEngine ??= HangmanEngine());
 
   static const _rows = [
     'QWERTYUIOP',
@@ -35,7 +38,6 @@ class _HangmanScreenState extends State<HangmanScreen> {
   @override
   void initState() {
     super.initState();
-    _engine = widget.engine ?? HangmanEngine();
     _state = widget.initialState;
   }
 
@@ -51,11 +53,23 @@ class _HangmanScreenState extends State<HangmanScreen> {
     }
   }
 
-  Future<void> _revealHint() async {
-    if (_busy) return;
+  Future<void> _revealLetter() async {
+    if (_busy || _state.letterRevealUsed) return;
     setState(() => _busy = true);
     try {
-      final next = await _engine.revealHint(_state);
+      final next = await _engine.revealLetter(_state);
+      if (!mounted) return;
+      setState(() => _state = next);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _revealContext() async {
+    if (_busy || _state.contextRevealed) return;
+    setState(() => _busy = true);
+    try {
+      final next = await _engine.revealContext(_state);
       if (!mounted) return;
       setState(() => _state = next);
     } finally {
@@ -68,6 +82,9 @@ class _HangmanScreenState extends State<HangmanScreen> {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
     final status = _state.status;
+    final meaning = (_state.hint?.trim().isNotEmpty ?? false)
+        ? _state.hint!.trim()
+        : '${_state.languageCode} word · ${_state.secretWord.length} letters';
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -76,159 +93,266 @@ class _HangmanScreenState extends State<HangmanScreen> {
       ),
       body: GradientShell(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '${_state.languageCode} · ${_state.difficulty.label}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: colors.mutedText,
-                      ),
-                ),
-                const SizedBox(height: LinguliaTokens.spaceMd),
-                _Gallows(wrongCount: _state.wrongCount, maxWrong: _state.maxWrong),
-                const SizedBox(height: LinguliaTokens.spaceMd),
-                Text(
-                  'Lives: ${_state.remainingLives} / ${_state.maxWrong}',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: LinguliaTokens.spaceLg),
-                Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _state.displaySlots
-                      .map(
-                        (slot) => SizedBox(
-                          width: 28,
-                          child: Text(
-                            slot,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${_state.languageCode} · ${_state.difficulty.label}',
+                          textAlign: TextAlign.center,
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: colors.mutedText,
+                                  ),
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceSm),
+                        // Always-on meaning — visible before the first guess.
+                        Semantics(
+                          label: 'Meaning hint',
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: LinguliaTokens.spaceMd,
+                              vertical: LinguliaTokens.spaceSm,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: scheme.primary.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'Meaning',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        color: scheme.primary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  meaning,
+                                  key: const Key('hangman_meaning_hint'),
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceMd),
+                        _Gallows(
+                          wrongCount: _state.wrongCount,
+                          maxWrong: _state.maxWrong,
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceMd),
+                        Text(
+                          'Lives: ${_state.remainingLives} / ${_state.maxWrong}',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceLg),
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: _state.displaySlots
+                              .map(
+                                (slot) => SizedBox(
+                                  width: 28,
+                                  child: Text(
+                                    slot,
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineSmall
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceMd),
+                        if (status == HangmanStatus.playing) ...[
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                key: const Key('hangman_power_reveal_letter'),
+                                onPressed: _busy || _state.letterRevealUsed
+                                    ? null
+                                    : _revealLetter,
+                                icon: const Icon(
+                                  Icons.font_download_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _state.letterRevealUsed
+                                      ? 'Letter used'
+                                      : 'Reveal 1 letter',
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                key: const Key('hangman_power_word_context'),
+                                onPressed: _busy || _state.contextRevealed
+                                    ? null
+                                    : _revealContext,
+                                icon: const Icon(
+                                  Icons.menu_book_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _state.contextRevealed
+                                      ? 'Context used'
+                                      : 'Word context',
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_state.contextRevealed &&
+                              (_state.contextBlurb?.trim().isNotEmpty ??
+                                  false)) ...[
+                            const SizedBox(height: LinguliaTokens.spaceSm),
+                            Text(
+                              _state.contextBlurb!,
+                              key: const Key('hangman_context_blurb'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: colors.mutedText,
+                                  ),
+                            ),
+                          ],
+                        ],
+                        if (status != HangmanStatus.playing &&
+                            _state.contextRevealed &&
+                            (_state.contextBlurb?.trim().isNotEmpty ?? false))
+                          Text(
+                            _state.contextBlurb!,
                             textAlign: TextAlign.center,
                             style: Theme.of(context)
                                 .textTheme
-                                .headlineSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: LinguliaTokens.spaceMd),
-                if (_state.defaults.hintAvailable &&
-                    _state.hint != null &&
-                    status == HangmanStatus.playing) ...[
-                  if (_state.hintRevealed)
-                    Text(
-                      'Hint: ${_state.hint}',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            color: scheme.primary,
-                          ),
-                    )
-                  else
-                    TextButton.icon(
-                      onPressed: _busy ? null : _revealHint,
-                      icon: const Icon(Icons.lightbulb_outline),
-                      label: const Text('Reveal hint (lower mastery weight)'),
-                    ),
-                ],
-                if (status != HangmanStatus.playing &&
-                    _state.hintRevealed &&
-                    _state.hint != null)
-                  Text(
-                    'Hint used: ${_state.hint}',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: colors.mutedText,
-                        ),
-                  ),
-                if (status == HangmanStatus.won)
-                  Padding(
-                    padding: const EdgeInsets.only(top: LinguliaTokens.spaceMd),
-                    child: Text(
-                      _state.hintRevealed
-                          ? 'Solved with hint — lighter mastery bump.'
-                          : 'Verified! Full mastery credit applied.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.green.shade400,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                if (status == HangmanStatus.lost)
-                  Padding(
-                    padding: const EdgeInsets.only(top: LinguliaTokens.spaceMd),
-                    child: Text(
-                      'Out of lives. Word was ${_state.secretWord}.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: scheme.error,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                const Spacer(),
-                for (final row in [
-                  ..._rows,
-                  if (_state.extraKeyboardLetters.isNotEmpty)
-                    _state.extraKeyboardLetters.join(),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: row.split('').map((letter) {
-                        final guessed = _state.guessedLetters.contains(letter);
-                        final correct = _state.secretLetters.contains(letter);
-                        Color? bg;
-                        if (guessed) {
-                          bg = correct
-                              ? Colors.green.withValues(alpha: 0.35)
-                              : scheme.error.withValues(alpha: 0.35);
-                        }
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: SizedBox(
-                            width: 32,
-                            height: 40,
-                            child: Material(
-                              color: bg ?? colors.cardFill,
-                              borderRadius: BorderRadius.circular(8),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: guessed ||
-                                        status != HangmanStatus.playing ||
-                                        _busy
-                                    ? null
-                                    : () => _guess(letter),
-                                child: Center(
-                                  child: Text(
-                                    letter,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: colors.mutedText,
                                 ),
+                          ),
+                        if (status == HangmanStatus.won)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: LinguliaTokens.spaceMd,
+                            ),
+                            child: Text(
+                              _state.powerAssisted
+                                  ? 'Solved with a power — lighter mastery bump.'
+                                  : 'Verified! Full mastery credit applied.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.green.shade400,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                        );
-                      }).toList(),
+                        if (status == HangmanStatus.lost)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: LinguliaTokens.spaceMd,
+                            ),
+                            child: Text(
+                              'Out of lives. Word was ${_state.secretWord}.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: scheme.error,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        const Spacer(),
+                        for (final row in [
+                          ..._rows,
+                          if (_state.extraKeyboardLetters.isNotEmpty)
+                            _state.extraKeyboardLetters.join(),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: row.split('').map((letter) {
+                                final guessed =
+                                    _state.guessedLetters.contains(letter);
+                                final correct =
+                                    _state.secretLetters.contains(letter);
+                                Color? bg;
+                                if (guessed) {
+                                  bg = correct
+                                      ? Colors.green.withValues(alpha: 0.35)
+                                      : scheme.error.withValues(alpha: 0.35);
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  child: SizedBox(
+                                    width: 32,
+                                    height: 40,
+                                    child: Material(
+                                      color: bg ?? colors.cardFill,
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(8),
+                                        onTap: guessed ||
+                                                status !=
+                                                    HangmanStatus.playing ||
+                                                _busy
+                                            ? null
+                                            : () => _guess(letter),
+                                        child: Center(
+                                          child: Text(
+                                            letter,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        const SizedBox(height: LinguliaTokens.spaceMd),
+                        if (status != HangmanStatus.playing)
+                          ElevatedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Back to Games Hub'),
+                          ),
+                      ],
                     ),
                   ),
-                const SizedBox(height: LinguliaTokens.spaceMd),
-                if (status != HangmanStatus.playing)
-                  ElevatedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Back to Games Hub'),
-                  ),
-              ],
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),

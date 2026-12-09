@@ -60,6 +60,16 @@ class LinguliaApp extends StatelessWidget {
           case 'hangman':
             home = HangmanScreen(initialState: _previewHangmanSession());
             break;
+          case 'hangman-context':
+            home = HangmanScreen(
+              initialState: _previewHangmanSession(contextRevealed: true),
+            );
+            break;
+          case 'hangman-letter':
+            home = HangmanScreen(
+              initialState: _previewHangmanSession(letterRevealUsed: true),
+            );
+            break;
           case 'sudoku':
             home = WordSudokuScreen(initialState: _previewSudokuSession());
             break;
@@ -160,17 +170,31 @@ class LinguliaApp extends StatelessWidget {
 }
 
 /// Unsigned web preview helpers for Phase 6–7 screenshots.
-HangmanSessionState _previewHangmanSession() {
+///
+/// Default mirrors the blind-guess fail case (PERRO / General · Beginner)
+/// with the always-on English gloss and unused powers.
+HangmanSessionState _previewHangmanSession({
+  bool contextRevealed = false,
+  bool letterRevealUsed = false,
+}) {
+  const secret = 'PERRO';
+  final guessed = <String>[
+    if (letterRevealUsed) 'P',
+  ];
   return HangmanSessionState(
     sessionId: 'preview_hangman',
-    vocabularyId: 'preview-casa',
-    secretWord: 'CASA',
-    languageCode: 'Spanish',
-    hint: 'A home; a house.',
-    guessedLetters: const ['A', 'S'],
-    maxWrong: HangmanDifficultyDefaults.medium.maxWrong,
-    difficulty: GameDifficulty.medium,
-    collectionKey: 'Spanish',
+    vocabularyId: 'preview-perro',
+    secretWord: secret,
+    languageCode: 'General',
+    hint: 'dog',
+    contextBlurb:
+        'Language: General\nList: phrases\nGloss direction: English ≈ “dog”',
+    guessedLetters: guessed,
+    letterRevealUsed: letterRevealUsed,
+    contextRevealed: contextRevealed,
+    maxWrong: HangmanDifficultyDefaults.beginner.maxWrong,
+    difficulty: GameDifficulty.beginner,
+    collectionKey: 'General',
     startedAt: DateTime.now(),
   );
 }

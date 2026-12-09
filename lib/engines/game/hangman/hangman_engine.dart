@@ -97,7 +97,9 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
       vocabularyId: item.id,
       secretWord: secret,
       languageCode: item.languageCode,
-      hint: (item.gloss?.trim().isNotEmpty ?? false) ? item.gloss!.trim() : null,
+      // Always-on meaning: gloss preferred, clear fallback otherwise.
+      hint: HangmanSessionState.meaningHintFor(item, secret: secret),
+      contextBlurb: HangmanSessionState.contextBlurbFor(item, cfg),
       maxWrong: defaults.maxWrong,
       difficulty: cfg.difficulty,
       collectionKey: cfg.collectionKey,
@@ -184,14 +186,59 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     return next;
   }
 
-  /// Reveal gloss hint (when difficulty allows); lowers mastery weight on win.
+  /// Legacy: gloss is always visible now. Kept for old UI / snapshots.
   Future<HangmanSessionState> revealHint(HangmanSessionState state) async {
     _assertOwner(state);
     if (state.status != HangmanStatus.playing) return state;
-    if (!state.defaults.hintAvailable) return state;
     if (state.hint == null || state.hint!.isEmpty) return state;
     if (state.hintRevealed) return state;
     final next = state.copyWith(hintRevealed: true);
+    await saveSession(next);
+    return next;
+  }
+
+  /// Power: reveal one still-hidden letter (once per game). Lowers mastery.
+  Future<HangmanSessionState> revealLetter(HangmanSessionState state) async {
+    _assertOwner(state);
+    if (state.status != HangmanStatus.playing) return state;
+    if (state.letterRevealUsed) return state;
+    final pending = state.unrevealedLetters;
+    if (pending.isEmpty) return state;
+
+    final pick = pending[_random.nextInt(pending.length)];
+    var next = state.copyWith(
+      letterRevealUsed: true,
+      guessedLetters: [...state.guessedLetters, pick],
+    );
+
+    if (next.status != HangmanStatus.playing) {
+      next = next.copyWith(completed: true);
+      await saveSession(next);
+      next = await _maybeRecordMastery(next);
+      await completeSession(next);
+      return next;
+    }
+
+    await saveSession(next);
+    return next;
+  }
+
+  /// Power: show language / list / gloss-direction context (once per game).
+  Future<HangmanSessionState> revealContext(HangmanSessionState state) async {
+    _assertOwner(state);
+    if (state.status != HangmanStatus.playing) return state;
+    if (state.contextRevealed) return state;
+    if (state.contextBlurb == null || state.contextBlurb!.trim().isEmpty) {
+      // Still consume the power so the button disables; UI shows a fallback.
+      final next = state.copyWith(
+        contextRevealed: true,
+        contextBlurb:
+            'Language: ${state.languageCode}\nList: ${state.collectionKey}',
+      );
+      await saveSession(next);
+      return next;
+    }
+    final next = state.copyWith(contextRevealed: true);
     await saveSession(next);
     return next;
   }
@@ -216,7 +263,9 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
               'outcome': 'lost',
               'difficulty': state.difficulty.storageKey,
               'wrongCount': state.wrongCount,
-              'hintAssisted': state.hintRevealed,
+              'hintAssisted': state.powerAssisted,
+              'letterRevealUsed': state.letterRevealUsed,
+              'contextRevealed': state.contextRevealed,
             },
             createdAt: DateTime.now(),
           ),
@@ -230,7 +279,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     }
 
     final defaults = state.defaults;
-    final hintAssisted = state.hintRevealed;
+    final hintAssisted = state.powerAssisted;
     final quality =
         hintAssisted ? defaults.hintAssistedWeight : defaults.verifiedWeight;
     final levelDelta = hintAssisted ? 0 : 1;
@@ -253,6 +302,8 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
             'outcome': 'won',
             'difficulty': state.difficulty.storageKey,
             'hintAssisted': hintAssisted,
+            'letterRevealUsed': state.letterRevealUsed,
+            'contextRevealed': state.contextRevealed,
             'quality': quality,
             'level': mastery.level,
             'wrongCount': state.wrongCount,
