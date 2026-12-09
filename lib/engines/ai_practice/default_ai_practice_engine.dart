@@ -181,18 +181,21 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   }) async {
     final question = state.currentQuestion;
     if (question == null || state.completed) return state;
-    if (state.results.length > state.currentIndex) return state;
 
-    final evaluated = evaluateAnswer(question: question, response: response);
-    final results = [...state.results, evaluated];
-    var awarded = [...state.masteryAwardedQuestionIds];
-
-    // Persist answer first so retries do not re-award before save succeeds.
-    var next = state.copyWith(results: results);
-    await saveSession(next);
+    PracticeSessionState next = state;
+    PracticeAnswerResult evaluated;
+    if (state.results.length > state.currentIndex) {
+      // Answer already saved — retry pending mastery only.
+      evaluated = state.results[state.currentIndex];
+    } else {
+      evaluated = evaluateAnswer(question: question, response: response);
+      next = state.copyWith(results: [...state.results, evaluated]);
+      await saveSession(next);
+    }
 
     // Verified-only mastery — never touch vocabulary translations.
     // Idempotent per questionId within the session.
+    var awarded = [...next.masteryAwardedQuestionIds];
     if (evaluated.verified &&
         evaluated.vocabularyId.isNotEmpty &&
         !awarded.contains(question.id)) {
