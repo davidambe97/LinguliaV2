@@ -80,6 +80,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Translate and Add Phrase'), findsOneWidget);
+    expect(find.text('Quick Languages'), findsOneWidget);
+    expect(find.text('Save to Collection'), findsOneWidget);
+    expect(find.text('Add to Collection'), findsOneWidget);
+    expect(find.byKey(const Key('add_swap_languages')), findsOneWidget);
+    expect(find.byKey(const Key('add_to_collection_button')), findsOneWidget);
+    // Quick Languages must appear above Save to Collection in the tree.
+    final quickY = tester.getTopLeft(find.text('Quick Languages')).dy;
+    final saveY = tester.getTopLeft(find.text('Save to Collection')).dy;
+    expect(quickY < saveY, isTrue);
 
     await tester.tap(find.text('Menu').last);
     await tester.pump();
