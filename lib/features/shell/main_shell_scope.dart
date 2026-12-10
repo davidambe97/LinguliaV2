@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
 
-/// Lets shell tab pages switch Learn · Play · Remember without leaving [MainShell].
+import 'package:LingoMate/features/shell/shell_feature.dart';
+
+/// Lets shell tab / feature pages switch Add · Home · Menu without leaving
+/// [MainShell], and open in-shell features that keep the persistent navbar.
 class MainShellScope extends InheritedWidget {
   const MainShellScope({
     super.key,
     required this.currentIndex,
     required this.selectTab,
+    required this.openFeature,
+    required this.clearFeature,
+    this.activeFeature,
     required super.child,
   });
 
+  /// 0 Add · 1 Home · 2 Menu
   final int currentIndex;
   final ValueChanged<int> selectTab;
+  final ValueChanged<ShellFeature> openFeature;
+  final VoidCallback clearFeature;
+  final ShellFeature? activeFeature;
 
   static MainShellScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<MainShellScope>();
@@ -25,6 +35,9 @@ class MainShellScope extends InheritedWidget {
   @override
   bool updateShouldNotify(MainShellScope oldWidget) {
     return currentIndex != oldWidget.currentIndex ||
-        selectTab != oldWidget.selectTab;
+        activeFeature != oldWidget.activeFeature ||
+        selectTab != oldWidget.selectTab ||
+        openFeature != oldWidget.openFeature ||
+        clearFeature != oldWidget.clearFeature;
   }
 }

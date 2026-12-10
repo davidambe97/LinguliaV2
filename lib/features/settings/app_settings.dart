@@ -15,7 +15,10 @@ import 'package:LingoMate/theme/theme_controller.dart';
 class AppSettings extends StatefulWidget {
   static const id = 'AppSettings';
 
-  const AppSettings({super.key});
+  const AppSettings({super.key, this.embeddedInShell = false});
+
+  /// When true, Settings is shown inside MainShell (Home affordance, no stack back).
+  final bool embeddedInShell;
 
   @override
   State<AppSettings> createState() => _AppSettingsState();
@@ -28,7 +31,9 @@ class _AppSettingsState extends State<AppSettings> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: const BackOrLearnHomeLeading(backTooltip: 'Back'),
+        leading: widget.embeddedInShell
+            ? const LearnHomeButton()
+            : const BackOrLearnHomeLeading(backTooltip: 'Back'),
         title: const Text('Settings'),
       ),
       body: ListenableBuilder(
