@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'package:LingoMate/core/config/app_env.dart';
 import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/notification/fcm_bootstrap.dart';
 import 'package:LingoMate/engines/notification/notification_engine.dart';
@@ -69,8 +70,14 @@ class DefaultNotificationEngine implements NotificationEngine {
     if (_initialized) return;
     try {
       const android = AndroidInitializationSettings('@mipmap/ic_launcher');
-      const ios = DarwinInitializationSettings();
-      const settings = InitializationSettings(android: android, iOS: ios);
+      // Preview launches (PREVIEW_SCREEN dart-define) skip the iOS permission
+      // sheet so sim smoke can land on Hangman without a blocking dialog.
+      final ios = DarwinInitializationSettings(
+        requestAlertPermission: !AppEnv.isPreviewLaunch,
+        requestBadgePermission: !AppEnv.isPreviewLaunch,
+        requestSoundPermission: !AppEnv.isPreviewLaunch,
+      );
+      final settings = InitializationSettings(android: android, iOS: ios);
       await _plugin.initialize(
         settings,
         onDidReceiveNotificationResponse: notificationTapCallback,
@@ -78,11 +85,13 @@ class DefaultNotificationEngine implements NotificationEngine {
       );
       final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      await androidPlugin?.requestNotificationsPermission();
-      try {
-        await androidPlugin?.requestExactAlarmsPermission();
-      } catch (e, st) {
-        debugPrint('Exact alarm permission request failed: $e\n$st');
+      if (!AppEnv.isPreviewLaunch) {
+        await androidPlugin?.requestNotificationsPermission();
+        try {
+          await androidPlugin?.requestExactAlarmsPermission();
+        } catch (e, st) {
+          debugPrint('Exact alarm permission request failed: $e\n$st');
+        }
       }
 
       bindContinuationHooks(

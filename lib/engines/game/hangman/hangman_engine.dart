@@ -97,7 +97,9 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
       vocabularyId: item.id,
       secretWord: secret,
       languageCode: item.languageCode,
-      hint: (item.gloss?.trim().isNotEmpty ?? false) ? item.gloss!.trim() : null,
+      // Always-on meaning: gloss preferred, clear fallback otherwise.
+      hint: HangmanSessionState.meaningHintFor(item, secret: secret),
+      contextBlurb: HangmanSessionState.contextBlurbFor(item, cfg),
       maxWrong: defaults.maxWrong,
       difficulty: cfg.difficulty,
       collectionKey: cfg.collectionKey,
@@ -159,39 +161,53 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     required String letter,
   }) async {
     _assertOwner(state);
-    if (state.status != HangmanStatus.playing) return state;
-    final normalized = letter.trim().toUpperCase();
-    if (normalized.length != 1 ||
-        !RegExp(r'\p{L}', unicode: true).hasMatch(normalized)) {
+    var next = state.applyGuess(letter);
+    if (identical(next, state) ||
+        next.guessedLetters.length == state.guessedLetters.length) {
       return state;
     }
-    if (state.guessedLetters.contains(normalized)) return state;
+    return _persistAfterMove(next);
+  }
 
-    var next = state.copyWith(
-      guessedLetters: [...state.guessedLetters, normalized],
-    );
+  /// Legacy: gloss is always visible now. Kept for old UI / snapshots.
+  Future<HangmanSessionState> revealHint(HangmanSessionState state) async {
+    _assertOwner(state);
+    if (state.status != HangmanStatus.playing) return state;
+    if (state.hint == null || state.hint!.isEmpty) return state;
+    if (state.hintRevealed) return state;
+    final next = state.copyWith(hintRevealed: true);
+    await saveSession(next);
+    return next;
+  }
 
+  /// Power: reveal one still-hidden letter (once per game). Lowers mastery.
+  Future<HangmanSessionState> revealLetter(HangmanSessionState state) async {
+    _assertOwner(state);
+    final next = state.applyRevealLetter(_random);
+    if (identical(next, state)) return state;
+    return _persistAfterMove(next);
+  }
+
+  /// Power: show language / list / gloss-direction context (once per game).
+  Future<HangmanSessionState> revealContext(HangmanSessionState state) async {
+    _assertOwner(state);
+    final next = state.applyRevealContext();
+    if (identical(next, state)) return state;
+    await saveSession(next);
+    return next;
+  }
+
+  Future<HangmanSessionState> _persistAfterMove(
+    HangmanSessionState moved,
+  ) async {
+    var next = moved;
     if (next.status != HangmanStatus.playing) {
-      next = next.copyWith(completed: true);
       // Persist terminal board before rewards so a crash can resume safely.
       await saveSession(next);
       next = await _maybeRecordMastery(next);
       await completeSession(next);
       return next;
     }
-
-    await saveSession(next);
-    return next;
-  }
-
-  /// Reveal gloss hint (when difficulty allows); lowers mastery weight on win.
-  Future<HangmanSessionState> revealHint(HangmanSessionState state) async {
-    _assertOwner(state);
-    if (state.status != HangmanStatus.playing) return state;
-    if (!state.defaults.hintAvailable) return state;
-    if (state.hint == null || state.hint!.isEmpty) return state;
-    if (state.hintRevealed) return state;
-    final next = state.copyWith(hintRevealed: true);
     await saveSession(next);
     return next;
   }
@@ -216,7 +232,9 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
               'outcome': 'lost',
               'difficulty': state.difficulty.storageKey,
               'wrongCount': state.wrongCount,
-              'hintAssisted': state.hintRevealed,
+              'hintAssisted': state.powerAssisted,
+              'letterRevealUsed': state.letterRevealUsed,
+              'contextRevealed': state.contextRevealed,
             },
             createdAt: DateTime.now(),
           ),
@@ -230,7 +248,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     }
 
     final defaults = state.defaults;
-    final hintAssisted = state.hintRevealed;
+    final hintAssisted = state.powerAssisted;
     final quality =
         hintAssisted ? defaults.hintAssistedWeight : defaults.verifiedWeight;
     final levelDelta = hintAssisted ? 0 : 1;
@@ -253,6 +271,8 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
             'outcome': 'won',
             'difficulty': state.difficulty.storageKey,
             'hintAssisted': hintAssisted,
+            'letterRevealUsed': state.letterRevealUsed,
+            'contextRevealed': state.contextRevealed,
             'quality': quality,
             'level': mastery.level,
             'wrongCount': state.wrongCount,

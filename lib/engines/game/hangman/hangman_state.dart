@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:LingoMate/engines/game/game_config.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
 
 enum HangmanStatus { playing, won, lost }
 
@@ -11,9 +14,12 @@ class HangmanSessionState {
     required this.languageCode,
     this.userId,
     this.hint,
+    this.contextBlurb,
     this.guessedLetters = const [],
     this.maxWrong = 6,
     this.hintRevealed = false,
+    this.letterRevealUsed = false,
+    this.contextRevealed = false,
     this.difficulty = GameDifficulty.beginner,
     this.collectionKey = GameLaunchConfig.allCollectionsKey,
     this.startedAt,
@@ -30,10 +36,25 @@ class HangmanSessionState {
   /// Normalized uppercase letters A–Z only (spaces / punctuation stripped).
   final String secretWord;
   final String languageCode;
+
+  /// Always-on meaning gloss (English translation when available).
   final String? hint;
+
+  /// Extra word context shown when the Word context power is used.
+  final String? contextBlurb;
   final List<String> guessedLetters;
   final int maxWrong;
+
+  /// Legacy flag: older sessions gated the gloss behind a reveal button.
+  /// New rounds always show [hint]; powers set [letterRevealUsed] /
+  /// [contextRevealed] instead.
   final bool hintRevealed;
+
+  /// One-shot power: a letter was revealed for free.
+  final bool letterRevealUsed;
+
+  /// One-shot power: language / list / gloss-direction context was shown.
+  final bool contextRevealed;
   final GameDifficulty difficulty;
   final String collectionKey;
   final DateTime? startedAt;
@@ -42,6 +63,10 @@ class HangmanSessionState {
 
   HangmanDifficultyDefaults get defaults =>
       HangmanDifficultyDefaults.forDifficulty(difficulty);
+
+  /// True when optional powers (or a legacy hint reveal) assisted the round.
+  bool get powerAssisted =>
+      letterRevealUsed || contextRevealed || hintRevealed;
 
   Set<String> get secretLetters => secretWord.split('').toSet();
 
@@ -65,11 +90,76 @@ class HangmanSessionState {
     return HangmanStatus.playing;
   }
 
+  /// Letters still hidden on the board (candidates for Reveal 1 letter).
+  List<String> get unrevealedLetters {
+    final pending = secretLetters
+        .where((l) => !guessedLetters.contains(l))
+        .toList()
+      ..sort();
+    return pending;
+  }
+
   /// Display slots for the secret (underscore or revealed letter).
   List<String> get displaySlots {
     return secretWord.split('').map((ch) {
       return guessedLetters.contains(ch) ? ch : '_';
     }).toList(growable: false);
+  }
+
+  /// Prefer English gloss; otherwise a clear playable fallback.
+  static String meaningHintFor(
+    VocabularyItem item, {
+    required String secret,
+  }) {
+    final gloss = item.gloss?.trim();
+    if (gloss != null && gloss.isNotEmpty) return gloss;
+    final lemma = item.lemma?.trim();
+    if (lemma != null && lemma.isNotEmpty) {
+      return 'Related form: $lemma';
+    }
+    final lang = item.languageCode.trim().isEmpty
+        ? 'General'
+        : item.languageCode.trim();
+    final n = secret.isEmpty ? item.surfaceForm.trim().length : secret.length;
+    return '$lang word · $n letters (no gloss saved)';
+  }
+
+  /// Context lines for the Word context power (language / list / gloss).
+  static String contextBlurbFor(
+    VocabularyItem item,
+    GameLaunchConfig config,
+  ) {
+    final lines = <String>[];
+    final lang = item.languageCode.trim().isEmpty
+        ? 'General'
+        : item.languageCode.trim();
+    lines.add('Language: $lang');
+
+    final listLabel = () {
+      final legacy = item.legacyCollection?.trim();
+      if (legacy != null && legacy.isNotEmpty) return legacy;
+      if (item.collectionIds.isNotEmpty) {
+        return item.collectionIds.join(', ');
+      }
+      if (config.collectionKey == GameLaunchConfig.allCollectionsKey) {
+        return 'All collections';
+      }
+      return config.collectionKey;
+    }();
+    lines.add('List: $listLabel');
+
+    final lemma = item.lemma?.trim();
+    if (lemma != null && lemma.isNotEmpty) {
+      lines.add('Lemma: $lemma');
+    }
+
+    final gloss = item.gloss?.trim();
+    if (gloss != null && gloss.isNotEmpty) {
+      lines.add('Gloss direction: English ≈ “$gloss”');
+    } else {
+      lines.add('No English gloss saved — guess from form and list.');
+    }
+    return lines.join('\n');
   }
 
   HangmanSessionState copyWith({
@@ -79,15 +169,19 @@ class HangmanSessionState {
     String? secretWord,
     String? languageCode,
     String? hint,
+    String? contextBlurb,
     List<String>? guessedLetters,
     int? maxWrong,
     bool? hintRevealed,
+    bool? letterRevealUsed,
+    bool? contextRevealed,
     GameDifficulty? difficulty,
     String? collectionKey,
     DateTime? startedAt,
     bool? completed,
     bool? masteryRecorded,
     bool clearHint = false,
+    bool clearContextBlurb = false,
   }) {
     return HangmanSessionState(
       sessionId: sessionId ?? this.sessionId,
@@ -96,9 +190,13 @@ class HangmanSessionState {
       secretWord: secretWord ?? this.secretWord,
       languageCode: languageCode ?? this.languageCode,
       hint: clearHint ? null : (hint ?? this.hint),
+      contextBlurb:
+          clearContextBlurb ? null : (contextBlurb ?? this.contextBlurb),
       guessedLetters: guessedLetters ?? this.guessedLetters,
       maxWrong: maxWrong ?? this.maxWrong,
       hintRevealed: hintRevealed ?? this.hintRevealed,
+      letterRevealUsed: letterRevealUsed ?? this.letterRevealUsed,
+      contextRevealed: contextRevealed ?? this.contextRevealed,
       difficulty: difficulty ?? this.difficulty,
       collectionKey: collectionKey ?? this.collectionKey,
       startedAt: startedAt ?? this.startedAt,
@@ -114,9 +212,12 @@ class HangmanSessionState {
         'secretWord': secretWord,
         'languageCode': languageCode,
         if (hint != null) 'hint': hint,
+        if (contextBlurb != null) 'contextBlurb': contextBlurb,
         'guessedLetters': guessedLetters,
         'maxWrong': maxWrong,
         'hintRevealed': hintRevealed,
+        'letterRevealUsed': letterRevealUsed,
+        'contextRevealed': contextRevealed,
         'difficulty': difficulty.storageKey,
         'collectionKey': collectionKey,
         if (startedAt != null) 'startedAt': startedAt!.toIso8601String(),
@@ -132,12 +233,15 @@ class HangmanSessionState {
       secretWord: json['secretWord'] as String? ?? '',
       languageCode: json['languageCode'] as String? ?? 'General',
       hint: json['hint'] as String?,
+      contextBlurb: json['contextBlurb'] as String?,
       guessedLetters: (json['guessedLetters'] as List<dynamic>?)
               ?.map((e) => e.toString().toUpperCase())
               .toList() ??
           const [],
       maxWrong: (json['maxWrong'] as num?)?.toInt() ?? 6,
       hintRevealed: json['hintRevealed'] as bool? ?? false,
+      letterRevealUsed: json['letterRevealUsed'] as bool? ?? false,
+      contextRevealed: json['contextRevealed'] as bool? ?? false,
       difficulty: GameDifficultyX.fromStorage(json['difficulty'] as String?),
       collectionKey:
           json['collectionKey'] as String? ?? GameLaunchConfig.allCollectionsKey,
@@ -175,5 +279,53 @@ class HangmanSessionState {
     }
     final list = extras.toList()..sort();
     return list;
+  }
+
+  /// Pure letter guess (no I/O). Used by UI + engine so clicks always work.
+  HangmanSessionState applyGuess(String letter) {
+    if (status != HangmanStatus.playing) return this;
+    final normalized = letter.trim().toUpperCase();
+    if (normalized.length != 1 ||
+        !RegExp(r'\p{L}', unicode: true).hasMatch(normalized)) {
+      return this;
+    }
+    if (guessedLetters.contains(normalized)) return this;
+    final next = copyWith(
+      guessedLetters: [...guessedLetters, normalized],
+    );
+    if (next.status != HangmanStatus.playing) {
+      return next.copyWith(completed: true);
+    }
+    return next;
+  }
+
+  /// Pure one-shot letter reveal power.
+  HangmanSessionState applyRevealLetter(Random random) {
+    if (status != HangmanStatus.playing) return this;
+    if (letterRevealUsed) return this;
+    final pending = unrevealedLetters;
+    if (pending.isEmpty) return this;
+    final pick = pending[random.nextInt(pending.length)];
+    final next = copyWith(
+      letterRevealUsed: true,
+      guessedLetters: [...guessedLetters, pick],
+    );
+    if (next.status != HangmanStatus.playing) {
+      return next.copyWith(completed: true);
+    }
+    return next;
+  }
+
+  /// Pure one-shot word-context power.
+  HangmanSessionState applyRevealContext() {
+    if (status != HangmanStatus.playing) return this;
+    if (contextRevealed) return this;
+    if (contextBlurb == null || contextBlurb!.trim().isEmpty) {
+      return copyWith(
+        contextRevealed: true,
+        contextBlurb: 'Language: $languageCode\nList: $collectionKey',
+      );
+    }
+    return copyWith(contextRevealed: true);
   }
 }

@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:LingoMate/core/config/app_env.dart';
+
 import 'app_theme.dart';
 
 class ThemeController extends ChangeNotifier {
@@ -17,6 +19,13 @@ class ThemeController extends ChangeNotifier {
 
   /// Optional first-route hint for web preview screenshots (`?screen=settings`).
   String? previewScreen;
+
+  /// Switch unsigned web preview route (e.g. Hangman → Play hub).
+  void setPreviewScreen(String? screen) {
+    if (previewScreen == screen) return;
+    previewScreen = screen;
+    notifyListeners();
+  }
 
   LinguliaThemeFamily get family => _family;
   ThemeMode get mode => _mode;
@@ -55,6 +64,11 @@ class ThemeController extends ChangeNotifier {
         );
       }
       previewScreen = q['screen'];
+    }
+    // iOS/Android sim smoke: --dart-define=PREVIEW_SCREEN=hangman
+    // Wins over web query when both are set so CI can pin a route.
+    if (AppEnv.previewScreen.isNotEmpty) {
+      previewScreen = AppEnv.previewScreen;
     }
     notifyListeners();
   }
