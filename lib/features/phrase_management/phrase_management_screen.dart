@@ -10,27 +10,31 @@ import 'package:LingoMate/shared/models/vocabulary_item.dart';
 class PhraseManagementScreen extends StatefulWidget {
   static const id = 'PhraseManagementScreen';
 
+  const PhraseManagementScreen({super.key, this.embeddedInShell = false});
+
+  /// When true, Add-tab chrome (shell owns bottom navigation; no back affordance).
+  final bool embeddedInShell;
+
   @override
-  _PhraseManagementScreenState createState() => _PhraseManagementScreenState();
+  State<PhraseManagementScreen> createState() => _PhraseManagementScreenState();
 }
 
 class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   final TextEditingController _inputController = TextEditingController();
   final TextEditingController _phraseController = TextEditingController();
-  final VocabularyEngine _vocabularyEngine = DefaultVocabularyEngine();
+  VocabularyEngine? _vocabularyEngine;
   String _translatedText = '';
   String _selectedLanguage = "en"; // Default language
   bool _isSubmitting = false;
   final apiKey = "AIzaSyCjL69fqRRLfHcLcWxUy9jzINKeMrGOJI0"; // Access API key securely
 
-  @override
-  void initState() {
-    super.initState();
-  }
+  VocabularyEngine get _engine =>
+      _vocabularyEngine ??= DefaultVocabularyEngine();
 
   @override
   void dispose() {
     _inputController.dispose();
+    _phraseController.dispose();
     super.dispose();
   }
 
@@ -135,7 +139,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           return;
         }
 
-        await _vocabularyEngine.addManual(
+        await _engine.addManual(
           surfaceForm: translatedText,
           languageCode: 'General',
           source: VocabularySource.translate,
@@ -169,20 +173,24 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.embeddedInShell,
         title: const Text('Translate and Add Phrase'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            } else {
-              Navigator.pushReplacementNamed(context, HomeScreen.id);
-            }
-          },
-        ),
+        leading: widget.embeddedInShell
+            ? null
+            : IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () {
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    Navigator.pushReplacementNamed(context, HomeScreen.id);
+                  }
+                },
+              ),
       ),
       body: SingleChildScrollView(
         child: Padding(
@@ -190,11 +198,23 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(child: Text('Have a Phrase but don\'t know the translation?', style: TextStyle(fontSize: 16))),
-              Center(child: Text('Text to translate below & add to your list!', style: TextStyle(fontSize: 15))),
-              SizedBox(height: 30),
+              Center(
+                child: Text(
+                  'Have a Phrase but don\'t know the translation?',
+                  style: TextStyle(fontSize: 16, color: scheme.onSurface),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              Center(
+                child: Text(
+                  'Text to translate below & add to your list!',
+                  style: TextStyle(fontSize: 15, color: scheme.onSurface),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(height: 30),
               _buildTranslateWidget(),
-              SizedBox(height: 45),
+              const SizedBox(height: 45),
               _buildLanguageSelectionWidget(),
             ],
           ),

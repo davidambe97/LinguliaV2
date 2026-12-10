@@ -18,9 +18,9 @@ extension LinguliaThemeFamilyX on LinguliaThemeFamily {
   String get subtitle {
     switch (this) {
       case LinguliaThemeFamily.cosmic:
-        return 'Dark purple neon board';
+        return 'Deep purple board with soft glow';
       case LinguliaThemeFamily.aurora:
-        return 'Soft purple mountain board';
+        return 'Soft lavender mountain board';
     }
   }
 
@@ -40,6 +40,8 @@ class LinguliaColors extends ThemeExtension<LinguliaColors> {
     required this.heroAccent,
     required this.cardFill,
     required this.mutedText,
+    required this.softLavender,
+    required this.success,
   });
 
   final Color gradientTop;
@@ -47,6 +49,8 @@ class LinguliaColors extends ThemeExtension<LinguliaColors> {
   final Color heroAccent;
   final Color cardFill;
   final Color mutedText;
+  final Color softLavender;
+  final Color success;
 
   @override
   LinguliaColors copyWith({
@@ -55,6 +59,8 @@ class LinguliaColors extends ThemeExtension<LinguliaColors> {
     Color? heroAccent,
     Color? cardFill,
     Color? mutedText,
+    Color? softLavender,
+    Color? success,
   }) {
     return LinguliaColors(
       gradientTop: gradientTop ?? this.gradientTop,
@@ -62,6 +68,8 @@ class LinguliaColors extends ThemeExtension<LinguliaColors> {
       heroAccent: heroAccent ?? this.heroAccent,
       cardFill: cardFill ?? this.cardFill,
       mutedText: mutedText ?? this.mutedText,
+      softLavender: softLavender ?? this.softLavender,
+      success: success ?? this.success,
     );
   }
 
@@ -74,6 +82,8 @@ class LinguliaColors extends ThemeExtension<LinguliaColors> {
       heroAccent: Color.lerp(heroAccent, other.heroAccent, t)!,
       cardFill: Color.lerp(cardFill, other.cardFill, t)!,
       mutedText: Color.lerp(mutedText, other.mutedText, t)!,
+      softLavender: Color.lerp(softLavender, other.softLavender, t)!,
+      success: Color.lerp(success, other.success, t)!,
     );
   }
 }
@@ -91,62 +101,62 @@ class LinguliaThemes {
     }
   }
 
-  // —— Theme A: Cosmic (mock: lingulia-dark-ui) ——
+  // —— Theme A: Cosmic ——
   static final ThemeData cosmicDark = _build(
     brightness: Brightness.dark,
-    primary: const Color(0xFFB026FF),
-    secondary: const Color(0xFF5B8CFF),
-    scaffold: const Color(0xFF0B0118),
-    surface: const Color(0xFF1C0B2B),
-    onSurface: const Color(0xFFFFFFFF),
-    muted: const Color(0xFFA08BB5),
-    gradientTop: const Color(0xFF1A0533),
-    gradientBottom: const Color(0xFF0B0118),
-    heroAccent: const Color(0xFFB026FF),
-    cardFill: const Color(0xCC1C0B2B),
+    primary: LinguliaTokens.brandPrimary,
+    secondary: LinguliaTokens.brandSecondary,
+    scaffold: const Color(0xFF161022),
+    surface: LinguliaTokens.brandInk,
+    onSurface: LinguliaTokens.brandWhite,
+    muted: LinguliaTokens.brandMuted,
+    gradientTop: const Color(0xFF2A1F45),
+    gradientBottom: LinguliaTokens.brandInk,
+    heroAccent: LinguliaTokens.brandAccent,
+    cardFill: const Color(0xE62B2340),
   );
 
   static final ThemeData cosmicLight = _build(
     brightness: Brightness.light,
-    primary: const Color(0xFF7C3AED),
-    secondary: const Color(0xFF2563EB),
-    scaffold: const Color(0xFFF4EEFF),
-    surface: const Color(0xFFFFFFFF),
-    onSurface: const Color(0xFF1A0A2E),
-    muted: const Color(0xFF6B5B7A),
-    gradientTop: const Color(0xFFE9D5FF),
-    gradientBottom: const Color(0xFFDDD6FE),
-    heroAccent: const Color(0xFF7C3AED),
-    cardFill: const Color(0xFFFFFFFF),
+    primary: LinguliaTokens.brandPrimary,
+    secondary: LinguliaTokens.brandSecondary,
+    scaffold: LinguliaTokens.brandLavender,
+    surface: LinguliaTokens.brandWhite,
+    onSurface: LinguliaTokens.brandInk,
+    muted: LinguliaTokens.brandMuted,
+    gradientTop: const Color(0xFFE9E0FF),
+    gradientBottom: LinguliaTokens.brandLavender,
+    heroAccent: LinguliaTokens.brandAccent,
+    cardFill: LinguliaTokens.brandWhite,
   );
 
-  // —— Theme B: Aurora (mock: games-retention) ——
+  // —— Theme B: Aurora ——
   static final ThemeData auroraDark = _build(
     brightness: Brightness.dark,
-    primary: const Color(0xFF9B6DFF),
-    secondary: const Color(0xFFC4B5FD),
-    scaffold: const Color(0xFF161022),
+    primary: LinguliaTokens.brandAccent,
+    secondary: LinguliaTokens.brandSecondary,
+    scaffold: const Color(0xFF1A1428),
     surface: const Color(0xFF241B36),
     onSurface: const Color(0xFFF5F0FF),
     muted: const Color(0xFFB8A9D1),
-    gradientTop: const Color(0xFF2A1F45),
-    gradientBottom: const Color(0xFF3B2860),
-    heroAccent: const Color(0xFF9B6DFF),
+    gradientTop: const Color(0xFF2F2450),
+    gradientBottom: const Color(0xFF1A1428),
+    heroAccent: LinguliaTokens.brandPrimary,
     cardFill: const Color(0xE6241B36),
   );
 
   static final ThemeData auroraLight = _build(
     brightness: Brightness.light,
-    primary: const Color(0xFF7C4DFF),
-    secondary: const Color(0xFFB39DDB),
-    scaffold: const Color(0xFFEDE7F6),
-    surface: const Color(0xFFFFFFFF),
-    onSurface: const Color(0xFF2D2145),
-    muted: const Color(0xFF6E6285),
+    primary: LinguliaTokens.brandPrimary,
+    secondary: LinguliaTokens.brandSecondary,
+    scaffold: const Color(0xFFF7F3FC),
+    surface: LinguliaTokens.brandWhite,
+    onSurface: LinguliaTokens.brandInk,
+    muted: LinguliaTokens.brandMuted,
     gradientTop: const Color(0xFFD7CCF5),
-    gradientBottom: const Color(0xFFE8B4D4),
-    heroAccent: const Color(0xFF7C4DFF),
-    cardFill: const Color(0xFFFFFFFF),
+    gradientBottom: const Color(0xFFE8D4F0),
+    heroAccent: LinguliaTokens.brandAccent,
+    cardFill: LinguliaTokens.brandWhite,
   );
 
   static ThemeData _build({
@@ -168,11 +178,13 @@ class LinguliaThemes {
       onPrimary: Colors.white,
       secondary: secondary,
       onSecondary: brightness == Brightness.dark ? Colors.white : onSurface,
-      error: const Color(0xFFE57373),
+      error: LinguliaTokens.brandDanger,
       onError: Colors.white,
       surface: surface,
       onSurface: onSurface,
     );
+
+    final radius = BorderRadius.circular(LinguliaTokens.radiusMd);
 
     return ThemeData(
       useMaterial3: true,
@@ -180,27 +192,49 @@ class LinguliaThemes {
       colorScheme: scheme,
       scaffoldBackgroundColor: scaffold,
       appBarTheme: AppBarTheme(
-        backgroundColor: primary,
-        foregroundColor: Colors.white,
+        backgroundColor: Colors.transparent,
+        foregroundColor: onSurface,
         elevation: 0,
-        centerTitle: true,
-        titleTextStyle: const TextStyle(
-          color: Colors.white,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: onSurface,
           fontSize: 20,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w700,
         ),
+        iconTheme: IconThemeData(color: onSurface),
+      ),
+      cardTheme: CardThemeData(
+        color: cardFill,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        shadowColor: LinguliaTokens.brandInk.withValues(alpha: 0.12),
       ),
       listTileTheme: ListTileThemeData(
         iconColor: primary,
         textColor: onSurface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusSm),
+        ),
       ),
       dividerColor: muted.withValues(alpha: 0.35),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: primary,
           foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: primary,
+          foregroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
           ),
         ),
       ),
@@ -211,15 +245,15 @@ class LinguliaThemes {
             : Colors.white,
         labelStyle: TextStyle(color: primary),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
           borderSide: BorderSide(color: primary.withValues(alpha: 0.5)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
           borderSide: BorderSide(color: primary.withValues(alpha: 0.45)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
           borderSide: BorderSide(color: primary, width: 2),
         ),
       ),
@@ -230,6 +264,8 @@ class LinguliaThemes {
           heroAccent: heroAccent,
           cardFill: cardFill,
           mutedText: muted,
+          softLavender: LinguliaTokens.brandLavender,
+          success: LinguliaTokens.brandSuccess,
         ),
       ],
     );
@@ -239,15 +275,17 @@ class LinguliaThemes {
 LinguliaColors linguliaColorsOf(BuildContext context) {
   return Theme.of(context).extension<LinguliaColors>() ??
       const LinguliaColors(
-        gradientTop: Color(0xFF42A5F5),
-        gradientBottom: Color(0xFFCDDC39),
-        heroAccent: Color(0xFF7C3AED),
+        gradientTop: Color(0xFFE9E0FF),
+        gradientBottom: Color(0xFFF3EEFC),
+        heroAccent: LinguliaTokens.brandAccent,
         cardFill: Colors.white,
-        mutedText: Colors.grey,
+        mutedText: LinguliaTokens.brandMuted,
+        softLavender: LinguliaTokens.brandLavender,
+        success: LinguliaTokens.brandSuccess,
       );
 }
 
-/// Shared spacing / radius tokens aligned with architecture mockups.
+/// Shared spacing / radius / brand tokens (David-approved redesign palette).
 class LinguliaTokens {
   static const double spaceXs = 4;
   static const double spaceSm = 8;
@@ -255,15 +293,44 @@ class LinguliaTokens {
   static const double spaceLg = 24;
   static const double spaceXl = 32;
 
-  static const double radiusSm = 12;
-  static const double radiusMd = 16;
+  static const double radiusSm = 18;
+  static const double radiusMd = 20;
   static const double radiusLg = 24;
   static const double radiusPill = 28;
 
-  /// Architecture / Cosmic dark board accents (also in [LinguliaThemes]).
-  static const Color cosmicPrimary = Color(0xFFB026FF);
-  static const Color cosmicSecondary = Color(0xFF5B8CFF);
-  static const Color cosmicScaffold = Color(0xFF0B0118);
-  static const Color auroraPrimary = Color(0xFF9B6DFF);
+  static const Color brandPrimary = Color(0xFF6954E9);
+  static const Color brandSecondary = Color(0xFF576BF5);
+  static const Color brandAccent = Color(0xFF8547EF);
+  static const Color brandLavender = Color(0xFFF3EEFC);
+  static const Color brandWhite = Color(0xFFFFFFFF);
+  static const Color brandInk = Color(0xFF211A35);
+  static const Color brandMuted = Color(0xFF756D88);
+  static const Color brandSuccess = Color(0xFF36B96D);
+  static const Color brandDanger = Color(0xFFEF4444);
+
+  /// Legacy aliases used by Settings theme chips.
+  static const Color cosmicPrimary = brandPrimary;
+  static const Color cosmicSecondary = brandSecondary;
+  static const Color cosmicScaffold = brandInk;
+  static const Color auroraPrimary = brandAccent;
   static const Color auroraScaffold = Color(0xFF161022);
+
+  static List<BoxShadow> softShadow({bool dark = false}) => [
+        BoxShadow(
+          color: brandInk.withValues(alpha: dark ? 0.35 : 0.10),
+          blurRadius: 24,
+          offset: const Offset(0, 10),
+        ),
+        BoxShadow(
+          color: brandPrimary.withValues(alpha: dark ? 0.18 : 0.08),
+          blurRadius: 12,
+          offset: const Offset(0, 4),
+        ),
+      ];
+
+  static LinearGradient brandGradient = const LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [brandPrimary, brandSecondary, brandAccent],
+  );
 }

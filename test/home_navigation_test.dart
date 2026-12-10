@@ -3,17 +3,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
+import 'package:LingoMate/features/shell/shell_feature.dart';
 
 void main() {
-  testWidgets('LearnHomeButton switches MainShellScope to Learn tab',
+  testWidgets('LearnHomeButton switches MainShellScope to Home tab',
       (tester) async {
-    var selected = 1;
+    var selected = 0;
+    ShellFeature? feature = ShellFeature.gamesHub;
 
     await tester.pumpWidget(
       MaterialApp(
         home: MainShellScope(
           currentIndex: selected,
           selectTab: (i) => selected = i,
+          openFeature: (f) => feature = f,
+          clearFeature: () => feature = null,
+          activeFeature: feature,
           child: Scaffold(
             appBar: AppBar(
               leading: const LearnHomeButton(),
@@ -29,6 +34,7 @@ void main() {
     await tester.pump();
 
     expect(selected, kLearnHomeTabIndex);
+    expect(feature, isNull);
   });
 
   testWidgets('BackOrLearnHomeLeading pops when possible', (tester) async {
@@ -69,7 +75,7 @@ void main() {
     expect(find.text('open'), findsOneWidget);
   });
 
-  testWidgets('BackOrLearnHomeLeading shows Learn home on root route',
+  testWidgets('BackOrLearnHomeLeading shows Home on root route',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(

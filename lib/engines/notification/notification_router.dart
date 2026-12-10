@@ -13,7 +13,9 @@ import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/retention/review_session_screen.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
+import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/shared/session/session_store.dart';
 
 /// Opens the exact unfinished session (or tab) for a notification payload.
@@ -60,14 +62,14 @@ class NotificationRouter {
     switch (route.type) {
       case NotificationRouteType.vocab:
       case NotificationRouteType.home:
-        await _openShell(nav, tab: 0);
+        await _openShell(nav);
         return;
       case NotificationRouteType.retentionDue:
-        await _openShell(nav, tab: 2);
+        await _openShell(nav, feature: ShellFeature.remember);
         return;
       case NotificationRouteType.weeklyPuzzle:
       case NotificationRouteType.streak:
-        await _openShell(nav, tab: 1);
+        await _openShell(nav, feature: ShellFeature.gamesHub);
         return;
       case NotificationRouteType.continueSession:
         await _openContinuation(nav, route);
@@ -88,7 +90,7 @@ class NotificationRouter {
   ) async {
     if (!_signedIn) {
       debugPrint('NotificationRouter: continuation requires sign-in');
-      await _openShell(nav, tab: 0);
+      await _openShell(nav);
       return;
     }
 
@@ -100,10 +102,10 @@ class NotificationRouter {
         if (state == null ||
             state.questions.isEmpty ||
             !_sessionIdMatches(expectedId, state.sessionId)) {
-          await _openShell(nav, tab: 2);
+          await _openShell(nav, feature: ShellFeature.remember);
           return;
         }
-        await _openShell(nav, tab: 2);
+        await _openShell(nav, feature: ShellFeature.remember);
         await nav.push(
           MaterialPageRoute(
             builder: (_) => AuthGate(
@@ -122,10 +124,10 @@ class NotificationRouter {
         final state = await _hangman.resumeSession();
         if (state == null ||
             !_sessionIdMatches(expectedId, state.sessionId)) {
-          await _openShell(nav, tab: 1);
+          await _openShell(nav, feature: ShellFeature.gamesHub);
           return;
         }
-        await _openShell(nav, tab: 1);
+        await _openShell(nav, feature: ShellFeature.gamesHub);
         await nav.push(
           MaterialPageRoute(
             builder: (_) => AuthGate(
@@ -144,10 +146,10 @@ class NotificationRouter {
         final state = await _sudoku.resumeSession();
         if (state == null ||
             !_sessionIdMatches(expectedId, state.sessionId)) {
-          await _openShell(nav, tab: 1);
+          await _openShell(nav, feature: ShellFeature.gamesHub);
           return;
         }
-        await _openShell(nav, tab: 1);
+        await _openShell(nav, feature: ShellFeature.gamesHub);
         await nav.push(
           MaterialPageRoute(
             builder: (_) => AuthGate(
@@ -165,10 +167,10 @@ class NotificationRouter {
         final state = await _practice.loadUnfinishedSession();
         if (state == null ||
             !_sessionIdMatches(expectedId, state.sessionId)) {
-          await _openShell(nav, tab: 2);
+          await _openShell(nav, feature: ShellFeature.aiPractice);
           return;
         }
-        await _openShell(nav, tab: 2);
+        await _openShell(nav, feature: ShellFeature.aiPractice);
         await nav.push(
           MaterialPageRoute(
             builder: (_) => AuthGate(
@@ -182,18 +184,24 @@ class NotificationRouter {
         return;
       }
 
-      await _openShell(nav, tab: 0);
+      await _openShell(nav);
     } catch (e, st) {
       debugPrint('NotificationRouter continuation failed: $e\n$st');
-      await _openShell(nav, tab: 0);
+      await _openShell(nav);
     }
   }
 
-  Future<void> _openShell(NavigatorState nav, {required int tab}) async {
+  Future<void> _openShell(
+    NavigatorState nav, {
+    ShellFeature? feature,
+  }) async {
     nav.pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (_) => AuthGate(
-          child: MainShell(initialIndex: tab),
+          child: MainShell(
+            initialIndex: kLearnHomeTabIndex,
+            initialFeature: feature,
+          ),
         ),
         settings: const RouteSettings(name: MainShell.id),
       ),

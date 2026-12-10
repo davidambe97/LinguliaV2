@@ -278,7 +278,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _isFirstTitle = !_isFirstTitle;
         _currentTitle =
-            _isFirstTitle ? 'Lingulia' : 'Learn · Play · Remember';
+            _isFirstTitle ? 'Lingulia' : 'Dictionary';
       });
     });
   }

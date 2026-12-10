@@ -4,10 +4,10 @@ import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
-/// Learn tab index inside [MainShell].
-const int kLearnHomeTabIndex = 0;
+/// Home tab index inside [MainShell] (Add · Home · Menu).
+const int kLearnHomeTabIndex = 1;
 
-/// Returns to the Learn / home shell.
+/// Returns to the Home shell tab and clears any in-shell feature page.
 ///
 /// Prefer switching the existing shell tab when already under [MainShellScope].
 /// Unsigned web/preview roots flip `?screen=` / PREVIEW_SCREEN to the shell
@@ -16,6 +16,7 @@ const int kLearnHomeTabIndex = 0;
 void goToLearnHome(BuildContext context) {
   final shell = MainShellScope.maybeOf(context);
   if (shell != null) {
+    shell.clearFeature();
     shell.selectTab(kLearnHomeTabIndex);
     return;
   }
@@ -32,9 +33,9 @@ void goToLearnHome(BuildContext context) {
   );
 }
 
-/// AppBar home control used on Play / Remember and other Phase surfaces.
+/// AppBar home control used on Games Hub / Remember and other Phase surfaces.
 class LearnHomeButton extends StatelessWidget {
-  const LearnHomeButton({super.key, this.tooltip = 'Learn home'});
+  const LearnHomeButton({super.key, this.tooltip = 'Home'});
 
   final String tooltip;
 
@@ -49,7 +50,7 @@ class LearnHomeButton extends StatelessWidget {
   }
 }
 
-/// Leading that prefers back when the route can pop, otherwise Learn home.
+/// Leading that prefers back when the route can pop, otherwise Home.
 class BackOrLearnHomeLeading extends StatelessWidget {
   const BackOrLearnHomeLeading({
     super.key,

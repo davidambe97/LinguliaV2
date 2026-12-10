@@ -1,19 +1,36 @@
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
+import 'package:LingoMate/features/home/collections_screen.dart';
+import 'package:LingoMate/features/home/home_dashboard.dart';
 import 'package:LingoMate/features/home/home_screen.dart';
+import 'package:LingoMate/features/home/menu_hub_screen.dart';
+import 'package:LingoMate/features/home/progress_screen.dart';
+import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
+import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
-import 'package:LingoMate/features/settings/app_settings.dart';
+import 'package:LingoMate/features/shell/shell_feature.dart';
+import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-/// Authenticated root: Learn · Play · Remember (Phase 3 chrome).
+/// Authenticated root: Add · Home · Menu with optional in-shell features.
 class MainShell extends StatefulWidget {
   static const String id = 'MainShell';
 
-  const MainShell({super.key, this.initialIndex = 0});
+  const MainShell({
+    super.key,
+    this.initialIndex = kLearnHomeTabIndex,
+    this.initialFeature,
+  });
 
+  /// 0 Add · 1 Home · 2 Menu
   final int initialIndex;
+
+  /// Optional feature page shown above the selected tab (keeps navbar).
+  final ShellFeature? initialFeature;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -21,15 +38,47 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   late int _index;
+  ShellFeature? _feature;
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, 2);
+    _feature = widget.initialFeature;
   }
 
   void _selectTab(int i) {
-    setState(() => _index = i.clamp(0, 2));
+    setState(() {
+      _index = i.clamp(0, 2);
+      _feature = null;
+    });
+  }
+
+  void _openFeature(ShellFeature feature) {
+    setState(() => _feature = feature);
+  }
+
+  void _clearFeature() {
+    setState(() => _feature = null);
+  }
+
+  Widget _featurePage(ShellFeature feature) {
+    switch (feature) {
+      case ShellFeature.dictionary:
+        return const HomeScreen(embeddedInShell: true);
+      case ShellFeature.collections:
+        return const CollectionsScreen();
+      case ShellFeature.remember:
+        return const RetentionPlaceholder();
+      case ShellFeature.gamesHub:
+        return const GamesHubPlaceholder();
+      case ShellFeature.aiPractice:
+        return const AiPracticeHome(embedded: true);
+      case ShellFeature.progress:
+        return const ProgressScreen();
+      case ShellFeature.settings:
+        return const AppSettings(embeddedInShell: true);
+    }
   }
 
   @override
@@ -37,105 +86,200 @@ class _MainShellState extends State<MainShell> {
     final scheme = Theme.of(context).colorScheme;
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
-    final destinations = const [
-      NavigationDestination(
-        icon: Icon(Icons.menu_book_outlined),
-        selectedIcon: Icon(Icons.menu_book),
-        label: 'Learn',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.sports_esports_outlined),
-        selectedIcon: Icon(Icons.sports_esports),
-        label: 'Play',
-      ),
-      NavigationDestination(
-        icon: Icon(Icons.psychology_outlined),
-        selectedIcon: Icon(Icons.psychology),
-        label: 'Remember',
-      ),
-    ];
-
-    final pages = [
-      HomeScreen(embeddedInShell: true),
-      const GamesHubPlaceholder(),
-      const RetentionPlaceholder(),
-    ];
+    // Build only the active tab/feature so unsigned previews and widget tests
+    // do not construct Firebase-backed engines for offscreen destinations.
+    final Widget body;
+    if (_feature != null) {
+      body = KeyedSubtree(
+        key: ValueKey(_feature),
+        child: _featurePage(_feature!),
+      );
+    } else {
+      switch (_index) {
+        case 0:
+          body = const PhraseManagementScreen(embeddedInShell: true);
+        case 2:
+          body = const MenuHubScreen();
+        case 1:
+        default:
+          body = const HomeDashboard();
+      }
+    }
 
     final shellBody = wide
         ? Scaffold(
             body: Row(
               children: [
-                NavigationRail(
+                _DesktopSidebar(
                   selectedIndex: _index,
-                  onDestinationSelected: _selectTab,
-                  labelType: NavigationRailLabelType.all,
-                  leading: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: LinguliaTokens.spaceMd,
-                    ),
-                    child: Column(
-                      children: [
-                        Icon(Icons.language, color: scheme.primary, size: 28),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Lingulia',
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    color: scheme.primary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  trailing: Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: IconButton(
-                        tooltip: 'Settings',
-                        icon: const Icon(Icons.settings_outlined),
-                        onPressed: () {
-                          Navigator.of(context).pushNamed(AppSettings.id);
-                        },
-                      ),
-                    ),
-                  ),
-                  destinations: const [
-                    NavigationRailDestination(
-                      icon: Icon(Icons.menu_book_outlined),
-                      selectedIcon: Icon(Icons.menu_book),
-                      label: Text('Learn'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.sports_esports_outlined),
-                      selectedIcon: Icon(Icons.sports_esports),
-                      label: Text('Play'),
-                    ),
-                    NavigationRailDestination(
-                      icon: Icon(Icons.psychology_outlined),
-                      selectedIcon: Icon(Icons.psychology),
-                      label: Text('Remember'),
-                    ),
-                  ],
+                  activeFeature: _feature,
+                  onSelectTab: _selectTab,
+                  onOpenFeature: _openFeature,
+                  primary: scheme.primary,
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(child: IndexedStack(index: _index, children: pages)),
+                Expanded(child: body),
               ],
             ),
           )
         : Scaffold(
-            body: IndexedStack(index: _index, children: pages),
-            bottomNavigationBar: NavigationBar(
+            body: body,
+            bottomNavigationBar: WaveBottomNav(
               selectedIndex: _index,
               onDestinationSelected: _selectTab,
-              destinations: destinations,
             ),
           );
 
     return MainShellScope(
       currentIndex: _index,
       selectTab: _selectTab,
+      openFeature: _openFeature,
+      clearFeature: _clearFeature,
+      activeFeature: _feature,
       child: shellBody,
     );
+  }
+}
+
+class _DesktopSidebar extends StatelessWidget {
+  const _DesktopSidebar({
+    required this.selectedIndex,
+    required this.activeFeature,
+    required this.onSelectTab,
+    required this.onOpenFeature,
+    required this.primary,
+  });
+
+  final int selectedIndex;
+  final ShellFeature? activeFeature;
+  final ValueChanged<int> onSelectTab;
+  final ValueChanged<ShellFeature> onOpenFeature;
+  final Color primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = linguliaColorsOf(context);
+
+    Widget navTile({
+      required IconData icon,
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return ListTile(
+        selected: selected,
+        selectedTileColor: primary.withValues(alpha: 0.12),
+        leading: Icon(icon, color: selected ? primary : colors.mutedText),
+        title: Text(
+          label,
+          style: TextStyle(
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            color: selected ? primary : null,
+          ),
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusSm),
+        ),
+        onTap: onTap,
+      );
+    }
+
+    return SizedBox(
+      width: 248,
+      child: Material(
+        color: colors.cardFill,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+            child: ListView(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: LinguliaTokens.spaceMd,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          gradient: LinguliaTokens.brandGradient,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.language,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Lingulia',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: primary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                navTile(
+                  icon: Icons.add_circle_outline,
+                  label: 'Add',
+                  selected: activeFeature == null && selectedIndex == 0,
+                  onTap: () => onSelectTab(0),
+                ),
+                navTile(
+                  icon: Icons.home_outlined,
+                  label: 'Home',
+                  selected: activeFeature == null && selectedIndex == 1,
+                  onTap: () => onSelectTab(1),
+                ),
+                navTile(
+                  icon: Icons.menu_rounded,
+                  label: 'Menu',
+                  selected: activeFeature == null && selectedIndex == 2,
+                  onTap: () => onSelectTab(2),
+                ),
+                const Divider(height: LinguliaTokens.spaceLg),
+                Text(
+                  'Features',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: colors.mutedText,
+                      ),
+                ),
+                const SizedBox(height: LinguliaTokens.spaceSm),
+                for (final feature in ShellFeature.values)
+                  navTile(
+                    icon: _iconFor(feature),
+                    label: feature.label,
+                    selected: activeFeature == feature,
+                    onTap: () => onOpenFeature(feature),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _iconFor(ShellFeature feature) {
+    switch (feature) {
+      case ShellFeature.dictionary:
+        return Icons.menu_book_rounded;
+      case ShellFeature.collections:
+        return Icons.folder_special_outlined;
+      case ShellFeature.remember:
+        return Icons.psychology_outlined;
+      case ShellFeature.gamesHub:
+        return Icons.sports_esports_outlined;
+      case ShellFeature.aiPractice:
+        return Icons.auto_awesome;
+      case ShellFeature.progress:
+        return Icons.insights_outlined;
+      case ShellFeature.settings:
+        return Icons.settings_outlined;
+    }
   }
 }

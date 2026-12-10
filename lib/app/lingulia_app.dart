@@ -24,6 +24,7 @@ import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/retention/review_results_screen.dart';
 import 'package:LingoMate/features/retention/review_session_screen.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
+import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/app/app_globals.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
@@ -53,8 +54,8 @@ class LinguliaApp extends StatelessWidget {
             home = const AppSettings();
             break;
           case 'play':
-            // Keep Games Hub inside shell so Learn / Play / Remember stay available.
-            home = const MainShell(initialIndex: 1);
+            // Keep Games Hub inside shell so Add / Home / Menu stay available.
+            home = const MainShell(initialFeature: ShellFeature.gamesHub);
             break;
           case 'hangman':
             home = HangmanScreen(
@@ -81,7 +82,7 @@ class LinguliaApp extends StatelessWidget {
             );
             break;
           case 'remember':
-            home = const MainShell(initialIndex: 2);
+            home = const MainShell(initialFeature: ShellFeature.remember);
             break;
           case 'review':
             home = ReviewSessionScreen(
