@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_engine.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -162,7 +163,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _backToHub,
               )
-            : null,
+            : const LearnHomeButton(),
       ),
       body: GradientShell(
         child: SafeArea(

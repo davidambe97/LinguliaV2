@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/notification/default_notification_engine.dart';
 import 'package:LingoMate/engines/notification/notification_prefs.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   static const String id = 'NotificationSettingsScreen';
@@ -163,6 +164,8 @@ class _NotificationSettingsScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const BackOrLearnHomeLeading(backTooltip: 'Back'),
         title: const Text('Notification Settings'),
         centerTitle: true,
       ),

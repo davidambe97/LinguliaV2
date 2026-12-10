@@ -8,6 +8,7 @@ import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
 import 'package:LingoMate/features/settings/recovery.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
@@ -26,6 +27,8 @@ class _AppSettingsState extends State<AppSettings> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: const BackOrLearnHomeLeading(backTooltip: 'Back'),
         title: const Text('Settings'),
       ),
       body: ListenableBuilder(

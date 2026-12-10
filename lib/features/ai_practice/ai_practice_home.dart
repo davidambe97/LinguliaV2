@@ -9,9 +9,10 @@ import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// AI Practice entry — select vocabulary → generate linked-sentence exercise.
@@ -237,7 +238,10 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        automaticallyImplyLeading: !widget.embedded,
+        automaticallyImplyLeading: false,
+        leading: widget.embedded
+            ? const LearnHomeButton()
+            : const BackOrLearnHomeLeading(backTooltip: 'Back'),
         title: const Text('AI Practice'),
         actions: [
           IconButton(

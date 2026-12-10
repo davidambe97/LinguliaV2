@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/features/retention/review_results_screen.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Active retention review — MC or typed questions with autosave.
@@ -180,7 +181,12 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
           ),
         ) ??
         false;
-    if (shouldLeave && mounted) Navigator.of(context).pop();
+    if (!shouldLeave || !mounted) return;
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      goToLearnHome(context);
+    }
   }
 
   @override
@@ -199,6 +205,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
         title: const Text('Retention — Review'),
         leading: IconButton(
           icon: const Icon(Icons.close),
+          tooltip: 'Close review',
           onPressed: _exit,
         ),
       ),

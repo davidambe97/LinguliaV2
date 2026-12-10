@@ -10,8 +10,9 @@ import 'package:LingoMate/features/progress/progress_dashboard_section.dart';
 import 'package:LingoMate/features/retention/retention_config_section.dart';
 import 'package:LingoMate/features/retention/review_session_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Remember tab — Progress dashboard + Retention config → review flow.
@@ -189,6 +190,7 @@ class _RetentionHomeState extends State<RetentionHome> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
+        leading: const LearnHomeButton(),
         title: const Text('Remember'),
         actions: [
           IconButton(

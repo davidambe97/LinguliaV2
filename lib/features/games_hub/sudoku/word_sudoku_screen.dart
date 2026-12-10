@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_engine.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -12,10 +13,14 @@ class WordSudokuScreen extends StatefulWidget {
     super.key,
     required this.initialState,
     this.engine,
+    this.onExit,
   });
 
   final WordSudokuSessionState initialState;
   final WordSudokuEngine? engine;
+
+  /// Used when this route cannot [Navigator.pop] (unsigned preview home).
+  final VoidCallback? onExit;
 
   @override
   State<WordSudokuScreen> createState() => _WordSudokuScreenState();
@@ -97,16 +102,33 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
     }
   }
 
+  void _backToHub() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+      return;
+    }
+    widget.onExit?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
     final size = _state.size;
+    final canExit = Navigator.of(context).canPop() || widget.onExit != null;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: const Text('Word Sudoku'),
+        leading: canExit
+            ? IconButton(
+                key: const Key('sudoku_back'),
+                tooltip: 'Back to Games Hub',
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _backToHub,
+              )
+            : const LearnHomeButton(),
         actions: [
           IconButton(
             tooltip: 'Check',
@@ -237,7 +259,7 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
                     const SizedBox(width: LinguliaTokens.spaceSm),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: () => Navigator.of(context).pop(),
+                        onPressed: canExit ? _backToHub : () => goToLearnHome(context),
                         child: Text(
                           _state.status == WordSudokuStatus.solved
                               ? 'Back to Games Hub'
