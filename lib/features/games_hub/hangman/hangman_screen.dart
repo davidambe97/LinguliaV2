@@ -380,51 +380,58 @@ class _HangmanScreenState extends State<HangmanScreen> {
                         ])
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: row.split('').map((letter) {
-                                final guessed =
-                                    _state.guessedLetters.contains(letter);
-                                final correct =
-                                    _state.secretLetters.contains(letter);
-                                Color? bg;
-                                if (guessed) {
-                                  bg = correct
-                                      ? Colors.green.withValues(alpha: 0.35)
-                                      : scheme.error.withValues(alpha: 0.35);
-                                }
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  child: SizedBox(
-                                    width: 32,
-                                    height: 40,
-                                    child: Material(
-                                      color: bg ?? colors.cardFill,
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: InkWell(
-                                        key: Key('hangman_key_$letter'),
+                            // Scale the QWERTY row down on narrow phones so a
+                            // 10-key row (10×36) cannot RIGHT OVERFLOW content.
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: row.split('').map((letter) {
+                                  final guessed =
+                                      _state.guessedLetters.contains(letter);
+                                  final correct =
+                                      _state.secretLetters.contains(letter);
+                                  Color? bg;
+                                  if (guessed) {
+                                    bg = correct
+                                        ? Colors.green.withValues(alpha: 0.35)
+                                        : scheme.error.withValues(alpha: 0.35);
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 2,
+                                    ),
+                                    child: SizedBox(
+                                      width: 32,
+                                      height: 40,
+                                      child: Material(
+                                        color: bg ?? colors.cardFill,
                                         borderRadius: BorderRadius.circular(8),
-                                        onTap: guessed ||
-                                                status !=
-                                                    HangmanStatus.playing ||
-                                                _busy
-                                            ? null
-                                            : () => _guess(letter),
-                                        child: Center(
-                                          child: Text(
-                                            letter,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
+                                        child: InkWell(
+                                          key: Key('hangman_key_$letter'),
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          onTap: guessed ||
+                                                  status !=
+                                                      HangmanStatus.playing ||
+                                                  _busy
+                                              ? null
+                                              : () => _guess(letter),
+                                          child: Center(
+                                            child: Text(
+                                              letter,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              }).toList(),
+                                  );
+                                }).toList(),
+                              ),
                             ),
                           ),
                         const SizedBox(height: LinguliaTokens.spaceMd),

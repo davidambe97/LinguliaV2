@@ -6,6 +6,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:LingoMate/core/config/app_env.dart';
+
 /// Soft-fail FCM bootstrap. Never throws into app startup.
 ///
 /// Web is skipped: messaging needs a VAPID key + service worker that this
@@ -28,6 +30,10 @@ class FcmBootstrap {
     if (userId.isEmpty) return;
     if (kIsWeb) {
       debugPrint('FcmBootstrap: skipped on web (no VAPID / SW yet).');
+      return;
+    }
+    if (AppEnv.isPreviewLaunch) {
+      debugPrint('FcmBootstrap: skipped during PREVIEW_SCREEN launch.');
       return;
     }
 
