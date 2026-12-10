@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/retention/retention_engine.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// End-of-session summary after a retention review.
@@ -25,6 +26,7 @@ class ReviewResultsScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Review results'),
         automaticallyImplyLeading: false,
+        leading: const LearnHomeButton(),
       ),
       body: GradientShell(
         child: ListView(
@@ -99,8 +101,20 @@ class ReviewResultsScreen extends StatelessWidget {
             }),
             const SizedBox(height: LinguliaTokens.spaceLg),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
+              onPressed: () {
+                if (Navigator.of(context).canPop()) {
+                  Navigator.of(context).pop();
+                } else {
+                  goToLearnHome(context);
+                }
+              },
               child: const Text('Back to Remember'),
+            ),
+            const SizedBox(height: LinguliaTokens.spaceSm),
+            OutlinedButton.icon(
+              onPressed: () => goToLearnHome(context),
+              icon: const Icon(Icons.home_outlined),
+              label: const Text('Learn home'),
             ),
           ],
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -25,6 +26,10 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, 2);
+  }
+
+  void _selectTab(int i) {
+    setState(() => _index = i.clamp(0, 2));
   }
 
   @override
@@ -56,74 +61,81 @@ class _MainShellState extends State<MainShell> {
       const RetentionPlaceholder(),
     ];
 
-    if (wide) {
-      return Scaffold(
-        body: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              labelType: NavigationRailLabelType.all,
-              leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: LinguliaTokens.spaceMd),
-                child: Column(
-                  children: [
-                    Icon(Icons.language, color: scheme.primary, size: 28),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Lingulia',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.w700,
-                          ),
+    final shellBody = wide
+        ? Scaffold(
+            body: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: _selectTab,
+                  labelType: NavigationRailLabelType.all,
+                  leading: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: LinguliaTokens.spaceMd,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(Icons.language, color: scheme.primary, size: 28),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Lingulia',
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: scheme.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  trailing: Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: IconButton(
+                        tooltip: 'Settings',
+                        icon: const Icon(Icons.settings_outlined),
+                        onPressed: () {
+                          Navigator.of(context).pushNamed(AppSettings.id);
+                        },
+                      ),
+                    ),
+                  ),
+                  destinations: const [
+                    NavigationRailDestination(
+                      icon: Icon(Icons.menu_book_outlined),
+                      selectedIcon: Icon(Icons.menu_book),
+                      label: Text('Learn'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.sports_esports_outlined),
+                      selectedIcon: Icon(Icons.sports_esports),
+                      label: Text('Play'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.psychology_outlined),
+                      selectedIcon: Icon(Icons.psychology),
+                      label: Text('Remember'),
                     ),
                   ],
                 ),
-              ),
-              trailing: Expanded(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: IconButton(
-                    tooltip: 'Settings',
-                    icon: const Icon(Icons.settings_outlined),
-                    onPressed: () {
-                      Navigator.of(context).pushNamed(AppSettings.id);
-                    },
-                  ),
-                ),
-              ),
-              destinations: const [
-                NavigationRailDestination(
-                  icon: Icon(Icons.menu_book_outlined),
-                  selectedIcon: Icon(Icons.menu_book),
-                  label: Text('Learn'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.sports_esports_outlined),
-                  selectedIcon: Icon(Icons.sports_esports),
-                  label: Text('Play'),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.psychology_outlined),
-                  selectedIcon: Icon(Icons.psychology),
-                  label: Text('Remember'),
-                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: IndexedStack(index: _index, children: pages)),
               ],
             ),
-            const VerticalDivider(width: 1),
-            Expanded(child: IndexedStack(index: _index, children: pages)),
-          ],
-        ),
-      );
-    }
+          )
+        : Scaffold(
+            body: IndexedStack(index: _index, children: pages),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: _selectTab,
+              destinations: destinations,
+            ),
+          );
 
-    return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: destinations,
-      ),
+    return MainShellScope(
+      currentIndex: _index,
+      selectTab: _selectTab,
+      child: shellBody,
     );
   }
 }

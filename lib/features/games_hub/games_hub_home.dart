@@ -9,6 +9,7 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -256,6 +257,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         automaticallyImplyLeading: false,
+        leading: const LearnHomeButton(),
         title: const Text('Games Hub'),
         actions: [
           IconButton(
