@@ -351,6 +351,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
+    // Strengthen the existing brand purple on the header band only.
+    final headerBand = Color.lerp(colors.gradientTop, scheme.primary, 0.22)!;
     final items = _visibleItems;
     final pageItems = _pagedItems;
     final showPagination = dictionaryShowsPagination(items.length);
@@ -370,7 +372,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 pinned: true,
                 delegate: _PinnedHeaderDelegate(
                   height: 72,
-                  background: colors.gradientTop,
+                  background: headerBand,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                       LinguliaTokens.spaceLg,
@@ -564,7 +566,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 pinned: true,
                 delegate: _PinnedHeaderDelegate(
                   height: 216,
-                  background: colors.gradientBottom,
+                  background: Colors.transparent,
+                  overlapBackground: colors.gradientTop,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
                       LinguliaTokens.spaceLg,
@@ -836,11 +839,13 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.height,
     required this.child,
     required this.background,
+    this.overlapBackground,
   });
 
   final double height;
   final Widget child;
   final Color background;
+  final Color? overlapBackground;
 
   @override
   double get minExtent => height;
@@ -854,8 +859,11 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    final fill = overlapsContent
+        ? (overlapBackground ?? background)
+        : background;
     return ColoredBox(
-      color: background,
+      color: fill,
       child: child,
     );
   }
@@ -864,6 +872,7 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
   bool shouldRebuild(covariant _PinnedHeaderDelegate oldDelegate) {
     return height != oldDelegate.height ||
         background != oldDelegate.background ||
+        overlapBackground != oldDelegate.overlapBackground ||
         child != oldDelegate.child;
   }
 }
