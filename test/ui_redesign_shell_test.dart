@@ -96,7 +96,8 @@ void main() {
     expect(find.text('General'), findsNothing);
   });
 
-  test('Language filters come from saved phrase languages, not collections', () {
+  test('Language filters come from saved phrase languages, not collections',
+      () {
     expect(
       languageFilterCodesFromPhrases(['General', 'ES', 'EN', 'es', 'General']),
       ['EN', 'ES'],
@@ -205,14 +206,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Translate and Add Phrase'), findsOneWidget);
     expect(find.text('Quick Languages'), findsOneWidget);
-    expect(find.text('Save to Collection'), findsOneWidget);
-    expect(find.text('Add to Collection'), findsOneWidget);
+    expect(find.text('Save entered phrase'), findsOneWidget);
     expect(find.byKey(const Key('add_swap_languages')), findsOneWidget);
     expect(find.byKey(const Key('add_to_collection_button')), findsOneWidget);
-    // Quick Languages must appear above Save to Collection in the tree.
-    final quickY = tester.getTopLeft(find.text('Quick Languages')).dy;
-    final saveY = tester.getTopLeft(find.text('Save to Collection')).dy;
-    expect(quickY < saveY, isTrue);
+    expect(find.byKey(const Key('save_to_collection_dropdown')), findsNothing);
 
     await tester.tap(find.text('Menu').last);
     await tester.pump();
@@ -306,7 +303,8 @@ void main() {
     await tester.tap(find.text('Menu').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('All saved phrases with language filters'), findsOneWidget);
+    expect(
+        find.text('All saved phrases with language filters'), findsOneWidget);
 
     await tester.tap(find.text('Dictionary'));
     await tester.pump();
@@ -314,11 +312,13 @@ void main() {
 
     expect(find.byKey(const Key('dictionary_filter_all')), findsOneWidget);
     expect(find.byKey(const Key('dictionary_table_header')), findsOneWidget);
+    expect(find.byKey(const Key('dictionary_search')), findsOneWidget);
     expect(find.text('Phrase'), findsOneWidget);
     expect(find.text('Language'), findsOneWidget);
     expect(find.text('Meaning'), findsOneWidget);
     expect(
-      find.text('Sign in to see your saved phrases. Nothing is shown until then.'),
+      find.text(
+          'Sign in to see your saved phrases. Nothing is shown until then.'),
       findsOneWidget,
     );
     expect(find.text('Enter your phrase'), findsNothing);
@@ -328,11 +328,12 @@ void main() {
     expect(find.byKey(const Key('dictionary_filter_all')), findsOneWidget);
   });
 
-  testWidgets('Collections keeps the list and offers create', (tester) async {
+  testWidgets('Collections offers create but no fake list while unsigned',
+      (tester) async {
     await pumpShell(tester, feature: ShellFeature.collections);
 
     expect(find.text('Collections'), findsWidgets);
-    expect(find.text('General'), findsWidgets);
+    expect(find.text('General'), findsNothing);
     expect(find.byKey(const Key('collections_create_cta')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('collections_create_cta')));
@@ -384,9 +385,11 @@ void main() {
     await pumpShell(tester, feature: ShellFeature.progress);
 
     expect(find.text('Progress'), findsWidgets);
-    expect(find.byKey(const Key('progress_collections_heading')), findsOneWidget);
     expect(
-      find.text('Sign in to see collection progress. Nothing is counted until then.'),
+        find.byKey(const Key('progress_collections_heading')), findsOneWidget);
+    expect(
+      find.text(
+          'Sign in to see collection progress. Nothing is counted until then.'),
       findsOneWidget,
     );
     expect(find.textContaining('mastered'), findsNothing);

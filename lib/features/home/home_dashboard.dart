@@ -12,10 +12,12 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
+import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
@@ -47,6 +49,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   StreamSubscription<List<Mastery>>? _masterySub;
 
   final Map<String, List<VocabularyItem>> _itemsByLanguage = {};
+  List<String> _collectionCodes = const [];
+  Set<String> _removedCodes = const {};
   Map<String, Mastery> _masteryById = {};
   String _languageFilter = _allFilter;
   String _searchQuery = '';
@@ -137,7 +141,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
 
     try {
-      final collections = await _vocabulary.listCollections();
+      final codes =
+          await LanguageCollectionStore.readCodes(includeRemoved: true);
+      final removed = await LanguageCollectionStore.readRemovedCodes();
       if (!mounted) return;
 
       for (final sub in _vocabSubs) {
@@ -145,11 +151,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
       }
       _vocabSubs.clear();
       _itemsByLanguage.clear();
+      _collectionCodes = codes;
+      _removedCodes = removed;
 
       _resetLanguageFilterIfMissing();
 
-      for (final collection in collections) {
-        final code = collection.languageCode ?? collection.name;
+      for (final code in codes) {
         _vocabSubs.add(
           _vocabulary.watchLanguage(code).listen(
             (items) {
@@ -186,7 +193,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         // Mastery is optional for dictionary cards; saved phrases still show.
       }
 
-      if (collections.isEmpty && mounted) {
+      if (codes.isEmpty && mounted) {
         setState(() => _loadingDictionary = false);
       }
     } catch (_) {
@@ -219,23 +226,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final phrase = _quickAddController.text.trim();
     if (phrase.isEmpty || _savingQuickAdd) return;
 
-    if (!_signedIn) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in to add phrases.')),
-      );
-      return;
-    }
-
     setState(() => _savingQuickAdd = true);
     try {
-      // Same signed-in Home save path as the existing General phrase list.
-      await _vocabulary.addManual(
-        surfaceForm: phrase,
-        languageCode: 'General',
+      final collection = await showSavePhraseDialog(
+        context,
+        vocabulary: () => _vocabulary,
+        phrase: phrase,
       );
-      if (!mounted) return;
-      _quickAddController.clear();
+      if (!mounted || collection == null) return;
+      if (_quickAddController.text.trim() == phrase)
+        _quickAddController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Phrase added to $collection.')),
+      );
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -261,8 +264,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
     }
   }
 
-  List<String> get _phraseLanguageCodes => languageFilterCodesFromPhrases(
-        _allItems.map((item) => item.languageCode),
+  List<String> get _phraseLanguageCodes => dictionaryFilterCodes(
+        collectionCodes: _collectionCodes,
+        phraseCodes: _allItems.map((item) => item.languageCode),
+        removedCodes: _removedCodes,
       );
 
   void _resetLanguageFilterIfMissing() {
@@ -280,7 +285,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final items = <VocabularyItem>[];
     for (final entry in _itemsByLanguage.entries) {
       for (final item in entry.value) {
-        final key = '${item.languageCode}::${item.id}';
+        final key = '${item.legacyCollection ?? entry.key}::${item.id}';
         if (seen.add(key)) items.add(item);
       }
     }
@@ -298,7 +303,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final needle = _searchQuery.trim().toLowerCase();
     return _allItems.where((item) {
       if (_languageFilter != _allFilter &&
-          !languageCodesMatch(item.languageCode, _languageFilter)) {
+          !matchesDictionaryFilter(
+            filter: _languageFilter,
+            language: item.languageCode,
+            collection: _storageLanguage(item),
+          )) {
         return false;
       }
       if (needle.isEmpty) return true;
@@ -313,7 +322,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   void _clampDictionaryPage() {
-    _dictionaryPage = clampDictionaryPage(_dictionaryPage, _visibleItems.length);
+    _dictionaryPage =
+        clampDictionaryPage(_dictionaryPage, _visibleItems.length);
   }
 
   List<VocabularyItem> get _pagedItems =>
@@ -591,10 +601,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       children: [
                         Text(
                           'My Dictionary',
-                          style:
-                              Theme.of(context).textTheme.headlineSmall?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                         ),
                         const SizedBox(height: LinguliaTokens.spaceSm),
                         Row(
@@ -874,9 +886,8 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    final fill = overlapsContent
-        ? (overlapBackground ?? background)
-        : background;
+    final fill =
+        overlapsContent ? (overlapBackground ?? background) : background;
     return ColoredBox(
       color: fill,
       child: child,
@@ -965,9 +976,8 @@ class _FilterChip extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: LinguliaTokens.spaceSm),
       child: Material(
-        color: selected
-            ? scheme.primary
-            : scheme.primary.withValues(alpha: 0.12),
+        color:
+            selected ? scheme.primary : scheme.primary.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
         child: InkWell(
           onTap: onTap,

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
 
 void main() {
@@ -31,6 +32,41 @@ void main() {
     expect(
       await LanguageCollectionStore.addLanguageCode('fr'),
       'That collection already exists.',
+    );
+  });
+
+  test('removing a collection hides its choice but retains its storage path',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      LanguageCollectionStore.prefsKey: ['General', 'ES', 'ZH'],
+    });
+    expect(await LanguageCollectionStore.removeLanguageCode('zh'), isNull);
+    expect(await LanguageCollectionStore.readCodes(), ['General', 'ES']);
+    expect(await LanguageCollectionStore.readCodes(includeRemoved: true),
+        ['General', 'ES', 'ZH']);
+    expect(await LanguageCollectionStore.readRemovedCodes(), {'ZH'});
+
+    expect(await LanguageCollectionStore.addLanguageCode('zh'), isNull);
+    expect(await LanguageCollectionStore.readCodes(), ['General', 'ES', 'ZH']);
+    expect(await LanguageCollectionStore.readRemovedCodes(), isEmpty);
+    expect(
+        await LanguageCollectionStore.removeLanguageCode('General'), isNotNull);
+    expect(await LanguageCollectionStore.removeLanguageCode('JA'), isNotNull);
+  });
+
+  test('dictionary filters combine empty collections with phrase languages',
+      () {
+    expect(
+      dictionaryFilterCodes(
+        collectionCodes: ['General', 'ES', 'ZH', 'FR'],
+        phraseCodes: ['en', 'es', 'fr'],
+        removedCodes: {'FR'},
+      ).map(languageDisplayName),
+      ['Chinese', 'English', 'Spanish'],
+    );
+    expect(
+      matchesDictionaryFilter(filter: 'ZH', language: 'EN', collection: 'ZH'),
+      isTrue,
     );
   });
 }

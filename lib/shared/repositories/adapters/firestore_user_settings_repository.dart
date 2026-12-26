@@ -13,6 +13,21 @@ class FirestoreUserSettingsRepository implements UserSettingsRepository {
   DocumentReference<Map<String, dynamic>> _userDoc(String uid) =>
       _firestore.collection('users').doc(uid);
 
+  static const defaultMainLanguage = 'en';
+
+  Future<String> getMainLanguage(String uid) async {
+    final snapshot = await _userDoc(uid).get();
+    final value = snapshot.data()?['mainLanguage'];
+    return value is String && value.trim().isNotEmpty
+        ? value.trim().toLowerCase()
+        : defaultMainLanguage;
+  }
+
+  Future<void> setMainLanguage(String uid, String code) => _userDoc(uid).set(
+        {'mainLanguage': code},
+        SetOptions(merge: true),
+      );
+
   @override
   Future<UserProfile?> getProfile(String uid) async {
     final snap = await _userDoc(uid).get();

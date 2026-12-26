@@ -6,6 +6,7 @@ import 'package:LingoMate/features/phrase_management/phrase_history_screen.dart'
 import 'package:LingoMate/features/settings/account_details.dart';
 import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
+import 'package:LingoMate/features/settings/main_language_tile.dart';
 import 'package:LingoMate/features/settings/recovery.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
@@ -124,6 +125,7 @@ class _AppSettingsState extends State<AppSettings> {
               }),
               const Divider(height: 32, thickness: 1),
               _buildSectionHeader(context, 'General Management'),
+              const MainLanguageTile(),
               _buildSettingsTile(
                 context,
                 'Notification Settings',

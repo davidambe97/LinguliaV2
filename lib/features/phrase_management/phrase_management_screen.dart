@@ -1,16 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
-import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
+import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
@@ -79,28 +77,20 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   String _translatedText = '';
   String _sourceLanguage = 'en';
   String _targetLanguage = 'es';
-  String _saveCollectionCode = 'General';
-  List<VocabCollection> _collections = [VocabCollection.general()];
   bool _isSubmitting = false;
   bool _isTranslating = false;
+  bool _previewFailed = false;
   Timer? _debounce;
-  // Existing Translate API key (preserve engine path).
-  final apiKey = 'AIzaSyCjL69fqRRLfHcLcWxUy9jzINKeMrGOJI0';
+  int _previewRequest = 0;
 
   VocabularyEngine get _engine =>
       _vocabularyEngine ??= DefaultVocabularyEngine();
 
-  _PhraseLang get _source =>
-      _langs.firstWhere((l) => l.code == _sourceLanguage, orElse: () => _langs.first);
+  _PhraseLang get _source => _langs.firstWhere((l) => l.code == _sourceLanguage,
+      orElse: () => _langs.first);
 
-  _PhraseLang get _target =>
-      _langs.firstWhere((l) => l.code == _targetLanguage, orElse: () => _langs[1]);
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCollections();
-  }
+  _PhraseLang get _target => _langs.firstWhere((l) => l.code == _targetLanguage,
+      orElse: () => _langs[1]);
 
   @override
   void dispose() {
@@ -109,76 +99,20 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     super.dispose();
   }
 
-  bool get _signedIn {
-    try {
-      return FirebaseAuth.instance.currentUser != null;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> _loadCollections() async {
-    try {
-      if (!_signedIn) {
-        if (mounted) {
-          setState(() => _collections = [VocabCollection.general()]);
-        }
-        return;
-      }
-      final list = await _engine.listCollections();
-      if (!mounted) return;
-      setState(() {
-        _collections = list.isEmpty ? [VocabCollection.general()] : list;
-        if (!_collections.any(
-          (c) => (c.languageCode ?? c.name) == _saveCollectionCode,
-        )) {
-          _saveCollectionCode =
-              _collections.first.languageCode ?? _collections.first.name;
-        }
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _collections = [VocabCollection.general()]);
-      }
-    }
-  }
-
-  Future<String> translate(
-    String text,
-    String targetLanguage, {
-    String? sourceLanguage,
-  }) async {
-    final url =
-        'https://translation.googleapis.com/language/translate/v2?key=$apiKey';
-    final body = <String, dynamic>{
-      'q': text,
-      'target': targetLanguage,
-      'format': 'text',
-    };
-    if (sourceLanguage != null && sourceLanguage.isNotEmpty) {
-      body['source'] = sourceLanguage;
-    }
-    final response = await http.post(
-      Uri.parse(url),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode(body),
-    );
-
-    if (response.statusCode == 200) {
-      final jsonResponse = jsonDecode(response.body);
-      return jsonResponse['data']['translations'][0]['translatedText'] as String;
-    }
-    // Keep UI compact — never dump raw API JSON into the translation card.
-    throw Exception('Translation unavailable (${response.statusCode}).');
-  }
-
   void _onInputChanged(String _) {
-    setState(() {});
+    _previewRequest++;
+    setState(() {
+      _translatedText = '';
+      _isTranslating = _inputController.text.trim().isNotEmpty;
+      _previewFailed = false;
+    });
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), _translateText);
   }
 
   Future<void> _translateText() async {
+    _debounce?.cancel();
+    final request = ++_previewRequest;
     final inputText = _inputController.text.trim();
     if (inputText.isEmpty) {
       if (mounted) {
@@ -199,35 +133,41 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       return;
     }
 
-    setState(() => _isTranslating = true);
+    setState(() {
+      _isTranslating = true;
+      _translatedText = '';
+      _previewFailed = false;
+    });
     try {
-      final translated = await translate(
+      final translated = await translatePhrase(
         inputText,
         _targetLanguage,
         sourceLanguage: _sourceLanguage,
       );
-      if (!mounted) return;
+      if (!mounted || request != _previewRequest) return;
       setState(() {
         _translatedText = translated;
         _isTranslating = false;
       });
-    } catch (e) {
-      if (!mounted) return;
+    } catch (_) {
+      if (!mounted || request != _previewRequest) return;
       setState(() {
         _translatedText = '';
         _isTranslating = false;
+        _previewFailed = true;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not translate. Check your connection and try again.'),
-        ),
-      );
     }
   }
 
   void _clearInput() {
+    _debounce?.cancel();
+    _previewRequest++;
     _inputController.clear();
-    setState(() => _translatedText = '');
+    setState(() {
+      _translatedText = '';
+      _isTranslating = false;
+      _previewFailed = false;
+    });
   }
 
   void _swapLanguages() {
@@ -294,7 +234,8 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                   ),
                   title: Text(lang.label),
                   trailing: lang.code == current
-                      ? Icon(Icons.check, color: Theme.of(context).colorScheme.primary)
+                      ? Icon(Icons.check,
+                          color: Theme.of(context).colorScheme.primary)
                       : null,
                   enabled: lang.code != other,
                   onTap: lang.code == other
@@ -330,55 +271,26 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     }
   }
 
-  Future<void> _addPhraseToFirebase() async {
-    final translatedText = _translatedText.trim();
-
-    if (_isSubmitting) return;
-
-    if (translatedText.isEmpty || translatedText.startsWith('Error:')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No translation to add.')),
-      );
-      return;
-    }
-
+  Future<void> _savePhrase({bool translation = false}) async {
+    final input = _inputController.text.trim();
+    final phrase = translation ? _translatedText.trim() : input;
+    if (_isSubmitting || phrase.isEmpty) return;
     setState(() => _isSubmitting = true);
     try {
-      if (!_signedIn) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Please sign in to add phrases.')),
-          );
-        }
-        return;
-      }
-
-      await _engine.addManual(
-        surfaceForm: translatedText,
-        languageCode: _saveCollectionCode,
-        gloss: _inputController.text.trim().isEmpty
-            ? null
-            : _inputController.text.trim(),
-        source: VocabularySource.translate,
+      final collection = await showSavePhraseDialog(
+        context,
+        vocabulary: () => _engine,
+        phrase: phrase,
+        sourceLanguage: translation ? _targetLanguage : null,
+        source:
+            translation ? VocabularySource.translate : VocabularySource.manual,
       );
 
-      if (!mounted) return;
+      if (!mounted || collection == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Phrase added to $_saveCollectionCode.'),
-        ),
+        SnackBar(content: Text('Phrase added to $collection.')),
       );
-
-      setState(() {
-        _inputController.clear();
-        _translatedText = '';
-      });
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error adding phrase: $e')),
-        );
-      }
+      if (_inputController.text.trim() == input) _clearInput();
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -417,10 +329,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                       const SizedBox(height: LinguliaTokens.spaceLg),
                       _buildAddButton(),
                       const SizedBox(height: LinguliaTokens.spaceLg),
-                      // David: Quick Languages ABOVE Save to Collection.
                       _buildQuickLanguages(scheme, colors),
-                      const SizedBox(height: LinguliaTokens.spaceLg),
-                      _buildSaveToCollection(scheme, colors),
                     ],
                   ),
                 ),
@@ -607,7 +516,11 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     final hasTranslation =
         _translatedText.isNotEmpty && !_translatedText.startsWith('Error:');
     final display = _translatedText.isEmpty
-        ? (_isTranslating ? 'Translating…' : 'Translation will appear here')
+        ? (_isTranslating
+            ? 'Translating…'
+            : _previewFailed
+                ? 'Translation unavailable. You can still save the entered phrase.'
+                : 'Translation will appear here')
         : _translatedText;
 
     return LinguliaSurface(
@@ -623,9 +536,8 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                 fontSize: 17,
                 fontWeight: hasTranslation ? FontWeight.w700 : FontWeight.w500,
                 height: 1.35,
-                color: hasTranslation
-                    ? LinguliaTokens.brandInk
-                    : colors.mutedText,
+                color:
+                    hasTranslation ? LinguliaTokens.brandInk : colors.mutedText,
               ),
             ),
           ),
@@ -642,7 +554,8 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                     : scheme.primary.withValues(alpha: 0.35),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.volume_up_rounded, color: Colors.white, size: 20),
+              child: const Icon(Icons.volume_up_rounded,
+                  color: Colors.white, size: 20),
             ),
           ),
         ],
@@ -651,55 +564,24 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   }
 
   Widget _buildAddButton() {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinguliaTokens.brandGradient,
-        borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
-        boxShadow: [
-          BoxShadow(
-            color: LinguliaTokens.brandPrimary.withValues(alpha: 0.35),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
           key: const Key('add_to_collection_button'),
-          onTap: _isSubmitting ? null : _addPhraseToFirebase,
-          borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (_isSubmitting)
-                  const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      color: Colors.white,
-                    ),
-                  )
-                else ...[
-                  const Icon(Icons.add, color: Colors.white),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Add to Collection',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
+          onPressed: _isSubmitting || _inputController.text.trim().isEmpty
+              ? null
+              : _savePhrase,
+          icon: const Icon(Icons.add),
+          label: const Text('Save entered phrase'),
         ),
-      ),
+        if (_translatedText.isNotEmpty && !_isTranslating)
+          TextButton(
+            onPressed:
+                _isSubmitting ? null : () => _savePhrase(translation: true),
+            child: const Text('Save translation instead'),
+          ),
+      ],
     );
   }
 
@@ -726,67 +608,6 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                 onTap: () => _selectQuickLanguage(lang.code),
               ),
           ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSaveToCollection(ColorScheme scheme, LinguliaColors colors) {
-    final selected = _collections.firstWhere(
-      (c) => (c.languageCode ?? c.name) == _saveCollectionCode,
-      orElse: () => _collections.first,
-    );
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Save to Collection',
-          style: TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 15,
-            color: colors.mutedText.withValues(alpha: 0.95),
-          ),
-        ),
-        const SizedBox(height: LinguliaTokens.spaceSm),
-        LinguliaSurface(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-          borderRadius: BorderRadius.circular(16),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              key: const Key('save_to_collection_dropdown'),
-              isExpanded: true,
-              value: selected.languageCode ?? selected.name,
-              icon: Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: colors.mutedText,
-              ),
-              items: [
-                for (final c in _collections)
-                  DropdownMenuItem(
-                    value: c.languageCode ?? c.name,
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.layers_outlined,
-                          size: 22,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          c.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => _saveCollectionCode = value);
-              },
-            ),
-          ),
         ),
       ],
     );

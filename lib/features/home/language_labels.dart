@@ -1,7 +1,6 @@
 /// Display names and speech locales for saved language codes.
 ///
-/// Filters on Home use the user's real collections; these labels only
-/// pretty-print codes that already exist in vocabulary data.
+/// These labels only pretty-print codes from the catalogue or vocabulary.
 const Map<String, String> kLanguageDisplayNames = {
   'GENERAL': 'General',
   'ES': 'Spanish',
@@ -63,8 +62,7 @@ bool isCollectionOnlyLanguage(String code) {
   return trimmed.isEmpty || languageCodesMatch(trimmed, 'General');
 }
 
-/// Unique language codes taken from saved phrases, excluding collection-only
-/// buckets such as General. Order follows first appearance, then display name.
+/// Unique language codes, excluding buckets such as General, sorted by name.
 List<String> languageFilterCodesFromPhrases(
   Iterable<String> languageCodes,
 ) {
@@ -84,3 +82,23 @@ List<String> languageFilterCodesFromPhrases(
   );
   return codes;
 }
+
+/// Keep detected phrase languages and add empty, active collections. Removed
+/// collections still contribute words to All, but no longer appear as choices.
+List<String> dictionaryFilterCodes({
+  required Iterable<String> collectionCodes,
+  required Iterable<String> phraseCodes,
+  required Set<String> removedCodes,
+}) =>
+    languageFilterCodesFromPhrases([
+      ...collectionCodes,
+      ...phraseCodes,
+    ].where((code) => !removedCodes.contains(code.trim().toUpperCase())));
+
+bool matchesDictionaryFilter({
+  required String filter,
+  required String language,
+  required String collection,
+}) =>
+    languageCodesMatch(filter, language) ||
+    languageCodesMatch(filter, collection);

@@ -22,7 +22,8 @@ class CollectionsScreen extends StatefulWidget {
 }
 
 class _CollectionsScreenState extends State<CollectionsScreen> {
-  final VocabularyEngine _vocabulary = DefaultVocabularyEngine();
+  VocabularyEngine? _engine;
+  VocabularyEngine get _vocabulary => _engine ??= DefaultVocabularyEngine();
   List<VocabCollection> _collections = const [];
   bool _loading = true;
   String? _error;
@@ -50,7 +51,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       if (!_signedIn) {
         if (!mounted) return;
         setState(() {
-          _collections = [VocabCollection.general()];
+          _collections = [];
           _loading = false;
         });
         return;
@@ -78,6 +79,49 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     if (created == true && mounted) {
       await _load();
     }
+  }
+
+  Future<void> _deleteCollection(VocabCollection collection) async {
+    final code = collection.languageCode ?? collection.name;
+    final name = languageDisplayName(code);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete $name collection?'),
+        content: const Text(
+          'This only removes the collection. All its phrases stay in your dictionary.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete collection'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || !_signedIn) return;
+    setState(() => _loading = true);
+    String? error;
+    try {
+      error = await LanguageCollectionStore.removeLanguageCode(code);
+    } catch (_) {
+      error = 'Could not delete that collection.';
+    }
+    if (!mounted) return;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+          content: Text(error ?? '$name collection deleted. Phrases kept.')),
+    );
   }
 
   @override
@@ -111,7 +155,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                 padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
                 children: [
                   Text(
-                    'Language lists synced with Dictionary',
+                    _signedIn
+                        ? 'Organize your saved phrases by language.'
+                        : 'Please sign in to see or create collections.',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colors.mutedText,
                         ),
@@ -169,7 +215,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  collection.name,
+                                  languageDisplayName(
+                                    collection.languageCode ?? collection.name,
+                                  ),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 16,
@@ -182,13 +230,24 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                               ],
                             ),
                           ),
-                          Icon(Icons.chevron_right, color: colors.mutedText),
+                          if (!collection.isDefault)
+                            IconButton(
+                              tooltip:
+                                  'Delete ${languageDisplayName(collection.languageCode ?? collection.name)} collection',
+                              onPressed: () => _deleteCollection(collection),
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            )
+                          else
+                            Icon(Icons.chevron_right, color: colors.mutedText),
                         ],
                       ),
                     ),
                     const SizedBox(height: LinguliaTokens.spaceMd),
                   ],
-                  if (_collections.isEmpty)
+                  if (_signedIn && _collections.isEmpty)
                     LinguliaSurface(
                       child: Text(
                         'No collections yet. Create a collection or add phrases from the Add tab.',
@@ -206,7 +265,8 @@ class _CreateCollectionDialog extends StatefulWidget {
   const _CreateCollectionDialog();
 
   @override
-  State<_CreateCollectionDialog> createState() => _CreateCollectionDialogState();
+  State<_CreateCollectionDialog> createState() =>
+      _CreateCollectionDialogState();
 }
 
 class _CreateCollectionDialogState extends State<_CreateCollectionDialog> {
@@ -218,7 +278,7 @@ class _CreateCollectionDialogState extends State<_CreateCollectionDialog> {
   @override
   void initState() {
     super.initState();
-    _loadExisting();
+    if (_isSignedIn) _loadExisting();
   }
 
   @override
@@ -233,16 +293,17 @@ class _CreateCollectionDialogState extends State<_CreateCollectionDialog> {
     setState(() => _existing = codes);
   }
 
+  bool get _isSignedIn {
+    try {
+      return FirebaseAuth.instance.currentUser != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _save() async {
     if (_saving) return;
-    try {
-      if (FirebaseAuth.instance.currentUser == null) {
-        setState(() {
-          _error = 'Please sign in to create a collection.';
-        });
-        return;
-      }
-    } catch (_) {
+    if (!_isSignedIn) {
       setState(() {
         _error = 'Please sign in to create a collection.';
       });
@@ -252,7 +313,12 @@ class _CreateCollectionDialogState extends State<_CreateCollectionDialog> {
       _saving = true;
       _error = null;
     });
-    final error = await LanguageCollectionStore.addLanguageCode(_controller.text);
+    String? error;
+    try {
+      error = await LanguageCollectionStore.addLanguageCode(_controller.text);
+    } catch (_) {
+      error = 'Could not create that collection.';
+    }
     if (!mounted) return;
     if (error != null) {
       setState(() {

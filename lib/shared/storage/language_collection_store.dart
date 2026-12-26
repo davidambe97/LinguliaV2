@@ -6,19 +6,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// added only when the user creates one; this store never invents lists.
 class LanguageCollectionStore {
   static const String prefsKey = 'languageList';
+  static const String removedKey = 'removedLanguageCollections';
 
   static final RegExp _codePattern = RegExp(r'^[A-Z]{2}$');
 
-  static Future<List<String>> readCodes() async {
+  static Future<List<String>> readCodes({bool includeRemoved = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList(prefsKey);
-    final codes = (saved == null || saved.isEmpty)
-        ? <String>['General']
-        : List<String>.from(saved);
-    if (!codes.contains('General')) {
-      codes.insert(0, 'General');
-    }
-    return codes;
+    return _codes(prefs, includeRemoved: includeRemoved);
+  }
+
+  static Future<Set<String>> readRemovedCodes() async =>
+      _removed(await SharedPreferences.getInstance());
+
+  static Set<String> _removed(SharedPreferences prefs) =>
+      (prefs.getStringList(removedKey) ?? const <String>[]).toSet();
+
+  static List<String> _codes(
+    SharedPreferences prefs, {
+    bool includeRemoved = false,
+  }) {
+    final removed = includeRemoved ? const <String>{} : _removed(prefs);
+    return {
+      'General',
+      for (final raw in prefs.getStringList(prefsKey) ?? const <String>[])
+        if (_codePattern.hasMatch(raw.trim().toUpperCase()) &&
+            !removed.contains(raw.trim().toUpperCase()))
+          raw.trim().toUpperCase(),
+    }.toList();
   }
 
   /// Adds a 2-letter language collection to the existing `languageList`.
@@ -30,14 +44,52 @@ class LanguageCollectionStore {
       return 'Enter a 2-letter language code.';
     }
 
-    final codes = await readCodes();
+    final prefs = await SharedPreferences.getInstance();
+    final codes = _codes(prefs, includeRemoved: true);
+    final removed = _removed(prefs);
+    // Recreating a removed collection makes its original list available again.
+    if (removed.remove(code)) {
+      return _save(prefs, removedKey, removed.toList(),
+          'Could not restore that collection.');
+    }
     if (codes.contains(code)) {
       return 'That collection already exists.';
     }
 
     codes.add(code);
+    return _save(prefs, prefsKey, codes, 'Could not create that collection.');
+  }
+
+  /// Hides the collection from pickers without touching its phrase documents.
+  /// Keep the original code so all-phrase views can still read its legacy path.
+  static Future<String?> removeLanguageCode(String raw) async {
+    final code = raw.trim().toUpperCase();
+    if (!_codePattern.hasMatch(code)) {
+      return 'That collection cannot be deleted.';
+    }
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(prefsKey, codes);
-    return null;
+    if (!_codes(prefs, includeRemoved: true).contains(code)) {
+      return 'That collection no longer exists.';
+    }
+    final removed = _removed(prefs)..add(code);
+    return _save(prefs, removedKey, removed.toList(),
+        'Could not delete that collection.');
+  }
+
+  static Future<String?> _save(
+    SharedPreferences prefs,
+    String key,
+    List<String> codes,
+    String error,
+  ) async {
+    var saved = false;
+    try {
+      saved = await prefs.setStringList(key, codes);
+    } finally {
+      // Re-read storage on failure: SharedPreferences updates its cache
+      // before the platform confirms the write.
+      if (!saved) await prefs.reload();
+    }
+    return saved ? null : error;
   }
 }

@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -11,10 +9,12 @@ import 'package:LingoMate/features/services/home_notification.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
+import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/shared/repositories/adapters/legacy_phrase_vocabulary_repository.dart';
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -52,9 +52,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Firebase collections for each language
   Map<String, CollectionReference> _languageCollections = {};
-
-  // Google Translate API
-  final String _googleTranslateApiKey = 'AIzaSyDPijw5ElVuJfSPjkVNDYdrctZtXRRuy9Q';
 
   // Translation cache to avoid repeated API calls
   Map<String, String> _translationCache = {};
@@ -129,13 +126,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _loadLanguageList() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    List<String>? savedLanguages = prefs.getStringList('languageList');
+    final savedLanguages = await LanguageCollectionStore.readCodes();
     String? savedSelectedLanguage = prefs.getString('selectedLanguage');
 
-    if (savedLanguages != null && savedLanguages.isNotEmpty) {
+    if (!mounted) return;
+    if (prefs.containsKey(LanguageCollectionStore.prefsKey)) {
       setState(() {
         _languageList = savedLanguages;
-        _selectedLanguage = savedSelectedLanguage ?? _languageList.first;
+        _selectedLanguage = savedLanguages.contains(savedSelectedLanguage)
+            ? savedSelectedLanguage!
+            : _languageList.first;
       });
 
       // Initialize collections for all saved languages
@@ -178,82 +178,21 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<String> _translateText(String text, String sourceLanguage) async {
-    // Don't translate if it's already English
-    if (sourceLanguage == 'EN') {
+    final source = sourceLanguage.toLowerCase();
+    if (source == 'en') return text;
+    final cacheKey = '${source}_$text';
+    final cached = _translationCache[cacheKey];
+    if (cached != null) return cached;
+    try {
+      final translation = await translatePhrase(
+        text,
+        'en',
+        sourceLanguage: source == 'general' ? null : source,
+      );
+      return _translationCache[cacheKey] = translation;
+    } catch (_) {
       return text;
     }
-
-    // For General list, we'll translate all phrases to English
-    // For other language lists (ES, FR, DE, etc.), translate from that language to English
-    String actualSourceLanguage = sourceLanguage;
-
-    if (sourceLanguage == 'General') {
-      // For General list, we'll try to auto-detect the language
-      // For now, we'll use a simple approach - you can enhance this later
-      actualSourceLanguage = 'es'; // Default to Spanish for now, can be enhanced later
-    }
-
-    // Check cache first
-    String cacheKey = '${actualSourceLanguage}_${text}';
-    if (_translationCache.containsKey(cacheKey)) {
-      return _translationCache[cacheKey]!;
-    }
-
-    try {
-      final String url = 'https://translation.googleapis.com/language/translate/v2?key=$_googleTranslateApiKey';
-
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'q': text,
-          'source': actualSourceLanguage.toLowerCase(),
-          'target': 'en',
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final Map<String, dynamic> data = jsonDecode(response.body);
-        String translatedText = data['data']['translations'][0]['translatedText'];
-
-        // Decode HTML entities
-        print('Raw translation: $translatedText');
-        translatedText = _decodeHtmlEntities(translatedText);
-        print('Decoded translation: $translatedText');
-
-        // Cache the translation
-        _translationCache[cacheKey] = translatedText;
-
-        return translatedText;
-      } else {
-        print('Translation API error: ${response.statusCode}');
-        print('Response body: ${response.body}');
-        print('Request URL: $url');
-        print('Source language: $actualSourceLanguage');
-        print('Text to translate: $text');
-        return text; // Return original text if translation fails
-      }
-    } catch (error) {
-      print('Translation error: $error');
-      return text; // Return original text if translation fails
-    }
-  }
-
-  String _decodeHtmlEntities(String text) {
-    // Common HTML entities that might appear in translations
-    return text
-        .replaceAll('&#39;', "'")  // apostrophe
-        .replaceAll('&quot;', '"')  // double quote
-        .replaceAll('&amp;', '&')   // ampersand
-        .replaceAll('&lt;', '<')    // less than
-        .replaceAll('&gt;', '>')    // greater than
-        .replaceAll('&apos;', "'")  // apostrophe (alternative)
-        .replaceAll('&nbsp;', ' ')  // non-breaking space
-        .replaceAll('&hellip;', '...')  // ellipsis
-        .replaceAll('&mdash;', '—')  // em dash
-        .replaceAll('&ndash;', '–'); // en dash
   }
 
   Stream<QuerySnapshot>? _getStreamForSelectedLanguage() {
@@ -269,7 +208,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _saveLanguageList() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList('languageList', _languageList);
     await prefs.setString('selectedLanguage', _selectedLanguage);
   }
 
@@ -356,23 +294,22 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Text('Cancel'),
             ),
             TextButton(
-              onPressed: () {
-                String languageCode = _languageController.text.trim().toUpperCase();
-                if (languageCode.isNotEmpty &&
-                    languageCode.length == 2 &&
-                    !_languageList.contains(languageCode)) {
-
-                  // Create Firebase collection for this language
-                  _createLanguageCollection(languageCode);
-
-                  setState(() {
-                    _languageList.add(languageCode);
-                    _selectedLanguage = languageCode;
-                  });
-                  _saveLanguageList();
-
-                  print('Created collection: ${languageCode}phrases');
+              onPressed: () async {
+                if (FirebaseAuth.instance.currentUser == null) return;
+                final code = _languageController.text.trim().toUpperCase();
+                final error = await LanguageCollectionStore.addLanguageCode(code);
+                if (!context.mounted || !mounted) return;
+                if (error != null) {
+                  ScaffoldMessenger.of(this.context)
+                      .showSnackBar(SnackBar(content: Text(error)));
+                  return;
                 }
+                _createLanguageCollection(code);
+                setState(() {
+                  _languageList.add(code);
+                  _selectedLanguage = code;
+                });
+                _saveLanguageList();
                 Navigator.of(context).pop();
                 _languageController.clear();
               },
@@ -391,7 +328,9 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (context) {
           return AlertDialog(
             title: Text('Remove Language'),
-            content: Text('Are you sure you want to remove "$languageCode"? This will delete all phrases in this language.'),
+            content: Text(
+              'Remove "$languageCode"? Its phrases will stay in Dictionary.',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
@@ -399,18 +338,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               TextButton(
                 onPressed: () async {
-                  // Drain the language collection (recheck) so concurrent adds
-                  // during removal are less likely to leave orphaned docs.
-                  for (var pass = 0; pass < 3; pass++) {
-                    final items = await _vocabularyEngine.repository
-                        .listForLanguage(languageCode, includeArchived: true);
-                    if (items.isEmpty) break;
-                    for (final item in items) {
-                      await _vocabularyEngine.delete(
-                        item.id,
-                        languageCode: languageCode,
-                      );
-                    }
+                  if (FirebaseAuth.instance.currentUser == null) return;
+                  final error = await LanguageCollectionStore
+                      .removeLanguageCode(languageCode);
+                  if (!context.mounted || !mounted) return;
+                  if (error != null) {
+                    ScaffoldMessenger.of(this.context)
+                        .showSnackBar(SnackBar(content: Text(error)));
+                    return;
                   }
                   _languageCollections.remove(languageCode);
 
