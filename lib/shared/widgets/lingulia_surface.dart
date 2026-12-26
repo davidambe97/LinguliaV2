@@ -73,7 +73,7 @@ class CompactShortcutTile extends StatelessWidget {
     return LinguliaSurface(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(
-        horizontal: LinguliaTokens.spaceSm,
+        horizontal: 4,
         vertical: LinguliaTokens.spaceMd,
       ),
       child: Column(
@@ -81,14 +81,18 @@ class CompactShortcutTile extends StatelessWidget {
         children: [
           Icon(icon, color: accent, size: 26),
           const SizedBox(height: LinguliaTokens.spaceSm),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+            ),
           ),
         ],
       ),

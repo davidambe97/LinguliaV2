@@ -13,7 +13,6 @@ import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
-import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -43,7 +42,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
   final List<StreamSubscription<List<VocabularyItem>>> _vocabSubs = [];
   StreamSubscription<List<Mastery>>? _masterySub;
 
-  List<VocabCollection> _collections = const [];
   final Map<String, List<VocabularyItem>> _itemsByLanguage = {};
   Map<String, Mastery> _masteryById = {};
   String _languageFilter = _allFilter;
@@ -118,7 +116,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
     if (!_signedIn) {
       if (mounted) {
         setState(() {
-          _collections = const [];
           _itemsByLanguage.clear();
           _masteryById = {};
           _loadingDictionary = false;
@@ -143,16 +140,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       _vocabSubs.clear();
       _itemsByLanguage.clear();
 
-      _collections = collections;
-      if (_languageFilter != _allFilter &&
-          !_collections.any(
-            (c) => languageCodesMatch(
-              c.languageCode ?? c.name,
-              _languageFilter,
-            ),
-          )) {
-        _languageFilter = _allFilter;
-      }
+      _resetLanguageFilterIfMissing();
 
       for (final collection in collections) {
         final code = collection.languageCode ?? collection.name;
@@ -163,6 +151,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               setState(() {
                 _itemsByLanguage[code] = items;
                 _loadingDictionary = false;
+                _resetLanguageFilterIfMissing();
               });
             },
             onError: (_) {
@@ -208,6 +197,20 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   void _openAdd() {
     MainShellScope.of(context).selectTab(0);
+  }
+
+  List<String> get _phraseLanguageCodes => languageFilterCodesFromPhrases(
+        _allItems.map((item) => item.languageCode),
+      );
+
+  void _resetLanguageFilterIfMissing() {
+    if (_languageFilter == _allFilter) return;
+    final stillPresent = _phraseLanguageCodes.any(
+      (code) => languageCodesMatch(code, _languageFilter),
+    );
+    if (!stillPresent) {
+      _languageFilter = _allFilter;
+    }
   }
 
   List<VocabularyItem> get _allItems {
@@ -449,7 +452,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                               onTap: () => _open(ShellFeature.collections),
                             ),
                           ),
-                          const SizedBox(width: LinguliaTokens.spaceSm),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: CompactShortcutTile(
                               key: const Key('shortcut_remember'),
@@ -459,7 +462,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                               onTap: () => _open(ShellFeature.remember),
                             ),
                           ),
-                          const SizedBox(width: LinguliaTokens.spaceSm),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: CompactShortcutTile(
                               key: const Key('shortcut_games'),
@@ -469,7 +472,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                               onTap: () => _open(ShellFeature.gamesHub),
                             ),
                           ),
-                          const SizedBox(width: LinguliaTokens.spaceSm),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: CompactShortcutTile(
                               key: const Key('shortcut_ai'),
@@ -590,22 +593,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                   () => _languageFilter = _allFilter,
                                 ),
                               ),
-                              for (final collection in _collections)
+                              for (final code in _phraseLanguageCodes)
                                 _FilterChip(
-                                  key: Key(
-                                    'home_filter_${collection.languageCode ?? collection.name}',
-                                  ),
-                                  label: languageDisplayName(
-                                    collection.languageCode ?? collection.name,
-                                  ),
+                                  key: Key('home_filter_$code'),
+                                  label: languageDisplayName(code),
                                   selected: languageCodesMatch(
                                     _languageFilter,
-                                    collection.languageCode ?? collection.name,
+                                    code,
                                   ),
                                   onTap: () => setState(() {
-                                    _languageFilter =
-                                        collection.languageCode ??
-                                            collection.name;
+                                    _languageFilter = code;
                                   }),
                                 ),
                             ],

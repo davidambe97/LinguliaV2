@@ -57,3 +57,30 @@ String speechLocaleFor(String code) {
 bool languageCodesMatch(String a, String b) {
   return a.trim().toUpperCase() == b.trim().toUpperCase();
 }
+
+bool isCollectionOnlyLanguage(String code) {
+  final trimmed = code.trim();
+  return trimmed.isEmpty || languageCodesMatch(trimmed, 'General');
+}
+
+/// Unique language codes taken from saved phrases, excluding collection-only
+/// buckets such as General. Order follows first appearance, then display name.
+List<String> languageFilterCodesFromPhrases(
+  Iterable<String> languageCodes,
+) {
+  final seen = <String>{};
+  final codes = <String>[];
+  for (final raw in languageCodes) {
+    final code = raw.trim();
+    if (isCollectionOnlyLanguage(code)) continue;
+    if (seen.add(code.toUpperCase())) {
+      codes.add(code);
+    }
+  }
+  codes.sort(
+    (a, b) => languageDisplayName(a).toLowerCase().compareTo(
+          languageDisplayName(b).toLowerCase(),
+        ),
+  );
+  return codes;
+}

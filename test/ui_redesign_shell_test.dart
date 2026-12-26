@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
@@ -76,6 +77,32 @@ void main() {
     expect(find.byKey(const Key('shortcut_games')), findsOneWidget);
     expect(find.byKey(const Key('shortcut_ai')), findsOneWidget);
     expect(find.byKey(const Key('shortcut_progress')), findsNothing);
+    expect(find.text('Collections'), findsOneWidget);
+    expect(find.text('Remember'), findsOneWidget);
+    expect(find.text('Games'), findsOneWidget);
+    expect(find.text('AI Practice'), findsOneWidget);
+    expect(find.text('General'), findsNothing);
+  });
+
+  test('Language filters come from saved phrase languages, not collections', () {
+    expect(
+      languageFilterCodesFromPhrases(['General', 'ES', 'EN', 'es', 'General']),
+      ['EN', 'ES'],
+    );
+    expect(languageDisplayName('ES'), 'Spanish');
+    expect(languageDisplayName('EN'), 'English');
+  });
+
+  testWidgets('Shortcut labels stay fully visible at iPhone width',
+      (tester) async {
+    await pumpShell(tester, size: const Size(375, 812));
+
+    expect(find.text('Collections'), findsOneWidget);
+    expect(find.text('Remember'), findsOneWidget);
+    expect(find.text('Games'), findsOneWidget);
+    expect(find.text('AI Practice'), findsOneWidget);
+    expect(find.byKey(const Key('home_filter_all')), findsOneWidget);
+    expect(find.text('General'), findsNothing);
   });
 
   testWidgets('Add and Menu tabs switch without Material NavigationBar',
