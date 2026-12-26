@@ -20,6 +20,7 @@ class RandomPhraseWidget extends StatefulWidget {
 
 class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   String _randomPhrase = 'Loading...';
+  String _randomMeaning = '';
   String _randomLanguage = 'General';
   Timer? _timer;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -60,6 +61,7 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
         if (mounted) {
           setState(() {
             _randomPhrase = 'Add a phrase to get started';
+            _randomMeaning = '';
           });
         }
         return;
@@ -83,6 +85,9 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
           final data = randomDoc.data() as Map<String, dynamic>?;
           setState(() {
             _randomPhrase = data?['phrase'] ?? 'No phrase found';
+            _randomMeaning = _savedMeaning(data?['translation']) ??
+                _savedMeaning(data?['gloss']) ??
+                '';
             _randomLanguage = (data?['language'] as String?) ?? 'General';
           });
         }
@@ -90,6 +95,7 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
         if (mounted) {
           setState(() {
             _randomPhrase = 'No phrases available';
+            _randomMeaning = '';
           });
         }
       }
@@ -97,9 +103,16 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
       if (mounted) {
         setState(() {
           _randomPhrase = 'Error fetching phrase';
+          _randomMeaning = '';
         });
       }
     }
+  }
+
+  String? _savedMeaning(dynamic value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   void _startAutoRefresh() {
@@ -124,14 +137,35 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
           )
-        : Text(
-            _randomPhrase,
-            textAlign: widget.compact ? TextAlign.start : TextAlign.center,
-            style: TextStyle(
-              fontSize: widget.compact ? 26 : 18,
-              color: widget.compact ? scheme.onSurface : Colors.white,
-              fontWeight: FontWeight.w800,
-            ),
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _randomPhrase,
+                key: const Key('word_of_the_day_phrase'),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: widget.compact ? 26 : 18,
+                  color: widget.compact ? scheme.onSurface : Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (_randomMeaning.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  _randomMeaning,
+                  key: const Key('word_of_the_day_meaning'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: widget.compact ? 16 : 14,
+                    color: widget.compact
+                        ? linguliaColorsOf(context).mutedText
+                        : Colors.white70,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ],
           );
 
     if (widget.compact) {
@@ -142,24 +176,31 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
           LinguliaTokens.spaceSm,
           LinguliaTokens.spaceMd,
         ),
-        child: Row(
+        child: Stack(
+          alignment: Alignment.center,
           children: [
-            Expanded(child: body),
-            IconButton(
-              key: const Key('word_of_the_day_speaker'),
-              tooltip: 'Play phrase',
-              onPressed: _hasSavedPhrase
-                  ? () => speakPhrase(
-                        _randomPhrase,
-                        speechLocaleFor(_randomLanguage),
-                      )
-                  : null,
-              style: IconButton.styleFrom(
-                backgroundColor: scheme.primary.withValues(alpha: 0.12),
-              ),
-              icon: Icon(
-                Icons.volume_up_rounded,
-                color: scheme.primary,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 48),
+              child: body,
+            ),
+            Align(
+              alignment: Alignment.centerRight,
+              child: IconButton(
+                key: const Key('word_of_the_day_speaker'),
+                tooltip: 'Play phrase',
+                onPressed: _hasSavedPhrase
+                    ? () => speakPhrase(
+                          _randomPhrase,
+                          speechLocaleFor(_randomLanguage),
+                        )
+                    : null,
+                style: IconButton.styleFrom(
+                  backgroundColor: scheme.primary.withValues(alpha: 0.12),
+                ),
+                icon: Icon(
+                  Icons.volume_up_rounded,
+                  color: scheme.primary,
+                ),
               ),
             ),
           ],

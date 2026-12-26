@@ -9,6 +9,7 @@ import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/dictionary_pagination.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
@@ -32,7 +33,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   static const _allFilter = 'All';
 
   final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _quickAddController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  bool _savingQuickAdd = false;
 
   int? _dueCount;
   bool _loadingDue = true;
@@ -46,6 +49,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Map<String, Mastery> _masteryById = {};
   String _languageFilter = _allFilter;
   String _searchQuery = '';
+  int _dictionaryPage = 0;
   bool _loadingDictionary = true;
   String? _dictionaryError;
 
@@ -65,6 +69,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   @override
   void dispose() {
     _searchController.dispose();
+    _quickAddController.dispose();
     _scrollController.dispose();
     for (final sub in _vocabSubs) {
       unawaited(sub.cancel());
@@ -152,6 +157,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 _itemsByLanguage[code] = items;
                 _loadingDictionary = false;
                 _resetLanguageFilterIfMissing();
+                _clampDictionaryPage();
               });
             },
             onError: (_) {
@@ -195,8 +201,63 @@ class _HomeDashboardState extends State<HomeDashboard> {
     MainShellScope.of(context).openFeature(feature);
   }
 
-  void _openAdd() {
-    MainShellScope.of(context).selectTab(0);
+  /// Collection a saved phrase actually lives in.
+  ///
+  /// Display language can differ from the storage list after phrase-text
+  /// detection, so delete must use the original collection.
+  String _storageLanguage(VocabularyItem item) {
+    final legacy = item.legacyCollection?.trim() ?? '';
+    if (legacy.isEmpty || legacy == 'phrases') return 'General';
+    if (legacy.endsWith('phrases') && legacy.length > 'phrases'.length) {
+      return legacy.substring(0, legacy.length - 'phrases'.length);
+    }
+    return 'General';
+  }
+
+  Future<void> _quickAdd() async {
+    final phrase = _quickAddController.text.trim();
+    if (phrase.isEmpty || _savingQuickAdd) return;
+
+    if (!_signedIn) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to add phrases.')),
+      );
+      return;
+    }
+
+    setState(() => _savingQuickAdd = true);
+    try {
+      // Same signed-in Home save path as the existing General phrase list.
+      await _vocabulary.addManual(
+        surfaceForm: phrase,
+        languageCode: 'General',
+      );
+      if (!mounted) return;
+      _quickAddController.clear();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not add that phrase.')),
+      );
+    } finally {
+      if (mounted) setState(() => _savingQuickAdd = false);
+    }
+  }
+
+  Future<void> _deletePhrase(VocabularyItem item) async {
+    if (!_signedIn) return;
+    try {
+      await _vocabulary.delete(
+        item.id,
+        languageCode: _storageLanguage(item),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not delete that phrase.')),
+      );
+    }
   }
 
   List<String> get _phraseLanguageCodes => languageFilterCodesFromPhrases(
@@ -250,6 +311,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     }).toList();
   }
 
+  void _clampDictionaryPage() {
+    _dictionaryPage = clampDictionaryPage(_dictionaryPage, _visibleItems.length);
+  }
+
+  List<VocabularyItem> get _pagedItems =>
+      dictionaryPageItems(_visibleItems, _dictionaryPage);
+
   Color _statusColor(VocabularyItem item, LinguliaColors colors) {
     final mastery = _masteryById[item.id];
     if (mastery == null) return colors.success;
@@ -284,6 +352,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
     final items = _visibleItems;
+    final pageItems = _pagedItems;
+    final showPagination = dictionaryShowsPagination(items.length);
+    final pageCount = dictionaryPageCount(items.length);
+    final safePage = clampDictionaryPage(_dictionaryPage, items.length);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -491,7 +563,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               SliverPersistentHeader(
                 pinned: true,
                 delegate: _PinnedHeaderDelegate(
-                  height: 168,
+                  height: 216,
                   background: colors.gradientBottom,
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -515,22 +587,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           children: [
                             Expanded(
                               child: TextField(
-                                key: const Key('home_dictionary_search'),
-                                controller: _searchController,
-                                onChanged: (value) {
-                                  setState(() => _searchQuery = value);
-                                },
+                                key: const Key('home_quick_add_field'),
+                                controller: _quickAddController,
+                                textInputAction: TextInputAction.done,
+                                onSubmitted: (_) => unawaited(_quickAdd()),
                                 decoration: InputDecoration(
-                                  hintText: 'Search your phrases',
-                                  prefixIcon: const Icon(
-                                    Icons.search,
-                                    color: Colors.white,
-                                  ),
-                                  hintStyle: const TextStyle(
-                                    color: Colors.white70,
-                                  ),
+                                  hintText: 'Enter a word or phrase',
                                   filled: true,
-                                  fillColor: scheme.primary,
+                                  fillColor: colors.cardFill,
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: LinguliaTokens.spaceMd,
                                     vertical: 12,
@@ -539,23 +603,28 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                     borderRadius: BorderRadius.circular(
                                       LinguliaTokens.radiusPill,
                                     ),
-                                    borderSide: BorderSide.none,
+                                    borderSide: BorderSide(
+                                      color: scheme.primary,
+                                    ),
                                   ),
                                   enabledBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(
                                       LinguliaTokens.radiusPill,
                                     ),
-                                    borderSide: BorderSide.none,
+                                    borderSide: BorderSide(
+                                      color: scheme.primary,
+                                    ),
                                   ),
                                   focusedBorder: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(
                                       LinguliaTokens.radiusPill,
                                     ),
-                                    borderSide: BorderSide.none,
+                                    borderSide: BorderSide(
+                                      color: scheme.primary,
+                                      width: 1.6,
+                                    ),
                                   ),
                                 ),
-                                style: const TextStyle(color: Colors.white),
-                                cursorColor: Colors.white,
                               ),
                             ),
                             const SizedBox(width: LinguliaTokens.spaceSm),
@@ -565,19 +634,76 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                 LinguliaTokens.radiusSm,
                               ),
                               child: InkWell(
-                                key: const Key('home_dictionary_plus'),
-                                onTap: _openAdd,
+                                key: const Key('home_quick_add_button'),
+                                onTap: _savingQuickAdd
+                                    ? null
+                                    : () => unawaited(_quickAdd()),
                                 borderRadius: BorderRadius.circular(
                                   LinguliaTokens.radiusSm,
                                 ),
                                 child: const SizedBox(
-                                  width: 48,
+                                  width: 72,
                                   height: 48,
-                                  child: Icon(Icons.add, color: Colors.white),
+                                  child: Center(
+                                    child: Text(
+                                      'Add',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ],
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceSm),
+                        TextField(
+                          key: const Key('home_dictionary_search'),
+                          controller: _searchController,
+                          onChanged: (value) {
+                            setState(() {
+                              _searchQuery = value;
+                              _clampDictionaryPage();
+                            });
+                          },
+                          decoration: InputDecoration(
+                            hintText: 'Search your phrases',
+                            prefixIcon: const Icon(
+                              Icons.search,
+                              color: Colors.white,
+                            ),
+                            hintStyle: const TextStyle(
+                              color: Colors.white70,
+                            ),
+                            filled: true,
+                            fillColor: scheme.primary,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: LinguliaTokens.spaceMd,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                LinguliaTokens.radiusPill,
+                              ),
+                              borderSide: BorderSide.none,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                LinguliaTokens.radiusPill,
+                              ),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                LinguliaTokens.radiusPill,
+                              ),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                          style: const TextStyle(color: Colors.white),
+                          cursorColor: Colors.white,
                         ),
                         const SizedBox(height: LinguliaTokens.spaceSm),
                         SizedBox(
@@ -589,9 +715,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                 key: const Key('home_filter_all'),
                                 label: 'All',
                                 selected: _languageFilter == _allFilter,
-                                onTap: () => setState(
-                                  () => _languageFilter = _allFilter,
-                                ),
+                                onTap: () => setState(() {
+                                  _languageFilter = _allFilter;
+                                  _clampDictionaryPage();
+                                }),
                               ),
                               for (final code in _phraseLanguageCodes)
                                 _FilterChip(
@@ -603,6 +730,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                   ),
                                   onTap: () => setState(() {
                                     _languageFilter = code;
+                                    _clampDictionaryPage();
                                   }),
                                 ),
                             ],
@@ -664,18 +792,32 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     LinguliaTokens.spaceXl,
                   ),
                   sliver: SliverList.separated(
-                    itemCount: items.length,
+                    itemCount: pageItems.length,
                     separatorBuilder: (_, __) =>
                         const SizedBox(height: LinguliaTokens.spaceSm),
                     itemBuilder: (context, index) {
-                      final item = items[index];
+                      final item = pageItems[index];
                       return _DictionaryPhraseCard(
                         item: item,
                         statusColor: _statusColor(item, colors),
                         statusLabel: _statusLabel(item),
                         onSpeak: () => _speak(item),
+                        onDelete: () => unawaited(_deletePhrase(item)),
                       );
                     },
+                  ),
+                ),
+              if (showPagination)
+                SliverToBoxAdapter(
+                  child: DictionaryPager(
+                    page: safePage,
+                    pageCount: pageCount,
+                    onPrevious: safePage > 0
+                        ? () => setState(() => _dictionaryPage = safePage - 1)
+                        : null,
+                    onNext: safePage < pageCount - 1
+                        ? () => setState(() => _dictionaryPage = safePage + 1)
+                        : null,
                   ),
                 ),
               const SliverToBoxAdapter(
@@ -723,6 +865,60 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
     return height != oldDelegate.height ||
         background != oldDelegate.background ||
         child != oldDelegate.child;
+  }
+}
+
+class DictionaryPager extends StatelessWidget {
+  const DictionaryPager({
+    required this.page,
+    required this.pageCount,
+    required this.onPrevious,
+    required this.onNext,
+  });
+
+  final int page;
+  final int pageCount;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        LinguliaTokens.spaceLg,
+        0,
+        LinguliaTokens.spaceLg,
+        LinguliaTokens.spaceMd,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          IconButton(
+            key: const Key('home_dictionary_page_prev'),
+            tooltip: 'Previous page',
+            onPressed: onPrevious,
+            icon: const Icon(Icons.chevron_left),
+            color: scheme.primary,
+          ),
+          Text(
+            '${page + 1} / $pageCount',
+            key: const Key('home_dictionary_page_label'),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface,
+            ),
+          ),
+          IconButton(
+            key: const Key('home_dictionary_page_next'),
+            tooltip: 'Next page',
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right),
+            color: scheme.primary,
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -818,12 +1014,14 @@ class _DictionaryPhraseCard extends StatelessWidget {
     required this.statusColor,
     required this.statusLabel,
     required this.onSpeak,
+    required this.onDelete,
   });
 
   final VocabularyItem item;
   final Color statusColor;
   final String statusLabel;
   final VoidCallback onSpeak;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -906,6 +1104,12 @@ class _DictionaryPhraseCard extends StatelessWidget {
               backgroundColor: scheme.primary.withValues(alpha: 0.12),
             ),
             icon: Icon(Icons.volume_up_rounded, color: scheme.primary),
+          ),
+          IconButton(
+            key: Key('home_phrase_delete_${item.id}'),
+            tooltip: 'Delete phrase',
+            onPressed: onDelete,
+            icon: Icon(Icons.delete, color: Colors.red.shade400),
           ),
         ],
       ),

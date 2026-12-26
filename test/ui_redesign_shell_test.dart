@@ -69,9 +69,17 @@ void main() {
     expect(find.text('Word of the Day'), findsOneWidget);
     expect(find.text('Daily Review'), findsOneWidget);
     expect(find.text('My Dictionary'), findsOneWidget);
+    expect(find.byKey(const Key('home_quick_add_field')), findsOneWidget);
+    expect(find.byKey(const Key('home_quick_add_button')), findsOneWidget);
+    expect(find.text('Enter a word or phrase'), findsOneWidget);
     expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
-    expect(find.byKey(const Key('home_dictionary_plus')), findsOneWidget);
     expect(find.byKey(const Key('home_filter_all')), findsOneWidget);
+    expect(find.byKey(const Key('home_dictionary_page_next')), findsNothing);
+    expect(find.byKey(const Key('word_of_the_day_speaker')), findsOneWidget);
+    final wordOfTheDay = tester.widget<Text>(
+      find.byKey(const Key('word_of_the_day_phrase')),
+    );
+    expect(wordOfTheDay.textAlign, TextAlign.center);
     expect(find.byKey(const Key('shortcut_dictionary')), findsNothing);
     expect(find.byKey(const Key('shortcut_collections')), findsOneWidget);
     expect(find.byKey(const Key('shortcut_remember')), findsOneWidget);
@@ -221,6 +229,24 @@ void main() {
     expect(find.text('Sign in to see your dictionary'), findsOneWidget);
 
     await tester.enterText(
+      find.byKey(const Key('home_quick_add_field')),
+      'hola',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('home_quick_add_button')));
+    await tester.pump();
+    expect(find.text('Please sign in to add phrases.'), findsOneWidget);
+    expect(find.text('hola'), findsWidgets);
+    expect(find.text('Sign in to see your dictionary'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('home_quick_add_field')), '');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('home_quick_add_button')));
+    await tester.pump();
+    expect(find.text('Sign in to see your dictionary'), findsOneWidget);
+    expect(find.text('No meaning saved'), findsNothing);
+
+    await tester.enterText(
       find.byKey(const Key('home_dictionary_search')),
       'perro',
     );
@@ -237,10 +263,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('My Dictionary'), findsOneWidget);
+    expect(find.byKey(const Key('home_quick_add_field')), findsOneWidget);
     expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
     expect(find.byType(WaveBottomNav), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('home_dictionary_plus')));
+    await tester.tap(find.text('Add').last);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Translate and Add Phrase'), findsOneWidget);
