@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
@@ -91,6 +92,57 @@ void main() {
     );
     expect(languageDisplayName('ES'), 'Spanish');
     expect(languageDisplayName('EN'), 'English');
+    expect(languageDisplayName('en'), 'English');
+  });
+
+  test('Legacy phrases keep a saved languageCode when the list is General', () {
+    final withEnglish = VocabularyItem.fromLegacyPhrase(
+      'de-vino',
+      {
+        'phrase': 'de vino',
+        'language': 'General',
+        'languageCode': 'en',
+        'translation': null,
+      },
+    );
+    expect(withEnglish.languageCode, 'en');
+    expect(withEnglish.gloss, isNull);
+    expect(
+      languageFilterCodesFromPhrases([withEnglish.languageCode, 'General']),
+      ['en'],
+    );
+
+    final generalOnly = VocabularyItem.fromLegacyPhrase(
+      'perro',
+      {
+        'phrase': 'Perro',
+        'language': 'General',
+      },
+    );
+    expect(generalOnly.languageCode, 'General');
+    expect(generalOnly.gloss, isNull);
+
+    final savedMeaning = VocabularyItem.fromLegacyPhrase(
+      'alquiler',
+      {
+        'phrase': 'alquiler',
+        'language': 'General',
+        'translation': 'Hire ',
+      },
+    );
+    expect(savedMeaning.gloss, 'Hire');
+    expect(savedMeaning.languageCode, 'General');
+
+    final spanishList = VocabularyItem.fromLegacyPhrase(
+      'vino',
+      {
+        'phrase': 'una botella de vino',
+        'language': 'ES',
+      },
+      languageCode: 'ES',
+      legacyCollection: 'ESphrases',
+    );
+    expect(spanishList.languageCode, 'ES');
   });
 
   testWidgets('Shortcut labels stay fully visible at iPhone width',

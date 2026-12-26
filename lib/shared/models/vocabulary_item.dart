@@ -5,8 +5,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Maps from legacy phrase docs:
 /// - `phrase` → [surfaceForm]
 /// - `translation` → [gloss]
-/// - `language` / `{CODE}phrases` → [languageCode]
+/// - real `language` / `languageCode` / `{CODE}phrases` → [languageCode]
 /// - `timestamp` → [createdAt]
+///
+/// General is the default collection name. When a phrase is stored in that
+/// list, a separate saved `languageCode` such as `en` is the phrase language.
 class VocabularyItem {
   const VocabularyItem({
     required this.id,
@@ -57,8 +60,12 @@ class VocabularyItem {
       id: id,
       surfaceForm: (data['phrase'] as String?)?.trim() ?? '',
       lemma: data['lemma'] as String?,
-      gloss: data['translation'] as String? ?? data['gloss'] as String?,
-      languageCode: (data['language'] as String?) ?? languageCode,
+      gloss: _savedMeaning(data['translation']) ?? _savedMeaning(data['gloss']),
+      languageCode: resolveLegacyLanguage(
+        storedLanguage: data['language'] as String?,
+        storedLanguageCode: data['languageCode'] as String?,
+        collectionLanguage: languageCode,
+      ),
       collectionIds: (data['collectionIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -176,6 +183,36 @@ class VocabularyItem {
       updatedAt: updatedAt ?? this.updatedAt,
       legacyCollection: legacyCollection ?? this.legacyCollection,
     );
+  }
+
+  /// Picks the phrase language from a legacy document.
+  ///
+  /// Prefers a real language over the General collection bucket, so a phrase
+  /// saved as `language: General` with `languageCode: en` still reports English.
+  static String resolveLegacyLanguage({
+    String? storedLanguage,
+    String? storedLanguageCode,
+    String collectionLanguage = 'General',
+  }) {
+    for (final candidate in [
+      storedLanguage,
+      storedLanguageCode,
+      collectionLanguage,
+    ]) {
+      final value = candidate?.trim() ?? '';
+      if (value.isEmpty) continue;
+      if (value.toLowerCase() == 'general') continue;
+      return value;
+    }
+    final fallback = (storedLanguage ?? storedLanguageCode ?? collectionLanguage)
+        .trim();
+    return fallback.isEmpty ? 'General' : fallback;
+  }
+
+  static String? _savedMeaning(dynamic value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   static DateTime? _readDate(dynamic value) {
