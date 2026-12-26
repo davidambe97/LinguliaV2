@@ -71,6 +71,9 @@ void main() {
     expect(find.text('My Dictionary'), findsOneWidget);
     expect(find.byKey(const Key('home_quick_add_field')), findsOneWidget);
     expect(find.byKey(const Key('home_quick_add_button')), findsOneWidget);
+    expect(find.byTooltip('Add'), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
+    expect(find.byKey(const Key('lingulia_logo')), findsOneWidget);
     expect(find.text('Enter a word or phrase'), findsOneWidget);
     expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
     expect(find.byKey(const Key('home_filter_all')), findsOneWidget);
@@ -348,6 +351,45 @@ void main() {
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getStringList('languageList'), isNull);
+  });
+
+  testWidgets('Tapping outside Home fields dismisses focus', (tester) async {
+    await pumpShell(tester);
+
+    await tester.tap(find.byKey(const Key('home_quick_add_field')));
+    await tester.pump();
+    expect(
+      tester.testTextInput.isVisible ||
+          FocusManager.instance.primaryFocus?.hasFocus == true,
+      isTrue,
+    );
+
+    await tester.tap(find.text('Memorising Made Simple'));
+    await tester.pump();
+    final focused = FocusManager.instance.primaryFocus;
+    expect(focused?.context?.widget, isNot(isA<EditableText>()));
+    expect(find.byKey(const Key('home_quick_add_field')), findsOneWidget);
+    expect(find.text('My Dictionary'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('home_dictionary_search')));
+    await tester.pump();
+    await tester.tap(find.text('Memorising Made Simple'));
+    await tester.pump();
+    expect(find.text('My Dictionary'), findsOneWidget);
+    expect(find.byType(WaveBottomNav), findsOneWidget);
+  });
+
+  testWidgets('Progress shows collection progress without invented counts',
+      (tester) async {
+    await pumpShell(tester, feature: ShellFeature.progress);
+
+    expect(find.text('Progress'), findsWidgets);
+    expect(find.byKey(const Key('progress_collections_heading')), findsOneWidget);
+    expect(
+      find.text('Sign in to see collection progress. Nothing is counted until then.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('mastered'), findsNothing);
   });
 
   testWidgets('Lingulia header uses the brand purple with readable text',

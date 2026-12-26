@@ -48,12 +48,32 @@ class LinguliaStatusChrome extends StatelessWidget {
                 data: MediaQuery.of(context).copyWith(
                   padding: padding.copyWith(top: 0),
                 ),
-                child: child,
+                child: LinguliaDismissFocus(child: child),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Clears text-field focus when the user taps outside the focused field.
+class LinguliaDismissFocus extends StatelessWidget {
+  const LinguliaDismissFocus({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        final focus = FocusManager.instance.primaryFocus;
+        if (focus != null && focus.hasFocus) {
+          focus.unfocus();
+        }
+      },
+      child: child,
     );
   }
 }

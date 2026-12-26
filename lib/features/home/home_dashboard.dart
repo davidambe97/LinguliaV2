@@ -385,11 +385,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     child: Row(
                       children: [
                         Container(
+                          key: const Key('lingulia_logo'),
                           width: 40,
                           height: 40,
                           decoration: BoxDecoration(
                             gradient: LinguliaTokens.brandGradient,
                             borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white,
+                              width: 1.5,
+                            ),
                           ),
                           child: const Icon(
                             Icons.menu_book_rounded,
@@ -642,23 +647,27 @@ class _HomeDashboardState extends State<HomeDashboard> {
                               borderRadius: BorderRadius.circular(
                                 LinguliaTokens.radiusSm,
                               ),
-                              child: InkWell(
-                                key: const Key('home_quick_add_button'),
-                                onTap: _savingQuickAdd
-                                    ? null
-                                    : () => unawaited(_quickAdd()),
-                                borderRadius: BorderRadius.circular(
-                                  LinguliaTokens.radiusSm,
-                                ),
-                                child: const SizedBox(
-                                  width: 72,
-                                  height: 48,
-                                  child: Center(
-                                    child: Text(
-                                      'Add',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
+                              child: Semantics(
+                                button: true,
+                                label: 'Add',
+                                child: Tooltip(
+                                  message: 'Add',
+                                  child: InkWell(
+                                    key: const Key('home_quick_add_button'),
+                                    onTap: _savingQuickAdd
+                                        ? null
+                                        : () => unawaited(_quickAdd()),
+                                    borderRadius: BorderRadius.circular(
+                                      LinguliaTokens.radiusSm,
+                                    ),
+                                    child: const SizedBox(
+                                      width: 72,
+                                      height: 48,
+                                      child: Center(
+                                        child: Icon(
+                                          Icons.arrow_forward_rounded,
+                                          color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ),

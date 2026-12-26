@@ -14,6 +14,7 @@ import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
+import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Authenticated root: Add · Home · Menu with optional in-shell features.
@@ -136,7 +137,7 @@ class _MainShellState extends State<MainShell> {
       openFeature: _openFeature,
       clearFeature: _clearFeature,
       activeFeature: _feature,
-      child: shellBody,
+      child: LinguliaDismissFocus(child: shellBody),
     );
   }
 }
