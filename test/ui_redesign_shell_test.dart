@@ -95,8 +95,8 @@ void main() {
     expect(languageDisplayName('en'), 'English');
   });
 
-  test('Legacy phrases keep a saved languageCode when the list is General', () {
-    final withEnglish = VocabularyItem.fromLegacyPhrase(
+  test('Home language uses phrase text before a stored en code', () {
+    final spanishStoredAsEnglish = VocabularyItem.fromLegacyPhrase(
       'de-vino',
       {
         'phrase': 'de vino',
@@ -105,22 +105,59 @@ void main() {
         'translation': null,
       },
     );
-    expect(withEnglish.languageCode, 'en');
-    expect(withEnglish.gloss, isNull);
+    expect(spanishStoredAsEnglish.languageCode, 'ES');
+    expect(spanishStoredAsEnglish.gloss, isNull);
+    expect(languageDisplayName(spanishStoredAsEnglish.languageCode), 'Spanish');
+
+    final englishPhrase = VocabularyItem.fromLegacyPhrase(
+      'welcome',
+      {
+        'phrase': 'Welcome!',
+        'language': 'General',
+      },
+    );
+    expect(englishPhrase.languageCode, 'EN');
+    expect(englishPhrase.gloss, isNull);
+    expect(languageDisplayName(englishPhrase.languageCode), 'English');
+
+    final uncertain = VocabularyItem.fromLegacyPhrase(
+      'ok',
+      {
+        'phrase': 'ok',
+        'language': 'General',
+      },
+    );
+    expect(uncertain.languageCode, 'General');
+    expect(uncertain.gloss, isNull);
+
+    final uncertainWithStoredCode = VocabularyItem.fromLegacyPhrase(
+      'ok-en',
+      {
+        'phrase': 'ok',
+        'language': 'General',
+        'languageCode': 'en',
+      },
+    );
+    expect(uncertainWithStoredCode.languageCode, 'en');
+
     expect(
-      languageFilterCodesFromPhrases([withEnglish.languageCode, 'General']),
-      ['en'],
+      languageFilterCodesFromPhrases([
+        spanishStoredAsEnglish.languageCode,
+        englishPhrase.languageCode,
+        uncertain.languageCode,
+      ]),
+      ['EN', 'ES'],
     );
 
-    final generalOnly = VocabularyItem.fromLegacyPhrase(
+    final perro = VocabularyItem.fromLegacyPhrase(
       'perro',
       {
         'phrase': 'Perro',
         'language': 'General',
       },
     );
-    expect(generalOnly.languageCode, 'General');
-    expect(generalOnly.gloss, isNull);
+    expect(perro.languageCode, 'ES');
+    expect(perro.gloss, isNull);
 
     final savedMeaning = VocabularyItem.fromLegacyPhrase(
       'alquiler',
@@ -131,18 +168,7 @@ void main() {
       },
     );
     expect(savedMeaning.gloss, 'Hire');
-    expect(savedMeaning.languageCode, 'General');
-
-    final spanishList = VocabularyItem.fromLegacyPhrase(
-      'vino',
-      {
-        'phrase': 'una botella de vino',
-        'language': 'ES',
-      },
-      languageCode: 'ES',
-      legacyCollection: 'ESphrases',
-    );
-    expect(spanishList.languageCode, 'ES');
+    expect(savedMeaning.languageCode, 'ES');
   });
 
   testWidgets('Shortcut labels stay fully visible at iPhone width',

@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:LingoMate/shared/language/phrase_language_detect.dart';
+
 /// Unified vocabulary entry (Phase 2/4 model).
 ///
 /// Maps from legacy phrase docs:
@@ -8,8 +10,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// - real `language` / `languageCode` / `{CODE}phrases` → [languageCode]
 /// - `timestamp` → [createdAt]
 ///
-/// General is the default collection name. When a phrase is stored in that
-/// list, a separate saved `languageCode` such as `en` is the phrase language.
+/// Display language prefers a confident reading of the phrase text. A stored
+/// code such as `en` is used only when that reading is uncertain.
 class VocabularyItem {
   const VocabularyItem({
     required this.id,
@@ -56,15 +58,17 @@ class VocabularyItem {
     String? legacyCollection,
   }) {
     final storedSource = data['source'] as String?;
+    final surfaceForm = (data['phrase'] as String?)?.trim() ?? '';
     return VocabularyItem(
       id: id,
-      surfaceForm: (data['phrase'] as String?)?.trim() ?? '',
+      surfaceForm: surfaceForm,
       lemma: data['lemma'] as String?,
       gloss: _savedMeaning(data['translation']) ?? _savedMeaning(data['gloss']),
       languageCode: resolveLegacyLanguage(
         storedLanguage: data['language'] as String?,
         storedLanguageCode: data['languageCode'] as String?,
         collectionLanguage: languageCode,
+        phrase: surfaceForm,
       ),
       collectionIds: (data['collectionIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
@@ -185,15 +189,20 @@ class VocabularyItem {
     );
   }
 
-  /// Picks the phrase language from a legacy document.
+  /// Picks the phrase language for display and filters.
   ///
-  /// Prefers a real language over the General collection bucket, so a phrase
-  /// saved as `language: General` with `languageCode: en` still reports English.
+  /// A confident reading of [phrase] wins, including when a General-list record
+  /// stored `languageCode: en` for Spanish text. The stored-code mapper is only
+  /// a fallback when detection is uncertain and a real language code exists.
   static String resolveLegacyLanguage({
     String? storedLanguage,
     String? storedLanguageCode,
     String collectionLanguage = 'General',
+    String? phrase,
   }) {
+    final detected = detectPhraseLanguage(phrase ?? '');
+    if (detected != null) return detected;
+
     for (final candidate in [
       storedLanguage,
       storedLanguageCode,
