@@ -29,7 +29,10 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
     try {
       // Step 1: Fetch the data from Firestore
       final querySnapshot = await _phrasesCollection.get();
-      final phrases = querySnapshot.docs;
+      final phrases = querySnapshot.docs.where((doc) {
+        final data = doc.data() as Map<String, dynamic>?;
+        return data == null || data['archived'] != true;
+      }).toList();
 
       // Step 2: Prepare CSV data
       List<List<dynamic>> csvData = [
@@ -74,7 +77,10 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
             return Center(child: CircularProgressIndicator());
           }
 
-          final phrases = snapshot.data!.docs;
+          final phrases = snapshot.data!.docs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>?;
+            return data == null || data['archived'] != true;
+          }).toList();
 
           return Padding(
             padding: const EdgeInsets.all(10.0),

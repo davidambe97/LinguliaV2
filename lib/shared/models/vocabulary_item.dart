@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Unified vocabulary entry (Phase 2 model).
+/// Unified vocabulary entry (Phase 2/4 model).
 ///
 /// Maps from legacy phrase docs:
 /// - `phrase` → [surfaceForm]
@@ -26,7 +26,7 @@ class VocabularyItem {
   /// Display / phrase text (legacy `phrase`).
   final String surfaceForm;
 
-  /// Normalized lemma when available (future Vocabulary Engine).
+  /// Normalized lemma when available.
   final String? lemma;
 
   /// Translation / sense gloss (legacy `translation`).
@@ -52,12 +52,20 @@ class VocabularyItem {
     String languageCode = 'General',
     String? legacyCollection,
   }) {
+    final storedSource = data['source'] as String?;
     return VocabularyItem(
       id: id,
       surfaceForm: (data['phrase'] as String?)?.trim() ?? '',
-      gloss: data['translation'] as String?,
+      lemma: data['lemma'] as String?,
+      gloss: data['translation'] as String? ?? data['gloss'] as String?,
       languageCode: (data['language'] as String?) ?? languageCode,
-      source: VocabularySource.legacyPhrase,
+      collectionIds: (data['collectionIds'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
+      source: storedSource != null
+          ? VocabularySourceX.fromStorage(storedSource)
+          : VocabularySource.legacyPhrase,
       createdAt: _readDate(data['timestamp'] ?? data['createdAt']),
       updatedAt: _readDate(data['updatedAt']),
       legacyCollection: legacyCollection,
@@ -87,12 +95,21 @@ class VocabularyItem {
     );
   }
 
-  /// Proposed `users/{uid}/vocabulary/{id}` shape (not written yet in Phase 2).
-  Map<String, dynamic> toProposedFirestore() {
+  /// Proposed `users/{uid}/vocabulary/{id}` shape.
+  Map<String, dynamic> toProposedFirestore({
+    bool clearGloss = false,
+    bool clearLemma = false,
+  }) {
     return {
       'surfaceForm': surfaceForm,
-      if (lemma != null) 'lemma': lemma,
-      if (gloss != null) 'gloss': gloss,
+      if (lemma != null)
+        'lemma': lemma
+      else if (clearLemma)
+        'lemma': FieldValue.delete(),
+      if (gloss != null)
+        'gloss': gloss
+      else if (clearGloss)
+        'gloss': FieldValue.delete(),
       'languageCode': languageCode,
       'collectionIds': collectionIds,
       'source': source.storageKey,
@@ -105,15 +122,60 @@ class VocabularyItem {
   }
 
   /// Legacy phrase write shape for dual-write period.
-  Map<String, dynamic> toLegacyPhraseFirestore() {
+  ///
+  /// [forUpdate] omits `timestamp` so creation time is preserved; only
+  /// `updatedAt` is refreshed. Cleared gloss/lemma delete stored keys.
+  Map<String, dynamic> toLegacyPhraseFirestore({
+    bool includeArchivedFlag = false,
+    bool forUpdate = false,
+    bool clearGloss = false,
+    bool clearLemma = false,
+  }) {
     return {
       'phrase': surfaceForm,
       'language': languageCode,
-      if (gloss != null) 'translation': gloss,
-      'timestamp': createdAt != null
-          ? createdAt!.millisecondsSinceEpoch
-          : DateTime.now().millisecondsSinceEpoch,
+      if (gloss != null)
+        'translation': gloss
+      else if (clearGloss)
+        'translation': FieldValue.delete(),
+      if (lemma != null)
+        'lemma': lemma
+      else if (clearLemma)
+        'lemma': FieldValue.delete(),
+      'source': source.storageKey,
+      'collectionIds': collectionIds,
+      if (!forUpdate) 'timestamp': FieldValue.serverTimestamp(),
+      if (includeArchivedFlag) 'archived': false,
+      'updatedAt': FieldValue.serverTimestamp(),
     };
+  }
+
+  VocabularyItem copyWith({
+    String? id,
+    String? surfaceForm,
+    String? lemma,
+    String? gloss,
+    String? languageCode,
+    List<String>? collectionIds,
+    VocabularySource? source,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    String? legacyCollection,
+    bool clearGloss = false,
+    bool clearLemma = false,
+  }) {
+    return VocabularyItem(
+      id: id ?? this.id,
+      surfaceForm: surfaceForm ?? this.surfaceForm,
+      lemma: clearLemma ? null : (lemma ?? this.lemma),
+      gloss: clearGloss ? null : (gloss ?? this.gloss),
+      languageCode: languageCode ?? this.languageCode,
+      collectionIds: collectionIds ?? this.collectionIds,
+      source: source ?? this.source,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      legacyCollection: legacyCollection ?? this.legacyCollection,
+    );
   }
 
   static DateTime? _readDate(dynamic value) {

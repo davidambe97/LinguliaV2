@@ -8,7 +8,11 @@ class FirebaseService {
   Future<List<String>> getPhrases(String userID) async {
     try {
       final snapshot = await _firestore.collection('users/$userID/phrases').get();
-      return snapshot.docs.map((doc) => doc['phrase'] as String).toList();
+      return snapshot.docs
+          .where((doc) => doc.data()['archived'] != true)
+          .map((doc) => doc['phrase'] as String)
+          .where((phrase) => phrase.trim().isNotEmpty)
+          .toList();
     } catch (e) {
       print("Error fetching phrases: $e");
       return [];
