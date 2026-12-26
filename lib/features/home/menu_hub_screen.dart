@@ -14,7 +14,7 @@ class MenuHubScreen extends StatelessWidget {
     _MenuItem(
       feature: ShellFeature.dictionary,
       icon: Icons.menu_book_rounded,
-      subtitle: 'Phrase list & language chips',
+      subtitle: 'All saved phrases with language filters',
     ),
     _MenuItem(
       feature: ShellFeature.collections,

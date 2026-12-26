@@ -27,6 +27,7 @@ import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/app/app_globals.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
 /// Root MaterialApp wired to Cosmic/Aurora [themeController].
@@ -117,6 +118,11 @@ class LinguliaApp extends StatelessWidget {
           theme: themeController.lightTheme,
           darkTheme: themeController.darkTheme,
           themeMode: themeController.mode,
+          builder: (context, child) {
+            return LinguliaStatusChrome(
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
           home: home,
           routes: {
             WelcomeScreen.id: (context) =>

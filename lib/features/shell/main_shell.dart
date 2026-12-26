@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/home/collections_screen.dart';
+import 'package:LingoMate/features/home/dictionary_screen.dart';
 import 'package:LingoMate/features/home/home_dashboard.dart';
-import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/features/home/menu_hub_screen.dart';
 import 'package:LingoMate/features/home/progress_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
@@ -14,6 +14,7 @@ import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
+import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Authenticated root: Add · Home · Menu with optional in-shell features.
@@ -65,7 +66,7 @@ class _MainShellState extends State<MainShell> {
   Widget _featurePage(ShellFeature feature) {
     switch (feature) {
       case ShellFeature.dictionary:
-        return const HomeScreen(embeddedInShell: true);
+        return const DictionaryScreen();
       case ShellFeature.collections:
         return const CollectionsScreen();
       case ShellFeature.remember:
@@ -136,7 +137,7 @@ class _MainShellState extends State<MainShell> {
       openFeature: _openFeature,
       clearFeature: _clearFeature,
       activeFeature: _feature,
-      child: shellBody,
+      child: LinguliaDismissFocus(child: shellBody),
     );
   }
 }

@@ -1,12 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:LingoMate/shared/language/phrase_language_detect.dart';
+
 /// Unified vocabulary entry (Phase 2/4 model).
 ///
 /// Maps from legacy phrase docs:
 /// - `phrase` → [surfaceForm]
 /// - `translation` → [gloss]
-/// - `language` / `{CODE}phrases` → [languageCode]
+/// - real `language` / `languageCode` / `{CODE}phrases` → [languageCode]
 /// - `timestamp` → [createdAt]
+///
+/// Display language prefers a confident reading of the phrase text. A stored
+/// code such as `en` is used only when that reading is uncertain.
 class VocabularyItem {
   const VocabularyItem({
     required this.id,
@@ -53,12 +58,18 @@ class VocabularyItem {
     String? legacyCollection,
   }) {
     final storedSource = data['source'] as String?;
+    final surfaceForm = (data['phrase'] as String?)?.trim() ?? '';
     return VocabularyItem(
       id: id,
-      surfaceForm: (data['phrase'] as String?)?.trim() ?? '',
+      surfaceForm: surfaceForm,
       lemma: data['lemma'] as String?,
-      gloss: data['translation'] as String? ?? data['gloss'] as String?,
-      languageCode: (data['language'] as String?) ?? languageCode,
+      gloss: _savedMeaning(data['translation']) ?? _savedMeaning(data['gloss']),
+      languageCode: resolveLegacyLanguage(
+        storedLanguage: data['language'] as String?,
+        storedLanguageCode: data['languageCode'] as String?,
+        collectionLanguage: languageCode,
+        phrase: surfaceForm,
+      ),
       collectionIds: (data['collectionIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -176,6 +187,41 @@ class VocabularyItem {
       updatedAt: updatedAt ?? this.updatedAt,
       legacyCollection: legacyCollection ?? this.legacyCollection,
     );
+  }
+
+  /// Picks the phrase language for display and filters.
+  ///
+  /// A confident reading of [phrase] wins, including when a General-list record
+  /// stored `languageCode: en` for Spanish text. The stored-code mapper is only
+  /// a fallback when detection is uncertain and a real language code exists.
+  static String resolveLegacyLanguage({
+    String? storedLanguage,
+    String? storedLanguageCode,
+    String collectionLanguage = 'General',
+    String? phrase,
+  }) {
+    final detected = detectPhraseLanguage(phrase ?? '');
+    if (detected != null) return detected;
+
+    for (final candidate in [
+      storedLanguage,
+      storedLanguageCode,
+      collectionLanguage,
+    ]) {
+      final value = candidate?.trim() ?? '';
+      if (value.isEmpty) continue;
+      if (value.toLowerCase() == 'general') continue;
+      return value;
+    }
+    final fallback = (storedLanguage ?? storedLanguageCode ?? collectionLanguage)
+        .trim();
+    return fallback.isEmpty ? 'General' : fallback;
+  }
+
+  static String? _savedMeaning(dynamic value) {
+    if (value is! String) return null;
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
   }
 
   static DateTime? _readDate(dynamic value) {
