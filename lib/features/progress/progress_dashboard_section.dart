@@ -131,7 +131,7 @@ class ProgressDashboardSectionState extends State<ProgressDashboardSection>
                   ? 'Sign in to see live vocabulary and mastery counts.'
                   : _summary.unavailable
                       ? 'Progress data is temporarily unavailable. Pull to refresh.'
-                      : 'Counts from your vocabulary lists and mastery records. Retention scheduling arrives later.',
+                      : 'Counts from your vocabulary lists and mastery records. Use Retention below to review due words.',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: colors.mutedText,
                   ),
