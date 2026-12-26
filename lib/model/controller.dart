@@ -1,5 +1,5 @@
-// import '../UI/Services/firebaseService.dart';
-// import '../UI/Services/notificationService.dart';
+// import 'package:LingoMate/features/services/firebase_service.dart';
+// import 'package:LingoMate/features/services/notification_service.dart';
 //
 // class PhraseNotifier {
 //   final FirebaseService _firestoreService;

@@ -1,4 +1,7 @@
 {
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "flutter": {
     "platforms": {
       "android": {
@@ -21,7 +24,8 @@
           "projectId": "central-octane-440120-e8",
           "configurations": {
             "android": "1:903750963518:android:8f3a6d3f9083ae08ce5c6f",
-            "ios": "1:903750963518:ios:d3e6d290795ab944ce5c6f"
+            "ios": "1:903750963518:ios:d3e6d290795ab944ce5c6f",
+            "web": "1:903750963518:web:434750d5fd00ecface5c6f"
           }
         }
       }
