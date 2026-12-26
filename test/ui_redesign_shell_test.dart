@@ -66,8 +66,16 @@ void main() {
     expect(find.text('Memorising Made Simple'), findsOneWidget);
     expect(find.text('Word of the Day'), findsOneWidget);
     expect(find.text('Daily Review'), findsOneWidget);
-    expect(find.byKey(const Key('shortcut_dictionary')), findsOneWidget);
+    expect(find.text('My Dictionary'), findsOneWidget);
+    expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
+    expect(find.byKey(const Key('home_dictionary_plus')), findsOneWidget);
+    expect(find.byKey(const Key('home_filter_all')), findsOneWidget);
+    expect(find.byKey(const Key('shortcut_dictionary')), findsNothing);
+    expect(find.byKey(const Key('shortcut_collections')), findsOneWidget);
+    expect(find.byKey(const Key('shortcut_remember')), findsOneWidget);
     expect(find.byKey(const Key('shortcut_games')), findsOneWidget);
+    expect(find.byKey(const Key('shortcut_ai')), findsOneWidget);
+    expect(find.byKey(const Key('shortcut_progress')), findsNothing);
   });
 
   testWidgets('Add and Menu tabs switch without Material NavigationBar',
@@ -99,6 +107,38 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Memorising Made Simple'), findsOneWidget);
+  });
+
+  testWidgets('Home dictionary search plus and collapse stay usable',
+      (tester) async {
+    await pumpShell(tester);
+
+    expect(find.text('Sign in to see your dictionary'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('home_dictionary_search')),
+      'perro',
+    );
+    await tester.pump();
+    expect(find.text('perro'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('home_filter_all')));
+    await tester.pump();
+
+    await tester.drag(
+      find.byKey(const Key('home_scroll_view')),
+      const Offset(0, -280),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('My Dictionary'), findsOneWidget);
+    expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
+    expect(find.byType(WaveBottomNav), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('home_dictionary_plus')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Translate and Add Phrase'), findsOneWidget);
   });
 
   testWidgets('Games Hub feature keeps wave bottom nav', (tester) async {

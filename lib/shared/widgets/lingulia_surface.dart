@@ -50,6 +50,52 @@ class LinguliaSurface extends StatelessWidget {
   }
 }
 
+/// Compact icon-over-label shortcut used in the Home horizontal row.
+class CompactShortcutTile extends StatelessWidget {
+  const CompactShortcutTile({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final accent = color ?? scheme.primary;
+
+    return LinguliaSurface(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+        horizontal: LinguliaTokens.spaceSm,
+        vertical: LinguliaTokens.spaceMd,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: accent, size: 26),
+          const SizedBox(height: LinguliaTokens.spaceSm),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Two-column shortcut tile for the Home dashboard grid.
 class ShortcutTile extends StatelessWidget {
   const ShortcutTile({

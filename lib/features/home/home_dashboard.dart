@@ -1,16 +1,27 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
+import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
+import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/shared/models/mastery.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-/// Redesign Home: brand header, Word of the Day, Daily Review, shortcut grid.
+/// Unified Home: collapsing dashboard + Dictionary as the everyday surface.
 class HomeDashboard extends StatefulWidget {
   const HomeDashboard({super.key});
 
@@ -19,13 +30,49 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
+  static const _allFilter = 'All';
+
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
   int? _dueCount;
   bool _loadingDue = true;
+
+  VocabularyEngine? _vocabularyEngine;
+  DefaultProgressEngine? _progressEngine;
+  final List<StreamSubscription<List<VocabularyItem>>> _vocabSubs = [];
+  StreamSubscription<List<Mastery>>? _masterySub;
+
+  List<VocabCollection> _collections = const [];
+  final Map<String, List<VocabularyItem>> _itemsByLanguage = {};
+  Map<String, Mastery> _masteryById = {};
+  String _languageFilter = _allFilter;
+  String _searchQuery = '';
+  bool _loadingDictionary = true;
+  String? _dictionaryError;
+
+  VocabularyEngine get _vocabulary =>
+      _vocabularyEngine ??= DefaultVocabularyEngine();
+
+  DefaultProgressEngine get _progress =>
+      _progressEngine ??= DefaultProgressEngine();
 
   @override
   void initState() {
     super.initState();
     _loadDue();
+    _bindDictionary();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _scrollController.dispose();
+    for (final sub in _vocabSubs) {
+      unawaited(sub.cancel());
+    }
+    unawaited(_masterySub?.cancel());
+    super.dispose();
   }
 
   bool get _signedIn {
@@ -67,18 +114,173 @@ class _HomeDashboardState extends State<HomeDashboard> {
     }
   }
 
+  Future<void> _bindDictionary() async {
+    if (!_signedIn) {
+      if (mounted) {
+        setState(() {
+          _collections = const [];
+          _itemsByLanguage.clear();
+          _masteryById = {};
+          _loadingDictionary = false;
+          _dictionaryError = null;
+        });
+      }
+      return;
+    }
+
+    setState(() {
+      _loadingDictionary = true;
+      _dictionaryError = null;
+    });
+
+    try {
+      final collections = await _vocabulary.listCollections();
+      if (!mounted) return;
+
+      for (final sub in _vocabSubs) {
+        unawaited(sub.cancel());
+      }
+      _vocabSubs.clear();
+      _itemsByLanguage.clear();
+
+      _collections = collections;
+      if (_languageFilter != _allFilter &&
+          !_collections.any(
+            (c) => languageCodesMatch(
+              c.languageCode ?? c.name,
+              _languageFilter,
+            ),
+          )) {
+        _languageFilter = _allFilter;
+      }
+
+      for (final collection in collections) {
+        final code = collection.languageCode ?? collection.name;
+        _vocabSubs.add(
+          _vocabulary.watchLanguage(code).listen(
+            (items) {
+              if (!mounted) return;
+              setState(() {
+                _itemsByLanguage[code] = items;
+                _loadingDictionary = false;
+              });
+            },
+            onError: (_) {
+              if (!mounted) return;
+              setState(() {
+                _dictionaryError = 'Could not load saved phrases.';
+                _loadingDictionary = false;
+              });
+            },
+          ),
+        );
+      }
+
+      await _masterySub?.cancel();
+      try {
+        _masterySub = _progress.watchMastery().listen((records) {
+          if (!mounted) return;
+          setState(() {
+            _masteryById = {
+              for (final record in records) record.vocabularyId: record,
+            };
+          });
+        });
+      } catch (_) {
+        // Mastery is optional for dictionary cards; saved phrases still show.
+      }
+
+      if (collections.isEmpty && mounted) {
+        setState(() => _loadingDictionary = false);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _dictionaryError = 'Could not load saved phrases.';
+        _loadingDictionary = false;
+      });
+    }
+  }
+
   void _open(ShellFeature feature) {
     MainShellScope.of(context).openFeature(feature);
+  }
+
+  void _openAdd() {
+    MainShellScope.of(context).selectTab(0);
+  }
+
+  List<VocabularyItem> get _allItems {
+    final seen = <String>{};
+    final items = <VocabularyItem>[];
+    for (final entry in _itemsByLanguage.entries) {
+      for (final item in entry.value) {
+        final key = '${item.languageCode}::${item.id}';
+        if (seen.add(key)) items.add(item);
+      }
+    }
+    items.sort((a, b) {
+      final aTime = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final byTime = bTime.compareTo(aTime);
+      if (byTime != 0) return byTime;
+      return a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase());
+    });
+    return items;
+  }
+
+  List<VocabularyItem> get _visibleItems {
+    final needle = _searchQuery.trim().toLowerCase();
+    return _allItems.where((item) {
+      if (_languageFilter != _allFilter &&
+          !languageCodesMatch(item.languageCode, _languageFilter)) {
+        return false;
+      }
+      if (needle.isEmpty) return true;
+      final hay = [
+        item.surfaceForm,
+        item.gloss ?? '',
+        item.lemma ?? '',
+        languageDisplayName(item.languageCode),
+      ].join(' ').toLowerCase();
+      return hay.contains(needle);
+    }).toList();
+  }
+
+  Color _statusColor(VocabularyItem item, LinguliaColors colors) {
+    final mastery = _masteryById[item.id];
+    if (mastery == null) return colors.success;
+    final due = mastery.nextReviewAt == null ||
+        !mastery.nextReviewAt!.isAfter(DateTime.now());
+    if (due) return const Color(0xFFF59E0B);
+    final stage = MasteryStageX.fromLevel(mastery.level);
+    if (stage.index >= MasteryStage.known.index) return colors.success;
+    return Theme.of(context).colorScheme.primary;
+  }
+
+  String _statusLabel(VocabularyItem item) {
+    final mastery = _masteryById[item.id];
+    if (mastery == null) return 'Saved';
+    final due = mastery.nextReviewAt == null ||
+        !mastery.nextReviewAt!.isAfter(DateTime.now());
+    final stage = MasteryStageX.fromLevel(mastery.level).label;
+    return due ? '$stage · due for review' : stage;
+  }
+
+  void _speak(VocabularyItem item) {
+    speakPhrase(item.surfaceForm, speechLocaleFor(item.languageCode));
+    if (!kIsWeb && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Speech playback is available on web.')),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
-    final width = MediaQuery.sizeOf(context).width;
-    final crossAxisCount = width >= 900 ? 3 : 2;
-    // Taller tiles on phones so subtitle + icon fit without RenderFlex overflow.
-    final childAspect = width >= 900 ? 1.35 : (width >= 600 ? 1.15 : 0.92);
+    final items = _visibleItems;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -86,75 +288,90 @@ class _HomeDashboardState extends State<HomeDashboard> {
         child: SafeArea(
           bottom: false,
           child: CustomScrollView(
+            key: const Key('home_scroll_view'),
+            controller: _scrollController,
             slivers: [
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _PinnedHeaderDelegate(
+                  height: 72,
+                  background: colors.gradientTop,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LinguliaTokens.spaceLg,
+                      4,
+                      LinguliaTokens.spaceSm,
+                      4,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            gradient: LinguliaTokens.brandGradient,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.menu_book_rounded,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: LinguliaTokens.spaceMd),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'Lingulia',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: scheme.onSurface,
+                                    ),
+                              ),
+                              Text(
+                                'Memorising Made Simple',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: colors.mutedText),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Settings',
+                          onPressed: () => _open(ShellFeature.settings),
+                          icon: const Icon(Icons.settings_outlined),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(
                     LinguliaTokens.spaceLg,
-                    LinguliaTokens.spaceMd,
-                    LinguliaTokens.spaceLg,
                     LinguliaTokens.spaceSm,
+                    LinguliaTokens.spaceLg,
+                    LinguliaTokens.spaceMd,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              gradient: LinguliaTokens.brandGradient,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(
-                              Icons.language,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(width: LinguliaTokens.spaceMd),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Lingulia',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .headlineSmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: scheme.onSurface,
-                                      ),
-                                ),
-                                Text(
-                                  'Memorising Made Simple',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(color: colors.mutedText),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Settings',
-                            onPressed: () => _open(ShellFeature.settings),
-                            icon: const Icon(Icons.settings_outlined),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: LinguliaTokens.spaceLg),
-                      Text(
-                        'Word of the Day',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      const SizedBox(height: LinguliaTokens.spaceSm),
                       const WordOfTheDayCard(),
-                      const SizedBox(height: LinguliaTokens.spaceLg),
+                      const SizedBox(height: LinguliaTokens.spaceMd),
                       LinguliaSurface(
+                        key: const Key('daily_review_button'),
                         onTap: () => _open(ShellFeature.remember),
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
@@ -166,10 +383,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(
-                              Icons.psychology_alt_rounded,
-                              color: Colors.white,
-                              size: 36,
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: const BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                Icons.check_rounded,
+                                color: scheme.primary,
+                              ),
                             ),
                             const SizedBox(width: LinguliaTokens.spaceMd),
                             Expanded(
@@ -194,7 +418,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                             ? 'Open Remember to review your phrases.'
                                             : _dueCount == 0
                                                 ? 'Nothing due right now — keep exploring.'
-                                                : '$_dueCount word${_dueCount == 1 ? '' : 's'} due for review.',
+                                                : '$_dueCount word${_dueCount == 1 ? '' : 's'} due for review',
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodySmall
@@ -214,86 +438,479 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: LinguliaTokens.spaceLg),
-                      Text(
-                        'Shortcuts',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                      const SizedBox(height: LinguliaTokens.spaceMd),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: CompactShortcutTile(
+                              key: const Key('shortcut_collections'),
+                              icon: Icons.layers_outlined,
+                              label: 'Collections',
+                              onTap: () => _open(ShellFeature.collections),
                             ),
+                          ),
+                          const SizedBox(width: LinguliaTokens.spaceSm),
+                          Expanded(
+                            child: CompactShortcutTile(
+                              key: const Key('shortcut_remember'),
+                              icon: Icons.psychology_outlined,
+                              label: 'Remember',
+                              color: LinguliaTokens.brandAccent,
+                              onTap: () => _open(ShellFeature.remember),
+                            ),
+                          ),
+                          const SizedBox(width: LinguliaTokens.spaceSm),
+                          Expanded(
+                            child: CompactShortcutTile(
+                              key: const Key('shortcut_games'),
+                              icon: Icons.sports_esports_outlined,
+                              label: 'Games',
+                              color: LinguliaTokens.brandSecondary,
+                              onTap: () => _open(ShellFeature.gamesHub),
+                            ),
+                          ),
+                          const SizedBox(width: LinguliaTokens.spaceSm),
+                          Expanded(
+                            child: CompactShortcutTile(
+                              key: const Key('shortcut_ai'),
+                              icon: Icons.auto_awesome,
+                              label: 'AI Practice',
+                              color: LinguliaTokens.brandAccent,
+                              onTap: () => _open(ShellFeature.aiPractice),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: LinguliaTokens.spaceSm),
                     ],
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: LinguliaTokens.spaceLg,
-                ),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: crossAxisCount,
-                    mainAxisSpacing: LinguliaTokens.spaceMd,
-                    crossAxisSpacing: LinguliaTokens.spaceMd,
-                    childAspectRatio: childAspect,
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _PinnedHeaderDelegate(
+                  height: 168,
+                  background: colors.gradientBottom,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      LinguliaTokens.spaceLg,
+                      LinguliaTokens.spaceSm,
+                      LinguliaTokens.spaceLg,
+                      LinguliaTokens.spaceSm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'My Dictionary',
+                          style:
+                              Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceSm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                key: const Key('home_dictionary_search'),
+                                controller: _searchController,
+                                onChanged: (value) {
+                                  setState(() => _searchQuery = value);
+                                },
+                                decoration: InputDecoration(
+                                  hintText: 'Search your phrases',
+                                  prefixIcon: const Icon(
+                                    Icons.search,
+                                    color: Colors.white,
+                                  ),
+                                  hintStyle: const TextStyle(
+                                    color: Colors.white70,
+                                  ),
+                                  filled: true,
+                                  fillColor: scheme.primary,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: LinguliaTokens.spaceMd,
+                                    vertical: 12,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      LinguliaTokens.radiusPill,
+                                    ),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      LinguliaTokens.radiusPill,
+                                    ),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      LinguliaTokens.radiusPill,
+                                    ),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                                style: const TextStyle(color: Colors.white),
+                                cursorColor: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(width: LinguliaTokens.spaceSm),
+                            Material(
+                              color: scheme.primary,
+                              borderRadius: BorderRadius.circular(
+                                LinguliaTokens.radiusSm,
+                              ),
+                              child: InkWell(
+                                key: const Key('home_dictionary_plus'),
+                                onTap: _openAdd,
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusSm,
+                                ),
+                                child: const SizedBox(
+                                  width: 48,
+                                  height: 48,
+                                  child: Icon(Icons.add, color: Colors.white),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: LinguliaTokens.spaceSm),
+                        SizedBox(
+                          height: 40,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            children: [
+                              _FilterChip(
+                                key: const Key('home_filter_all'),
+                                label: 'All',
+                                selected: _languageFilter == _allFilter,
+                                onTap: () => setState(
+                                  () => _languageFilter = _allFilter,
+                                ),
+                              ),
+                              for (final collection in _collections)
+                                _FilterChip(
+                                  key: Key(
+                                    'home_filter_${collection.languageCode ?? collection.name}',
+                                  ),
+                                  label: languageDisplayName(
+                                    collection.languageCode ?? collection.name,
+                                  ),
+                                  selected: languageCodesMatch(
+                                    _languageFilter,
+                                    collection.languageCode ?? collection.name,
+                                  ),
+                                  onTap: () => setState(() {
+                                    _languageFilter =
+                                        collection.languageCode ??
+                                            collection.name;
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  delegate: SliverChildListDelegate([
-                    ShortcutTile(
-                      key: const Key('shortcut_dictionary'),
-                      icon: Icons.menu_book_rounded,
-                      label: 'Dictionary',
-                      subtitle: 'Browse your phrases',
-                      onTap: () => _open(ShellFeature.dictionary),
-                    ),
-                    ShortcutTile(
-                      key: const Key('shortcut_collections'),
-                      icon: Icons.folder_special_outlined,
-                      label: 'Collections',
-                      subtitle: 'Language lists',
-                      onTap: () => _open(ShellFeature.collections),
-                      color: LinguliaTokens.brandSecondary,
-                    ),
-                    ShortcutTile(
-                      key: const Key('shortcut_remember'),
-                      icon: Icons.psychology_outlined,
-                      label: 'Remember',
-                      subtitle: 'Spaced review',
-                      onTap: () => _open(ShellFeature.remember),
-                      color: LinguliaTokens.brandAccent,
-                    ),
-                    ShortcutTile(
-                      key: const Key('shortcut_games'),
-                      icon: Icons.sports_esports_outlined,
-                      label: 'Games Hub',
-                      subtitle: 'Hangman & Sudoku',
-                      onTap: () => _open(ShellFeature.gamesHub),
-                      color: LinguliaTokens.brandSecondary,
-                    ),
-                    ShortcutTile(
-                      key: const Key('shortcut_ai'),
-                      icon: Icons.auto_awesome,
-                      label: 'AI Practice',
-                      subtitle: 'Linked sentences',
-                      onTap: () => _open(ShellFeature.aiPractice),
-                      color: LinguliaTokens.brandAccent,
-                    ),
-                    ShortcutTile(
-                      key: const Key('shortcut_progress'),
-                      icon: Icons.insights_outlined,
-                      label: 'Progress',
-                      subtitle: 'Mastery overview',
-                      onTap: () => _open(ShellFeature.progress),
-                      color: LinguliaTokens.brandSuccess,
-                    ),
-                  ]),
                 ),
               ),
+              if (!_signedIn)
+                SliverToBoxAdapter(
+                  child: _DictionaryEmptyState(
+                    icon: Icons.lock_outline,
+                    title: 'Sign in to see your dictionary',
+                    subtitle:
+                        'Saved phrases appear here after you sign in. Nothing is shown until then.',
+                  ),
+                )
+              else if (_loadingDictionary)
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(LinguliaTokens.spaceXl),
+                    child: Center(child: CircularProgressIndicator()),
+                  ),
+                )
+              else if (_dictionaryError != null)
+                SliverToBoxAdapter(
+                  child: _DictionaryEmptyState(
+                    icon: Icons.error_outline,
+                    title: _dictionaryError!,
+                    subtitle: 'Pull to refresh is not required — reopen Home.',
+                  ),
+                )
+              else if (_allItems.isEmpty)
+                const SliverToBoxAdapter(
+                  child: _DictionaryEmptyState(
+                    icon: Icons.menu_book_outlined,
+                    title: 'No saved phrases yet',
+                    subtitle: 'Add a phrase to start your dictionary.',
+                  ),
+                )
+              else if (items.isEmpty)
+                SliverToBoxAdapter(
+                  child: _DictionaryEmptyState(
+                    icon: Icons.search_off,
+                    title: 'No phrases match',
+                    subtitle: _searchQuery.trim().isEmpty
+                        ? 'No saved phrases in this language yet.'
+                        : 'Try a different search or language filter.',
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    LinguliaTokens.spaceLg,
+                    0,
+                    LinguliaTokens.spaceLg,
+                    LinguliaTokens.spaceXl,
+                  ),
+                  sliver: SliverList.separated(
+                    itemCount: items.length,
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(height: LinguliaTokens.spaceSm),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return _DictionaryPhraseCard(
+                        item: item,
+                        statusColor: _statusColor(item, colors),
+                        statusLabel: _statusLabel(item),
+                        onSpeak: () => _speak(item),
+                      );
+                    },
+                  ),
+                ),
               const SliverToBoxAdapter(
-                child: SizedBox(height: LinguliaTokens.spaceXl),
+                child: SizedBox(height: 96),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
+  _PinnedHeaderDelegate({
+    required this.height,
+    required this.child,
+    required this.background,
+  });
+
+  final double height;
+  final Widget child;
+  final Color background;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return ColoredBox(
+      color: background,
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedHeaderDelegate oldDelegate) {
+    return height != oldDelegate.height ||
+        background != oldDelegate.background ||
+        child != oldDelegate.child;
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: LinguliaTokens.spaceSm),
+      child: Material(
+        color: selected
+            ? scheme.primary
+            : scheme.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : scheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DictionaryEmptyState extends StatelessWidget {
+  const _DictionaryEmptyState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = linguliaColorsOf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        LinguliaTokens.spaceLg,
+        LinguliaTokens.spaceLg,
+        LinguliaTokens.spaceLg,
+        LinguliaTokens.spaceXl,
+      ),
+      child: LinguliaSurface(
+        child: Column(
+          children: [
+            Icon(icon, size: 36, color: colors.mutedText),
+            const SizedBox(height: LinguliaTokens.spaceSm),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              subtitle,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: colors.mutedText),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DictionaryPhraseCard extends StatelessWidget {
+  const _DictionaryPhraseCard({
+    required this.item,
+    required this.statusColor,
+    required this.statusLabel,
+    required this.onSpeak,
+  });
+
+  final VocabularyItem item;
+  final Color statusColor;
+  final String statusLabel;
+  final VoidCallback onSpeak;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final colors = linguliaColorsOf(context);
+    final meaning = (item.gloss ?? '').trim();
+
+    return LinguliaSurface(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(
+                      LinguliaTokens.radiusPill,
+                    ),
+                  ),
+                  child: Text(
+                    languageDisplayName(item.languageCode),
+                    style: TextStyle(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Tooltip(
+                      message: statusLabel,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        item.surfaceForm,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsets.only(left: 18),
+                  child: Text(
+                    meaning.isEmpty ? 'No meaning saved' : meaning,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.mutedText,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: Key('home_phrase_speaker_${item.id}'),
+            tooltip: 'Play phrase',
+            onPressed: onSpeak,
+            style: IconButton.styleFrom(
+              backgroundColor: scheme.primary.withValues(alpha: 0.12),
+            ),
+            icon: Icon(Icons.volume_up_rounded, color: scheme.primary),
+          ),
+        ],
       ),
     );
   }
@@ -327,23 +944,23 @@ class WordOfTheDayCard extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.wb_sunny_outlined, color: Colors.white, size: 18),
+                  const Icon(Icons.auto_awesome, color: Colors.white, size: 18),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Today’s pick from your phrases',
+                      'Word of the Day',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             color: Colors.white,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w700,
                           ),
                     ),
                   ),
                 ],
               ),
             ),
-            RandomPhraseWidget(compact: true),
+            const RandomPhraseWidget(compact: true),
           ],
         ),
       ),

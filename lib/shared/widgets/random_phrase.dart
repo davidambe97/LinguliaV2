@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 
+import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class RandomPhraseWidget extends StatefulWidget {
@@ -18,9 +20,20 @@ class RandomPhraseWidget extends StatefulWidget {
 
 class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   String _randomPhrase = 'Loading...';
+  String _randomLanguage = 'General';
   Timer? _timer;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   late CollectionReference _phrasesCollection;
+
+  static const _placeholderPhrases = {
+    'Loading...',
+    'Add a phrase to get started',
+    'No phrases available',
+    'Error fetching phrase',
+    'No phrase found',
+  };
+
+  bool get _hasSavedPhrase => !_placeholderPhrases.contains(_randomPhrase);
 
   @override
   void initState() {
@@ -67,8 +80,10 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
 
         var randomDoc = activeDocs[randomIndex];
         if (mounted) {
+          final data = randomDoc.data() as Map<String, dynamic>?;
           setState(() {
-            _randomPhrase = randomDoc['phrase'] ?? 'No phrase found';
+            _randomPhrase = data?['phrase'] ?? 'No phrase found';
+            _randomLanguage = (data?['language'] as String?) ?? 'General';
           });
         }
       } else {
@@ -111,18 +126,44 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
           )
         : Text(
             _randomPhrase,
-            textAlign: TextAlign.center,
+            textAlign: widget.compact ? TextAlign.start : TextAlign.center,
             style: TextStyle(
-              fontSize: widget.compact ? 20 : 18,
+              fontSize: widget.compact ? 26 : 18,
               color: widget.compact ? scheme.onSurface : Colors.white,
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
             ),
           );
 
     if (widget.compact) {
       return Padding(
-        padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
-        child: body,
+        padding: const EdgeInsets.fromLTRB(
+          LinguliaTokens.spaceMd,
+          LinguliaTokens.spaceMd,
+          LinguliaTokens.spaceSm,
+          LinguliaTokens.spaceMd,
+        ),
+        child: Row(
+          children: [
+            Expanded(child: body),
+            IconButton(
+              key: const Key('word_of_the_day_speaker'),
+              tooltip: 'Play phrase',
+              onPressed: _hasSavedPhrase
+                  ? () => speakPhrase(
+                        _randomPhrase,
+                        speechLocaleFor(_randomLanguage),
+                      )
+                  : null,
+              style: IconButton.styleFrom(
+                backgroundColor: scheme.primary.withValues(alpha: 0.12),
+              ),
+              icon: Icon(
+                Icons.volume_up_rounded,
+                color: scheme.primary,
+              ),
+            ),
+          ],
+        ),
       );
     }
 
