@@ -296,4 +296,71 @@ void main() {
     expect(find.text('Dictionary'), findsWidgets);
     expect(find.text('Games Hub'), findsWidgets);
   });
+
+  testWidgets('Menu Dictionary shows a table and All filter', (tester) async {
+    await pumpShell(tester);
+
+    await tester.tap(find.text('Menu').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('All saved phrases with language filters'), findsOneWidget);
+
+    await tester.tap(find.text('Dictionary'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.byKey(const Key('dictionary_filter_all')), findsOneWidget);
+    expect(find.byKey(const Key('dictionary_table_header')), findsOneWidget);
+    expect(find.text('Phrase'), findsOneWidget);
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('Meaning'), findsOneWidget);
+    expect(
+      find.text('Sign in to see your saved phrases. Nothing is shown until then.'),
+      findsOneWidget,
+    );
+    expect(find.text('Enter your phrase'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('dictionary_filter_all')));
+    await tester.pump();
+    expect(find.byKey(const Key('dictionary_filter_all')), findsOneWidget);
+  });
+
+  testWidgets('Collections keeps the list and offers create', (tester) async {
+    await pumpShell(tester, feature: ShellFeature.collections);
+
+    expect(find.text('Collections'), findsWidgets);
+    expect(find.text('General'), findsWidgets);
+    expect(find.byKey(const Key('collections_create_cta')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('collections_create_cta')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Create collection'), findsWidgets);
+
+    await tester.enterText(
+      find.byKey(const Key('collections_create_code_field')),
+      'FR',
+    );
+    await tester.tap(find.byKey(const Key('collections_create_confirm')));
+    await tester.pump();
+    expect(find.text('Please sign in to create a collection.'), findsOneWidget);
+    expect(find.text('FR'), findsWidgets);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('languageList'), isNull);
+  });
+
+  testWidgets('Lingulia header uses the brand purple with readable text',
+      (tester) async {
+    await pumpShell(tester);
+
+    final header = tester.widget<SliverPersistentHeader>(
+      find.byType(SliverPersistentHeader).first,
+    );
+    expect(header.delegate, isNotNull);
+
+    final title = tester.widget<Text>(find.text('Lingulia'));
+    expect(title.style?.color, Colors.white);
+    expect(find.byKey(const Key('lingulia_header')), findsOneWidget);
+  });
 }

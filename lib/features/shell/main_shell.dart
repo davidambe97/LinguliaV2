@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/home/collections_screen.dart';
+import 'package:LingoMate/features/home/dictionary_screen.dart';
 import 'package:LingoMate/features/home/home_dashboard.dart';
-import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/features/home/menu_hub_screen.dart';
 import 'package:LingoMate/features/home/progress_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
@@ -65,7 +65,7 @@ class _MainShellState extends State<MainShell> {
   Widget _featurePage(ShellFeature feature) {
     switch (feature) {
       case ShellFeature.dictionary:
-        return const HomeScreen(embeddedInShell: true);
+        return const DictionaryScreen();
       case ShellFeature.collections:
         return const CollectionsScreen();
       case ShellFeature.remember:

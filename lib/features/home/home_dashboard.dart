@@ -17,6 +17,7 @@ import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
+import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -351,8 +352,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
-    // Strengthen the existing brand purple on the header band only.
-    final headerBand = Color.lerp(colors.gradientTop, scheme.primary, 0.22)!;
+    // Solid brand purple for the Lingulia header; matches the status area.
+    final headerBand = linguliaHeaderColor(context);
     final items = _visibleItems;
     final pageItems = _pagedItems;
     final showPagination = dictionaryShowsPagination(items.length);
@@ -374,6 +375,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   height: 72,
                   background: headerBand,
                   child: Padding(
+                    key: const Key('lingulia_header'),
                     padding: const EdgeInsets.fromLTRB(
                       LinguliaTokens.spaceLg,
                       4,
@@ -409,7 +411,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                     .titleLarge
                                     ?.copyWith(
                                       fontWeight: FontWeight.w800,
-                                      color: scheme.onSurface,
+                                      color: linguliaHeaderForeground,
                                     ),
                               ),
                               Text(
@@ -419,7 +421,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodySmall
-                                    ?.copyWith(color: colors.mutedText),
+                                    ?.copyWith(
+                                      color: linguliaHeaderForeground
+                                          .withValues(alpha: 0.86),
+                                    ),
                               ),
                             ],
                           ),
@@ -427,6 +432,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         IconButton(
                           tooltip: 'Settings',
                           onPressed: () => _open(ShellFeature.settings),
+                          color: linguliaHeaderForeground,
                           icon: const Icon(Icons.settings_outlined),
                         ),
                       ],
