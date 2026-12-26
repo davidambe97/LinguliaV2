@@ -1,11 +1,53 @@
+import 'package:LingoMate/engines/progress/progress_summary.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 
-/// Progress Engine interface (Phase 5 — mastery + learning events).
+export 'package:LingoMate/engines/progress/progress_summary.dart';
+
+/// Progress Engine — mastery + learning events (Phase 5).
+///
+/// SRS scheduling, Hangman, Sudoku, and AI practice remain out of scope.
 abstract class ProgressEngine {
-  Future<Mastery> getMastery(String vocabularyId);
+  Future<Mastery> getMastery(String vocabularyId, {String? uid});
 
-  Future<void> recordEvent(LearningEvent event);
+  /// Creates a level-0 mastery doc when missing; no-op if already present.
+  Future<Mastery> initialiseMastery(String vocabularyId, {String? uid});
 
-  Stream<List<LearningEvent>> watchRecentEvents({int limit = 50});
+  /// Simple mastery bump API for later Retention / Games phases.
+  Future<Mastery> updateMastery(
+    String vocabularyId, {
+    String? uid,
+    int levelDelta = 0,
+    int repetitionDelta = 0,
+    double? easeFactor,
+    int? intervalDays,
+    DateTime? lastReviewedAt,
+    DateTime? nextReviewAt,
+  });
+
+  Future<void> recordEvent(LearningEvent event, {String? uid});
+
+  Stream<List<LearningEvent>> watchRecentEvents({int limit = 50, String? uid});
+
+  Stream<List<Mastery>> watchMastery({String? uid});
+
+  /// Vocabulary Engine hook when an item is added.
+  ///
+  /// [boundUid] pins the write to the account that owned the vocabulary
+  /// mutation (avoids cross-account writes if auth changes mid-flight).
+  Future<void> onVocabularyAdded({
+    required String vocabularyId,
+    String? languageCode,
+    String? surfaceForm,
+    String? boundUid,
+  });
+
+  /// Vocabulary Engine hook when an item is hard-deleted.
+  Future<void> onVocabularyDeleted({
+    required String vocabularyId,
+    String? languageCode,
+    String? boundUid,
+  });
+
+  Future<ProgressSummary> getSummary({String? uid});
 }

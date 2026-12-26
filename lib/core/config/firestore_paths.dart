@@ -10,7 +10,11 @@ class FirestorePaths {
       'users/$uid/vocabulary/$id';
   static String collections(String uid) => 'users/$uid/collections';
   static String mastery(String uid) => 'users/$uid/mastery';
+  static String masteryDoc(String uid, String wordId) =>
+      'users/$uid/mastery/$wordId';
   static String learningEvents(String uid) => 'users/$uid/learning_events';
+  static String learningEventDoc(String uid, String eventId) =>
+      'users/$uid/learning_events/$eventId';
   static String settings(String uid) => 'users/$uid/settings';
   static String devices(String uid) => 'users/$uid/devices';
 

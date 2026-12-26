@@ -38,8 +38,29 @@ class Mastery {
     );
   }
 
+  Mastery copyWith({
+    String? vocabularyId,
+    int? level,
+    double? easeFactor,
+    int? intervalDays,
+    int? repetitions,
+    DateTime? lastReviewedAt,
+    DateTime? nextReviewAt,
+  }) {
+    return Mastery(
+      vocabularyId: vocabularyId ?? this.vocabularyId,
+      level: level ?? this.level,
+      easeFactor: easeFactor ?? this.easeFactor,
+      intervalDays: intervalDays ?? this.intervalDays,
+      repetitions: repetitions ?? this.repetitions,
+      lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
+      nextReviewAt: nextReviewAt ?? this.nextReviewAt,
+    );
+  }
+
   Map<String, dynamic> toFirestore() {
     return {
+      'vocabularyId': vocabularyId,
       'level': level,
       'easeFactor': easeFactor,
       'intervalDays': intervalDays,

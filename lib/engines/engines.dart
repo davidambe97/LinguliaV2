@@ -1,6 +1,9 @@
 export 'ai_practice/ai_practice_engine.dart';
 export 'game/game_engine.dart';
 export 'notification/notification_engine.dart';
+export 'progress/default_progress_engine.dart';
 export 'progress/progress_engine.dart';
+export 'progress/progress_summary.dart';
 export 'retention/retention_engine.dart';
+export 'vocabulary/default_vocabulary_engine.dart';
 export 'vocabulary/vocabulary_engine.dart';

@@ -1,3 +1,9 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+
+import 'package:LingoMate/engines/progress/default_progress_engine.dart';
+import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -9,17 +15,59 @@ import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
 /// Reads/writes `users/{uid}/phrases` and `users/{uid}/{CODE}phrases`.
 /// Optional dual-write to `users/{uid}/vocabulary/{id}` is handled inside
 /// [LegacyPhraseVocabularyRepository] when enabled.
+///
+/// Phase 5: best-effort Progress Engine hooks on add / delete (learning events
+/// + mastery init). Failures never break Learn; hooks are fire-and-forget.
 class DefaultVocabularyEngine implements VocabularyEngine {
-  DefaultVocabularyEngine({
+  factory DefaultVocabularyEngine({
     VocabularyRepository? repository,
+    ProgressEngine? progressEngine,
+    FirebaseAuth? auth,
     bool dualWriteProposedVocabulary = true,
-  }) : repository = repository ??
-            LegacyPhraseVocabularyRepository(
-              dualWriteProposedVocabulary: dualWriteProposedVocabulary,
-            );
+  }) {
+    final authInstance = auth ?? FirebaseAuth.instance;
+    final repo = repository ??
+        LegacyPhraseVocabularyRepository(
+          dualWriteProposedVocabulary: dualWriteProposedVocabulary,
+          auth: authInstance,
+        );
+    final progress = progressEngine ??
+        DefaultProgressEngine(
+          auth: authInstance,
+          vocabulary: repo,
+        );
+    return DefaultVocabularyEngine._(
+      auth: authInstance,
+      repository: repo,
+      progressEngine: progress,
+    );
+  }
+
+  DefaultVocabularyEngine._({
+    required FirebaseAuth auth,
+    required this.repository,
+    required this.progressEngine,
+  }) : _auth = auth;
+
+  final FirebaseAuth _auth;
 
   @override
   final VocabularyRepository repository;
+
+  /// Progress hooks (mastery + learning events). Injectable for tests.
+  final ProgressEngine progressEngine;
+
+  void _scheduleProgress(Future<void> Function() work) {
+    unawaited(
+      Future(() async {
+        try {
+          await work();
+        } catch (_) {
+          // Progress must never change vocabulary operation outcome.
+        }
+      }),
+    );
+  }
 
   @override
   Stream<List<VocabularyItem>> watchLanguage(
@@ -44,6 +92,8 @@ class DefaultVocabularyEngine implements VocabularyEngine {
       throw ArgumentError.value(surfaceForm, 'surfaceForm', 'must not be empty');
     }
 
+    final boundUid = _auth.currentUser?.uid;
+
     final draft = VocabularyItem(
       id: '',
       surfaceForm: trimmed,
@@ -57,7 +107,19 @@ class DefaultVocabularyEngine implements VocabularyEngine {
     );
 
     final id = await repository.add(draft);
-    return draft.copyWith(id: id);
+    final created = draft.copyWith(id: id);
+
+    if (boundUid != null) {
+      _scheduleProgress(
+        () => progressEngine.onVocabularyAdded(
+          vocabularyId: id,
+          languageCode: created.languageCode,
+          surfaceForm: created.surfaceForm,
+          boundUid: boundUid,
+        ),
+      );
+    }
+    return created;
   }
 
   @override
@@ -76,8 +138,18 @@ class DefaultVocabularyEngine implements VocabularyEngine {
   }
 
   @override
-  Future<void> delete(String id, {String languageCode = 'General'}) {
-    return repository.delete(id, languageCode: languageCode);
+  Future<void> delete(String id, {String languageCode = 'General'}) async {
+    final boundUid = _auth.currentUser?.uid;
+    await repository.delete(id, languageCode: languageCode);
+    if (boundUid != null) {
+      _scheduleProgress(
+        () => progressEngine.onVocabularyDeleted(
+          vocabularyId: id,
+          languageCode: languageCode,
+          boundUid: boundUid,
+        ),
+      );
+    }
   }
 
   @override
