@@ -11,10 +11,22 @@ import 'package:LingoMate/features/phrase_management/phrase_management_screen.da
 import 'package:LingoMate/features/phrase_management/translation_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
+import 'package:LingoMate/engines/ai_practice/practice_models.dart';
+import 'package:LingoMate/engines/game/game_config.dart';
+import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
+import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
+import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
+import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
+import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
+import 'package:LingoMate/features/retention/review_results_screen.dart';
+import 'package:LingoMate/features/retention/review_session_screen.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
-import 'package:LingoMate/features/shell/retention_placeholder.dart';
+import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/app/app_globals.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
 /// Root MaterialApp wired to Cosmic/Aurora [themeController].
@@ -42,10 +54,54 @@ class LinguliaApp extends StatelessWidget {
             home = const AppSettings();
             break;
           case 'play':
-            home = const GamesHubPlaceholder();
+            // Keep Games Hub inside shell so Add / Home / Menu stay available.
+            home = const MainShell(initialFeature: ShellFeature.gamesHub);
+            break;
+          case 'hangman':
+            home = HangmanScreen(
+              initialState: _previewHangmanSession(),
+              onExit: () => themeController.setPreviewScreen('play'),
+            );
+            break;
+          case 'hangman-context':
+            home = HangmanScreen(
+              initialState: _previewHangmanSession(contextRevealed: true),
+              onExit: () => themeController.setPreviewScreen('play'),
+            );
+            break;
+          case 'hangman-letter':
+            home = HangmanScreen(
+              initialState: _previewHangmanSession(letterRevealUsed: true),
+              onExit: () => themeController.setPreviewScreen('play'),
+            );
+            break;
+          case 'sudoku':
+            home = WordSudokuScreen(
+              initialState: _previewSudokuSession(),
+              onExit: () => themeController.setPreviewScreen('play'),
+            );
             break;
           case 'remember':
-            home = const RetentionPlaceholder();
+            home = const MainShell(initialFeature: ShellFeature.remember);
+            break;
+          case 'review':
+            home = ReviewSessionScreen(
+              initialState: _previewReviewSession(),
+            );
+            break;
+          case 'review-results':
+            home = ReviewResultsScreen(state: _previewReviewResults());
+            break;
+          case 'ai-practice':
+            home = const AiPracticeHome();
+            break;
+          case 'ai-session':
+            home = AiPracticeSessionScreen(
+              initialState: _previewPracticeSession(),
+            );
+            break;
+          case 'notifications':
+            home = const NotificationSettingsScreen();
             break;
           case 'shell':
           case 'home':
@@ -119,4 +175,150 @@ class LinguliaApp extends StatelessWidget {
       },
     );
   }
+}
+
+/// Unsigned web preview helpers for Phase 6–7 screenshots.
+///
+/// Default mirrors the blind-guess fail case (PERRO / General · Beginner)
+/// with the always-on English gloss and unused powers.
+HangmanSessionState _previewHangmanSession({
+  bool contextRevealed = false,
+  bool letterRevealUsed = false,
+}) {
+  const secret = 'PERRO';
+  final guessed = <String>[
+    if (letterRevealUsed) 'P',
+  ];
+  return HangmanSessionState(
+    sessionId: 'preview_hangman',
+    vocabularyId: 'preview-perro',
+    secretWord: secret,
+    languageCode: 'General',
+    hint: 'dog',
+    contextBlurb:
+        'Language: General\nList: phrases\nGloss direction: English ≈ “dog”',
+    guessedLetters: guessed,
+    letterRevealUsed: letterRevealUsed,
+    contextRevealed: contextRevealed,
+    maxWrong: HangmanDifficultyDefaults.beginner.maxWrong,
+    difficulty: GameDifficulty.beginner,
+    collectionKey: 'General',
+    startedAt: DateTime.now(),
+  );
+}
+
+WordSudokuSessionState _previewSudokuSession() {
+  const symbols = ['casa', 'perro', 'gato', 'sol'];
+  const solution = [
+    ['casa', 'perro', 'gato', 'sol'],
+    ['gato', 'sol', 'casa', 'perro'],
+    ['perro', 'casa', 'sol', 'gato'],
+    ['sol', 'gato', 'perro', 'casa'],
+  ];
+  const board = [
+    ['casa', '', 'gato', ''],
+    ['', 'sol', '', 'perro'],
+    ['perro', '', '', 'gato'],
+    ['', 'gato', 'perro', ''],
+  ];
+  const givenMask = [
+    [true, false, true, false],
+    [false, true, false, true],
+    [true, false, false, true],
+    [false, true, true, false],
+  ];
+  return WordSudokuSessionState(
+    sessionId: 'preview_sudoku',
+    size: 4,
+    boxRows: 2,
+    boxCols: 2,
+    symbols: symbols,
+    vocabularyIds: const ['1', '2', '3', '4'],
+    board: board.map((r) => List<String>.from(r)).toList(),
+    solution: solution.map((r) => List<String>.from(r)).toList(),
+    givenMask: givenMask.map((r) => List<bool>.from(r)).toList(),
+    difficulty: GameDifficulty.beginner,
+    languageCode: 'Spanish',
+    startedAt: DateTime.now(),
+  );
+}
+
+ReviewSessionState _previewReviewSession() {
+  const questions = [
+    ReviewQuestion(
+      vocabularyId: 'preview-1',
+      prompt: 'la estación',
+      correctAnswer: 'the season',
+      languageCode: 'Spanish',
+      direction: ReviewDirection.foreignToNative,
+      format: ReviewQuestionFormat.multipleChoice,
+      options: ['the season', 'the station', 'the reason', 'the event'],
+      surfaceForm: 'la estación',
+      gloss: 'the season',
+    ),
+    ReviewQuestion(
+      vocabularyId: 'preview-2',
+      prompt: 'bonjour',
+      correctAnswer: 'hello',
+      languageCode: 'French',
+      direction: ReviewDirection.foreignToNative,
+      format: ReviewQuestionFormat.multipleChoice,
+      options: ['hello', 'goodbye', 'please', 'thanks'],
+      surfaceForm: 'bonjour',
+      gloss: 'hello',
+    ),
+  ];
+  return ReviewSessionState(
+    sessionId: 'preview_review',
+    questions: questions,
+    currentIndex: 0,
+    startedAt: DateTime.now(),
+  );
+}
+
+ReviewSessionState _previewReviewResults() {
+  final base = _previewReviewSession();
+  return base.copyWith(
+    completed: true,
+    currentIndex: base.questions.length,
+    results: const [
+      ReviewAnswerResult(
+        vocabularyId: 'preview-1',
+        response: 'the season',
+        correct: true,
+        quality: 4,
+      ),
+      ReviewAnswerResult(
+        vocabularyId: 'preview-2',
+        response: 'goodbye',
+        correct: false,
+        quality: 1,
+      ),
+    ],
+  );
+}
+
+PracticeSessionState _previewPracticeSession() {
+  final exercise = const MockPracticeProvider().generate(
+    vocabulary: const [
+      VocabularyItem(
+        id: 'preview-casa',
+        surfaceForm: 'casa',
+        gloss: 'house',
+        languageCode: 'Spanish',
+      ),
+      VocabularyItem(
+        id: 'preview-perro',
+        surfaceForm: 'perro',
+        gloss: 'dog',
+        languageCode: 'Spanish',
+      ),
+    ],
+    promptHint: 'home life',
+    provider: 'mock_preview',
+  );
+  return PracticeSessionState(
+    exercise: exercise,
+    startedAt: DateTime.now(),
+  );
 }

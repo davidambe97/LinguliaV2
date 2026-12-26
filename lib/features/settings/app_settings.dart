@@ -8,13 +8,17 @@ import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
 import 'package:LingoMate/features/settings/recovery.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
 class AppSettings extends StatefulWidget {
   static const id = 'AppSettings';
 
-  const AppSettings({super.key});
+  const AppSettings({super.key, this.embeddedInShell = false});
+
+  /// When true, Settings is shown inside MainShell (Home affordance, no stack back).
+  final bool embeddedInShell;
 
   @override
   State<AppSettings> createState() => _AppSettingsState();
@@ -26,6 +30,10 @@ class _AppSettingsState extends State<AppSettings> {
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: widget.embeddedInShell
+            ? const LearnHomeButton()
+            : const BackOrLearnHomeLeading(backTooltip: 'Back'),
         title: const Text('Settings'),
       ),
       body: ListenableBuilder(

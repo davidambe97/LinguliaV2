@@ -4,36 +4,46 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 
+import 'package:LingoMate/theme/app_theme.dart';
+
 class RandomPhraseWidget extends StatefulWidget {
+  const RandomPhraseWidget({super.key, this.compact = false});
+
+  /// When true, omit the legacy indigo card chrome (parent supplies surface).
+  final bool compact;
+
   @override
-  _RandomPhraseWidgetState createState() => _RandomPhraseWidgetState();
+  State<RandomPhraseWidget> createState() => _RandomPhraseWidgetState();
 }
 
 class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   String _randomPhrase = 'Loading...';
-  Timer? _timer; // Make timer nullable to handle cases where it may not be initialized
+  Timer? _timer;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   late CollectionReference _phrasesCollection;
 
   @override
   void initState() {
     super.initState();
-    _fetchRandomPhrase(); // Fetch the initial phrase
-    _startAutoRefresh();  // Start periodic refresh
+    _fetchRandomPhrase();
+    _startAutoRefresh();
   }
 
   @override
   void dispose() {
-    _timer?.cancel(); // Cancel the timer safely if it exists
+    _timer?.cancel();
     super.dispose();
   }
 
-  // Fetch a random phrase from Firestore
   Future<void> _fetchRandomPhrase() async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
+      User? user;
+      try {
+        user = FirebaseAuth.instance.currentUser;
+      } catch (_) {
+        user = null;
+      }
       if (user == null) {
-        // Unsigned web preview — keep Learn chrome calm.
         if (mounted) {
           setState(() {
             _randomPhrase = 'Add a phrase to get started';
@@ -64,71 +74,81 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
       } else {
         if (mounted) {
           setState(() {
-            _randomPhrase = "No phrases available";
+            _randomPhrase = 'No phrases available';
           });
         }
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _randomPhrase = "Error fetching phrase";
+          _randomPhrase = 'Error fetching phrase';
         });
       }
     }
   }
 
-  // Start the timer to fetch a new phrase every 1.5–2 minutes
   void _startAutoRefresh() {
-    _timer = Timer.periodic(Duration(minutes: 1, seconds: 30), (timer) {
-      if (mounted) { // Check if the widget is still mounted before fetching a new phrase
+    _timer = Timer.periodic(const Duration(minutes: 1, seconds: 30), (timer) {
+      if (mounted) {
         _fetchRandomPhrase();
       } else {
-        _timer?.cancel(); // Cancel the timer if the widget is not mounted
+        _timer?.cancel();
       }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    final body = _randomPhrase == 'Loading...'
+        ? const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        : Text(
+            _randomPhrase,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: widget.compact ? 20 : 18,
+              color: widget.compact ? scheme.onSurface : Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          );
+
+    if (widget.compact) {
+      return Padding(
+        padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+        child: body,
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Container(
         width: 350,
         decoration: BoxDecoration(
-          color: Colors.indigoAccent,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: Colors.white,
-            width: 2.0,
+          gradient: LinguliaTokens.brandGradient,
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusSm),
+          boxShadow: LinguliaTokens.softShadow(
+            dark: Theme.of(context).brightness == Brightness.dark,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.5),
-              spreadRadius: 2,
-              blurRadius: 5,
-              offset: Offset(0, 3),
-            ),
-          ],
         ),
-        padding: EdgeInsets.symmetric(vertical: 16, horizontal: 16),
-        child: FutureBuilder<void>(
-          future: Future.delayed(Duration.zero),
-          builder: (context, snapshot) {
-            if (_randomPhrase == 'Loading...') {
-              return Center(child: CircularProgressIndicator());
-            } else {
-              return Text(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+        child: body is Text
+            ? Text(
                 _randomPhrase,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 18,
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
-              );
-            }
-          },
-        ),
+              )
+            : body,
       ),
     );
   }

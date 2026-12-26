@@ -17,6 +17,10 @@ class FirestorePaths {
       'users/$uid/learning_events/$eventId';
   static String settings(String uid) => 'users/$uid/settings';
   static String devices(String uid) => 'users/$uid/devices';
+  static String practiceSessions(String uid) =>
+      'users/$uid/practice_sessions';
+  static String practiceSessionDoc(String uid, String id) =>
+      'users/$uid/practice_sessions/$id';
 
   // Legacy phrase paths (still live)
   static String legacyPhrases(String uid) => 'users/$uid/phrases';
