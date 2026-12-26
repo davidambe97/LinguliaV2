@@ -195,6 +195,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     final items = _visibleItems;
     final tableText = scheme.onSurface;
     final tableMuted = scheme.onSurface.withValues(alpha: 0.72);
+    final tableRule = tableText.withValues(alpha: 0.14);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -287,7 +288,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                               child: Column(
                                 children: [
                                   _DictionaryTableHeader(color: tableMuted),
-                                  const Divider(height: 1),
+                                  Divider(height: 1, color: tableRule),
                                   if (!_signedIn)
                                     _DictionaryTableMessage(
                                       message:
@@ -318,7 +319,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                         shaded: i.isOdd,
                                       ),
                                       if (i != items.length - 1)
-                                        const Divider(height: 1),
+                                        Divider(height: 1, color: tableRule),
                                     ],
                                 ],
                               ),
