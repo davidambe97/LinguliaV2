@@ -474,19 +474,11 @@ void main() {
 
     final title = tester.getRect(find.text('Settings'));
     expect((title.center.dx - 201).abs(), lessThan(12));
-    expect(
-      tester.widget<Text>(find.text('Appearance')).textAlign,
-      TextAlign.center,
-    );
-    expect(
-      tester.widget<Text>(find.text('Billing')).textAlign,
-      TextAlign.center,
-    );
+    expect(find.text('Billing & AI credits'), findsWidgets);
+    expect(find.text('Preferences'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Pronunciation speed'), 200);
-    expect(
-      tester.widget<Text>(find.text('Pronunciation speed')).textAlign,
-      TextAlign.center,
-    );
+    expect(find.text('Pronunciation speed'), findsOneWidget);
   });
 
   testWidgets('Menu title is centred in the app bar', (tester) async {

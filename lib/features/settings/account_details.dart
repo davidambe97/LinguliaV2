@@ -78,7 +78,8 @@ class _AccountDetailsScreenState extends State<AccountDetailsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Account Details'),
+        centerTitle: true,
+        title: const Text('Account details'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),

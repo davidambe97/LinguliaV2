@@ -28,11 +28,8 @@ class _PasswordRecoveryPageState extends State<PasswordRecoveryPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.teal,
-        title: Text(
-          'Recover Password',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
+        centerTitle: true,
+        title: const Text('Account recovery'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),

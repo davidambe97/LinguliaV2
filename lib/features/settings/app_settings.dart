@@ -1,17 +1,17 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-import 'package:LingoMate/core/auth/auth_service.dart';
-import 'package:LingoMate/features/ads/ad_consent.dart';
-import 'package:LingoMate/features/auth/welcome_screen.dart';
+import 'package:LingoMate/features/billing/billing_controller.dart';
 import 'package:LingoMate/features/phrase_management/phrase_history_screen.dart';
-import 'package:LingoMate/features/settings/account_details.dart';
+import 'package:LingoMate/features/settings/account_privacy_screen.dart';
+import 'package:LingoMate/features/settings/appearance_screen.dart';
 import 'package:LingoMate/features/settings/billing_screen.dart';
-import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
 import 'package:LingoMate/features/settings/main_language_tile.dart';
-import 'package:LingoMate/features/settings/pronunciation_settings.dart';
-import 'package:LingoMate/features/settings/recovery.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
+import 'package:LingoMate/features/settings/pronunciation_settings.dart';
+import 'package:LingoMate/features/settings/settings_chrome.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
@@ -30,8 +30,27 @@ class AppSettings extends StatefulWidget {
 
 class _AppSettingsState extends State<AppSettings> {
   @override
+  void initState() {
+    super.initState();
+    if (Firebase.apps.isNotEmpty) {
+      billingController.refresh();
+    }
+  }
+
+  void _openPhraseHistory() {
+    if (Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to view phrase history.')),
+      );
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => PhraseHistoryScreen()),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -42,248 +61,219 @@ class _AppSettingsState extends State<AppSettings> {
         title: const Text('Settings'),
       ),
       body: ListenableBuilder(
-        listenable: themeController,
+        listenable: Listenable.merge([themeController, billingController]),
         builder: (context, _) {
-          return ListView(
+          return SettingsPageBody(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    leading: Icon(Icons.credit_card, color: scheme.primary),
-                    title: const Text('Billing', textAlign: TextAlign.center),
-                    subtitle: const Text(
-                      'Packages and AI credit balance',
-                      textAlign: TextAlign.center,
+              const _BillingHeroCard(),
+              const SettingsSectionHeader('Preferences'),
+              SettingsGroupCard(
+                children: [
+                  const MainLanguageTile(),
+                  const PronunciationSettingsTile(),
+                  SettingsNavRow(
+                    key: const Key('settings_appearance_row'),
+                    icon: Icons.palette_outlined,
+                    label: 'Appearance',
+                    value: themeController.family.label,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const AppearanceScreen(),
+                      ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const BillingScreen(),
-                    )),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    key: const Key('settings_ad_privacy'),
-                    leading: Icon(Icons.privacy_tip_outlined, color: scheme.primary),
-                    title: const Text('Ad privacy choices',
-                        textAlign: TextAlign.center),
-                    subtitle: const Text(
-                      'Review consent for ads on Translate and Games Hub',
-                      textAlign: TextAlign.center,
+                  SettingsNavRow(
+                    key: const Key('settings_notifications_row'),
+                    icon: Icons.notifications_outlined,
+                    label: 'Notifications',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationSettingsScreen(),
+                      ),
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      await showAdPrivacyOptions();
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Ad privacy choices apply on iOS and Android.',
-                          ),
-                        ),
-                      );
-                    },
                   ),
-                ),
+                ],
               ),
-              _buildSectionHeader(context, 'Appearance'),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: LinguliaTokens.spaceMd),
-                child: Text(
-                  'Theme family',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              const SizedBox(height: LinguliaTokens.spaceSm),
-              ...LinguliaThemeFamily.values.map((family) {
-                return RadioListTile<LinguliaThemeFamily>(
-                  value: family,
-                  groupValue: themeController.family,
-                  onChanged: (value) {
-                    if (value != null) themeController.setFamily(value);
-                  },
-                  title: Text(family.label, textAlign: TextAlign.center),
-                  subtitle: Text(family.subtitle, textAlign: TextAlign.center),
-                  secondary: CircleAvatar(
-                    backgroundColor: family == LinguliaThemeFamily.cosmic
-                        ? LinguliaTokens.cosmicPrimary
-                        : LinguliaTokens.auroraPrimary,
-                    radius: 12,
+              const SettingsSectionHeader('Library'),
+              SettingsGroupCard(
+                children: [
+                  SettingsNavRow(
+                    key: const Key('settings_phrase_history_row'),
+                    icon: Icons.history,
+                    label: 'Phrase history',
+                    onTap: _openPhraseHistory,
                   ),
-                );
-              }),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  LinguliaTokens.spaceMd,
-                  12,
-                  LinguliaTokens.spaceMd,
-                  0,
-                ),
-                child: Text(
-                  'Brightness',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
+                ],
               ),
-              RadioListTile<ThemeMode>(
-                value: ThemeMode.system,
-                groupValue: themeController.mode,
-                onChanged: (value) {
-                  if (value != null) themeController.setMode(value);
-                },
-                title: const Text('System', textAlign: TextAlign.center),
-                subtitle: const Text(
-                  'Follow device light/dark',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              RadioListTile<ThemeMode>(
-                value: ThemeMode.light,
-                groupValue: themeController.mode,
-                onChanged: (value) {
-                  if (value != null) themeController.setMode(value);
-                },
-                title: const Text('Light', textAlign: TextAlign.center),
-              ),
-              RadioListTile<ThemeMode>(
-                value: ThemeMode.dark,
-                groupValue: themeController.mode,
-                onChanged: (value) {
-                  if (value != null) themeController.setMode(value);
-                },
-                title: const Text('Dark', textAlign: TextAlign.center),
-              ),
-              const Divider(height: 32, thickness: 1),
-              _buildSectionHeader(context, 'Account Management'),
-              _buildSettingsTile(context, 'Account Details', Icons.person, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => AccountDetailsScreen(),
-                  ),
-                );
-              }),
-              _buildSettingsTile(context, 'Recovery', Icons.restore, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => PasswordRecoveryPage(),
-                  ),
-                );
-              }),
-              const Divider(height: 32, thickness: 1),
-              _buildSectionHeader(context, 'General Management'),
-              const MainLanguageTile(),
-              const PronunciationSettingsTile(),
-              _buildSettingsTile(
-                context,
-                'Notification Settings',
-                Icons.notifications,
-                () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const NotificationSettingsScreen(),
+              const SettingsSectionHeader('Support & account'),
+              SettingsGroupCard(
+                children: [
+                  SettingsNavRow(
+                    key: const Key('settings_help_row'),
+                    icon: Icons.help_outline,
+                    label: 'Help',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => HelpSection()),
                     ),
-                  );
-                },
-              ),
-              _buildSettingsTile(context, 'Help', Icons.help, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => HelpSection()),
-                );
-              }),
-              _buildSettingsTile(context, 'Delete Account', Icons.delete, () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (context) => DeleteAccountPage()),
-                );
-              }),
-              const Divider(height: 32, thickness: 1),
-              _buildSectionHeader(context, 'History'),
-              _buildSettingsTile(context, 'View All Phrases', Icons.history,
-                  () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => PhraseHistoryScreen(),
                   ),
-                );
-              }),
-              _buildSettingsTile(context, 'Log Off', Icons.exit_to_app,
-                  () async {
-                try {
-                  await authService.signOut();
-                  if (!context.mounted) return;
-                  Navigator.of(context).pushNamedAndRemoveUntil(
-                    WelcomeScreen.id,
-                    (route) => false,
-                  );
-                } catch (e) {
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Log off failed: $e')),
-                  );
-                }
-              }),
+                  SettingsNavRow(
+                    key: const Key('settings_account_privacy_row'),
+                    icon: Icons.verified_user_outlined,
+                    label: 'Account & privacy',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const AccountPrivacyScreen(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: LinguliaTokens.spaceXl),
               Center(
                 child: Text(
                   'Lingulia',
                   style: TextStyle(
-                    color: scheme.primary.withValues(alpha: 0.7),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.7),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              const SizedBox(height: LinguliaTokens.spaceLg),
             ],
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildSectionHeader(BuildContext context, String title) {
-    final primary = Theme.of(context).colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        LinguliaTokens.spaceMd,
-        LinguliaTokens.spaceXl,
-        LinguliaTokens.spaceMd,
-        LinguliaTokens.spaceSm,
-      ),
-      child: Text(
-        title,
-        textAlign: TextAlign.center,
-        style: Theme.of(context)
-            .textTheme
-            .titleLarge
-            ?.copyWith(color: primary, fontWeight: FontWeight.w600),
+class _BillingHeroCard extends StatelessWidget {
+  const _BillingHeroCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final status = billingController.status;
+    final planLabel = status == null
+        ? 'Lingulia'
+        : (status.plus ? 'Lingulia Plus' : 'Lingulia Free');
+    final detail = status == null
+        ? 'Billing & AI credits'
+        : '${status.remaining} AI credits remaining';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const Key('settings_billing_hero'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(builder: (_) => const BillingScreen()),
+        ),
+        borderRadius: BorderRadius.circular(LinguliaTokens.radiusLg),
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinguliaTokens.brandGradient,
+            borderRadius: BorderRadius.circular(LinguliaTokens.radiusLg),
+            boxShadow: LinguliaTokens.softShadow(
+              dark: Theme.of(context).brightness == Brightness.dark,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        planLabel,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              detail,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, color: Colors.white),
+                        ],
+                      ),
+                      if (status != null) ...[
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Billing & AI credits',
+                          style: TextStyle(color: Colors.white70),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const _PlanetMark(),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
+}
 
-  Widget _buildSettingsTile(
-    BuildContext context,
-    String title,
-    IconData icon,
-    VoidCallback onTap,
-  ) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title, textAlign: TextAlign.center),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: onTap,
+class _PlanetMark extends StatelessWidget {
+  const _PlanetMark();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 72,
+      height: 72,
+      child: CustomPaint(painter: _PlanetPainter()),
     );
   }
+}
+
+class _PlanetPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    canvas.drawCircle(
+      center,
+      18,
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
+    );
+    canvas.drawCircle(
+      center.translate(-4, -3),
+      18,
+      Paint()..color = const Color(0xFFD9CCFF).withValues(alpha: 0.55),
+    );
+    final ring = Paint()
+      ..color = Colors.white.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-0.5);
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: 54, height: 18),
+      ring,
+    );
+    canvas.restore();
+    final star = Paint()..color = Colors.white.withValues(alpha: 0.9);
+    canvas.drawCircle(Offset(size.width * 0.18, size.height * 0.22), 1.6, star);
+    canvas.drawCircle(Offset(size.width * 0.82, size.height * 0.28), 1.3, star);
+    canvas.drawCircle(Offset(size.width * 0.74, size.height * 0.78), 1.5, star);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

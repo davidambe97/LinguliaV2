@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
+import 'package:LingoMate/features/settings/settings_chrome.dart';
 import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
 
 Future<String?> showMainLanguagePicker(BuildContext context,
@@ -102,16 +103,11 @@ class _MainLanguageTileState extends State<MainLanguageTile> {
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        title: const Text('Main language', textAlign: TextAlign.center),
-        subtitle: Text(
-          _language == null
-              ? 'Used for automatic meanings'
-              : '${languageDisplayName(_language!)} · Used for automatic meanings',
-          textAlign: TextAlign.center,
-        ),
-        leading: const Icon(Icons.translate),
-        trailing: const Icon(Icons.chevron_right),
+  Widget build(BuildContext context) => SettingsNavRow(
+        key: const Key('settings_main_language_row'),
+        icon: Icons.translate,
+        label: 'Main language',
+        value: _language == null ? null : languageDisplayName(_language!),
         onTap: _busy ? null : _edit,
       );
 }
