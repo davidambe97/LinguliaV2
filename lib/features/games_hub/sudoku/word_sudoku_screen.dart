@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_engine.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -41,8 +42,7 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
   }
 
   void _selectCell(int row, int col) {
-    if (_busy || _state.givenMask[row][col]) return;
-    if (_state.status == WordSudokuStatus.solved) return;
+    if (_busy) return;
     setState(() {
       _selectedRow = row;
       _selectedCol = col;
@@ -52,6 +52,7 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
 
   Future<void> _placeSymbol(String symbol) async {
     if (_busy || _selectedRow == null || _selectedCol == null) return;
+    if (_state.givenMask[_selectedRow!][_selectedCol!]) return;
     if (_state.status == WordSudokuStatus.solved) return;
     setState(() => _busy = true);
     try {
@@ -182,7 +183,10 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
     final lineColor = scheme.primary.withValues(alpha: 0.26);
     final boxColor = light ? const Color(0xFF6D5B91) : scheme.onSurface;
     final playing = _state.status == WordSudokuStatus.playing;
-    final canPlace = playing && !_busy && _selectedRow != null;
+    final selectedEditable = _selectedRow != null &&
+        _selectedCol != null &&
+        !_state.givenMask[_selectedRow!][_selectedCol!];
+    final canPlace = playing && !_busy && selectedEditable;
     final canClear =
         canPlace && _state.board[_selectedRow!][_selectedCol!].isNotEmpty;
     const pill = StadiumBorder();
@@ -356,6 +360,20 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  if (_selectedRow != null &&
+                      _selectedCol != null &&
+                      _state.board[_selectedRow!][_selectedCol!]
+                          .trim()
+                          .isNotEmpty)
+                    Center(
+                      child: PhraseSpeakButton(
+                        key: const Key('sudoku_phrase_speaker'),
+                        text: _state.board[_selectedRow!][_selectedCol!],
+                        languageCode: _state.languageCode,
+                        tooltip: 'Play selected word',
+                      ),
+                    ),
+                  const SizedBox(height: 8),
                   Center(
                     child: OutlinedButton.icon(
                       icon: const Icon(Icons.backspace_outlined, size: 16),
@@ -441,14 +459,14 @@ class _SudokuCell extends StatelessWidget {
     return Semantics(
       label:
           '$label, ${value.isEmpty ? 'empty' : value}${given ? ', given' : ''}',
-      button: !given && onTap != null,
+      button: onTap != null,
       selected: selected,
-      onTap: given ? null : onTap,
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: given ? null : onTap,
+          onTap: onTap,
           child: DecoratedBox(
             decoration: BoxDecoration(
               border: Border(

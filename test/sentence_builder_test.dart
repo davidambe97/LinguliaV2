@@ -242,6 +242,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Blank 1'), findsNothing);
 
+    await tester.ensureVisible(find.text('Reset'));
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
     expect(find.text('Blank 1'), findsOneWidget);
@@ -256,6 +257,8 @@ void main() {
     final newWord = round.choices.firstWhere((tile) => tile.isNew);
     final save = find.byKey(Key('sentence_builder_save_${newWord.key}'));
     await tester.scrollUntilVisible(save, 150);
+    await tester.drag(find.byType(ListView), const Offset(0, -120));
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(find.text('Could not save this word. Try again.'), findsOneWidget);

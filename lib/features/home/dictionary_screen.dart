@@ -9,6 +9,7 @@ import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
@@ -358,7 +359,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                             i < items.length;
                                             i++) ...[
                                           _DictionaryTableRow(
-                                            phrase: items[i].surfaceForm,
+                                            item: items[i],
                                             language: languageDisplayName(
                                               items[i].languageCode,
                                             ),
@@ -459,7 +460,7 @@ class _DictionaryTableHeader extends StatelessWidget {
 
 class _DictionaryTableRow extends StatelessWidget {
   const _DictionaryTableRow({
-    required this.phrase,
+    required this.item,
     required this.language,
     required this.meaning,
     required this.meaningMuted,
@@ -467,7 +468,7 @@ class _DictionaryTableRow extends StatelessWidget {
     required this.shaded,
   });
 
-  final String phrase;
+  final VocabularyItem item;
   final String language;
   final String meaning;
   final bool meaningMuted;
@@ -482,9 +483,21 @@ class _DictionaryTableRow extends StatelessWidget {
       color: shaded ? scheme.primary.withValues(alpha: 0.045) : null,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       child: _DictionaryCells(
-        phrase: Text(
-          phrase,
-          style: const TextStyle(fontWeight: FontWeight.w700),
+        phrase: Row(
+          children: [
+            Expanded(
+              child: Text(
+                item.surfaceForm,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+            PhraseSpeakButton(
+              key: Key('dictionary_phrase_speaker_${item.id}'),
+              text: item.surfaceForm,
+              languageCode: item.languageCode,
+              compact: true,
+            ),
+          ],
         ),
         language: Align(
           alignment: AlignmentDirectional.centerStart,

@@ -1,4 +1,6 @@
 import 'package:LingoMate/features/home/iso_language_names.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speech_voice.dart';
+import 'package:LingoMate/shared/language/phrase_language_detect.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
 
 /// Display names and speech locales for saved language codes.
@@ -25,7 +27,6 @@ const Map<String, String> kLanguageDisplayNames = {
 };
 
 const Map<String, String> kSpeechLocales = {
-  'GENERAL': 'en-US',
   'ES': 'es-ES',
   'EN': 'en-US',
   'FR': 'fr-FR',
@@ -53,10 +54,23 @@ String languageDisplayName(String code) {
       trimmed;
 }
 
-String speechLocaleFor(String code) {
-  final trimmed = code.trim();
-  if (trimmed.isEmpty) return 'en-US';
-  return kSpeechLocales[trimmed.toUpperCase()] ?? trimmed.toLowerCase();
+/// Use the phrase's saved language (already inferred by the legacy adapter
+/// when possible). A General entry has no language unless its text tells us.
+String speechLocaleFor(String code, {String? text}) {
+  final saved = code.trim().toUpperCase();
+  final locale = kSpeechLocales[saved] ?? normalizeSpeechLocale(saved);
+  if (locale.isNotEmpty) return locale;
+
+  // Some older/preview sessions store the language's display name.
+  for (final names in [kLanguageDisplayNames, isoLanguageNames]) {
+    for (final entry in names.entries) {
+      if (entry.key != 'GENERAL' && entry.value.toUpperCase() == saved) {
+        return kSpeechLocales[entry.key] ?? normalizeSpeechLocale(entry.key);
+      }
+    }
+  }
+  final detected = text == null ? null : detectPhraseLanguage(text);
+  return detected == null ? '' : speechLocaleFor(detected);
 }
 
 bool languageCodesMatch(String a, String b) {

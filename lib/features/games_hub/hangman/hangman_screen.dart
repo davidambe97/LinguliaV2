@@ -6,6 +6,7 @@ import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_engine.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -401,6 +402,20 @@ class _HangmanScreenState extends State<HangmanScreen> {
                               style: TextStyle(
                                 color: scheme.error,
                                 fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        if (status != HangmanStatus.playing)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: LinguliaTokens.spaceSm,
+                            ),
+                            child: Center(
+                              child: PhraseSpeakButton(
+                                key: const Key('hangman_phrase_speaker'),
+                                text: _state.secretWord,
+                                languageCode: _state.languageCode,
+                                tooltip: 'Play answer',
                               ),
                             ),
                           ),

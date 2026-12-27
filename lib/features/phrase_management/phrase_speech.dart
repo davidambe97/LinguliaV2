@@ -9,6 +9,9 @@ Future<void> playPhrase(
   String locale,
 ) async {
   try {
+    if (locale.trim().isEmpty) {
+      throw StateError('No language voice.');
+    }
     await platform.speakPhrase(text, locale);
   } catch (_) {
     if (!context.mounted) return;

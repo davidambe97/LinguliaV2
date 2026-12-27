@@ -76,6 +76,7 @@ void main() {
     expect(find.byTooltip('Add'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
     expect(find.byKey(const Key('lingulia_logo')), findsOneWidget);
+    expect(find.byKey(const Key('home_profile_avatar')), findsOneWidget);
     expect(find.text('Enter a word or phrase'), findsOneWidget);
     expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
     expect(find.byKey(const Key('home_filter_all')), findsOneWidget);
@@ -207,6 +208,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Translate and Add Phrase'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Translate and Add Phrase')).textAlign,
+      TextAlign.center,
+    );
     expect(find.text('Quick Languages'), findsOneWidget);
     expect(find.text('Save entered phrase'), findsOneWidget);
     expect(find.byKey(const Key('add_swap_languages')), findsOneWidget);
@@ -462,5 +467,35 @@ void main() {
     final title = tester.widget<Text>(find.text('Lingulia'));
     expect(title.style?.color, Colors.white);
     expect(find.byKey(const Key('lingulia_header')), findsOneWidget);
+  });
+
+  testWidgets('Settings centres its title and labels', (tester) async {
+    await pumpShell(tester, feature: ShellFeature.settings);
+
+    final title = tester.getRect(find.text('Settings'));
+    expect((title.center.dx - 201).abs(), lessThan(12));
+    expect(
+      tester.widget<Text>(find.text('Appearance')).textAlign,
+      TextAlign.center,
+    );
+    expect(
+      tester.widget<Text>(find.text('Billing')).textAlign,
+      TextAlign.center,
+    );
+    await tester.scrollUntilVisible(find.text('Pronunciation speed'), 200);
+    expect(
+      tester.widget<Text>(find.text('Pronunciation speed')).textAlign,
+      TextAlign.center,
+    );
+  });
+
+  testWidgets('Menu title is centred in the app bar', (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.text('Menu').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final title = tester.getRect(find.widgetWithText(AppBar, 'Menu'));
+    expect((title.center.dx - 201).abs(), lessThan(12));
   });
 }

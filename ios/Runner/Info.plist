@@ -45,6 +45,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Lingulia uses your photo library so you can choose a profile picture.</string>
 	<key>NSLocalNotificationUsageDescription</key>
 	<string>We need to send you notifications for your daily phrases</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

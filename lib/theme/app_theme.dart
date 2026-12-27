@@ -202,7 +202,7 @@ class LinguliaThemes {
         surfaceTintColor: Colors.transparent,
         shape:
             const RoundedRectangleBorder(borderRadius: linguliaHeaderCorners),
-        centerTitle: false,
+        centerTitle: true,
         titleTextStyle: const TextStyle(
           color: Colors.white,
           fontSize: 20,

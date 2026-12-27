@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +12,9 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
+import 'package:LingoMate/features/home/home_profile_controller.dart';
+import 'package:LingoMate/features/home/home_profile_menu.dart';
+import 'package:LingoMate/features/home/home_profile_preferences.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
@@ -60,6 +64,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   int _dictionaryPage = 0;
   bool _loadingDictionary = true;
   String? _dictionaryError;
+  Uint8List? _profilePicture;
 
   VocabularyEngine get _vocabulary =>
       _vocabularyEngine ??= DefaultVocabularyEngine();
@@ -76,6 +81,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     super.initState();
     _loadDue();
     _bindDictionary();
+    homeProfileController.addListener(_loadProfilePicture);
+    _loadProfilePicture();
   }
 
   @override
@@ -87,7 +94,25 @@ class _HomeDashboardState extends State<HomeDashboard> {
       unawaited(sub.cancel());
     }
     unawaited(_masterySub?.cancel());
+    homeProfileController.removeListener(_loadProfilePicture);
     super.dispose();
+  }
+
+  Future<void> _loadProfilePicture() async {
+    final uid = _signedIn ? FirebaseAuth.instance.currentUser?.uid : null;
+    if (uid == null) {
+      if (mounted && _profilePicture != null) {
+        setState(() => _profilePicture = null);
+      }
+      return;
+    }
+    try {
+      final bytes = await HomeProfilePreferences(uid).loadPicture();
+      if (!mounted) return;
+      setState(() => _profilePicture = bytes);
+    } catch (_) {
+      if (mounted) setState(() => _profilePicture = null);
+    }
   }
 
   bool get _signedIn {
@@ -371,7 +396,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   void _speak(VocabularyItem item) {
-    playPhrase(context, item.surfaceForm, speechLocaleFor(item.languageCode));
+    playPhrase(
+      context,
+      item.surfaceForm,
+      speechLocaleFor(item.languageCode, text: item.surfaceForm),
+    );
   }
 
   @override
@@ -459,6 +488,32 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                     ),
                               ),
                             ],
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('home_profile_avatar'),
+                          tooltip: 'Profile',
+                          onPressed: () => showHomeProfileMenu(
+                            context,
+                            onChanged: () {
+                              homeProfileController.notifyChanged();
+                              unawaited(_loadProfilePicture());
+                            },
+                          ),
+                          icon: CircleAvatar(
+                            radius: 16,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.22),
+                            backgroundImage: _profilePicture == null
+                                ? null
+                                : MemoryImage(_profilePicture!),
+                            child: _profilePicture == null
+                                ? const Icon(
+                                    Icons.person_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  )
+                                : null,
                           ),
                         ),
                         IconButton(

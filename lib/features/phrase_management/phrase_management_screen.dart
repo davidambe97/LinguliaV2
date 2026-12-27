@@ -297,7 +297,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   void _speakTranslation() {
     final text = _translatedText.trim();
     if (text.isEmpty || text.startsWith('Error:')) return;
-    playPhrase(context, text, speechLocaleFor(_targetLanguage));
+    playPhrase(context, text, speechLocaleFor(_targetLanguage, text: text));
   }
 
   bool get _hasTranslation => _translatedText.isNotEmpty && !_isTranslating;
@@ -427,30 +427,41 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.fromLTRB(4, 0, LinguliaTokens.spaceLg, 0),
-          child: Row(
+          child: Stack(
+            alignment: Alignment.center,
             children: [
-              if (!widget.embeddedInShell)
-                IconButton(
-                  tooltip: 'Back',
-                  icon: const Icon(Icons.chevron_left_rounded,
-                      color: Colors.white),
-                  onPressed: () {
-                    if (Navigator.of(context).canPop()) {
-                      Navigator.of(context).pop();
-                    } else {
-                      Navigator.pushReplacementNamed(context, HomeScreen.id);
-                    }
-                  },
-                )
-              else
-                const IconTheme(
-                  data: IconThemeData(color: Colors.white),
-                  child: LearnHomeButton(),
-                ),
-              const Expanded(
+              Row(
+                children: [
+                  if (!widget.embeddedInShell)
+                    IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.chevron_left_rounded,
+                          color: Colors.white),
+                      onPressed: () {
+                        if (Navigator.of(context).canPop()) {
+                          Navigator.of(context).pop();
+                        } else {
+                          Navigator.pushReplacementNamed(
+                              context, HomeScreen.id);
+                        }
+                      },
+                    )
+                  else
+                    const IconTheme(
+                      data: IconThemeData(color: Colors.white),
+                      child: LearnHomeButton(),
+                    ),
+                  const Spacer(),
+                  const SizedBox(width: 48),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 56),
                 child: Text(
                   'Translate and Add Phrase',
-                  textAlign: TextAlign.start,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -459,7 +470,6 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                   ),
                 ),
               ),
-              const SizedBox(width: 40),
             ],
           ),
         ),

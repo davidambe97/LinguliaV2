@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/retention/review_results_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -251,12 +252,29 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
                                 ?.copyWith(color: scheme.primary),
                           ),
                           const SizedBox(height: LinguliaTokens.spaceSm),
-                          Text(
-                            question.prompt,
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  question.prompt,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineMedium
+                                      ?.copyWith(fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                              if (question.direction ==
+                                      ReviewDirection.foreignToNative ||
+                                  _lastResult != null)
+                                PhraseSpeakButton(
+                                  key: const Key('review_phrase_speaker'),
+                                  text: question.surfaceForm.isEmpty
+                                      ? question.prompt
+                                      : question.surfaceForm,
+                                  languageCode: question.languageCode,
+                                ),
+                            ],
                           ),
                           const SizedBox(height: LinguliaTokens.spaceXs),
                           Text(

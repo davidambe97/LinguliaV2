@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/game/sentence_builder/sentence_builder_generator.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -153,6 +154,16 @@ class _SentenceBuilderScreenState extends State<SentenceBuilderScreen> {
             'Choose a tile for each blank, in order, to rebuild the saved sentence.'),
         const SizedBox(height: LinguliaTokens.spaceMd),
         _sentence(round, solved),
+        if (solved)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: PhraseSpeakButton(
+              key: const Key('sentence_builder_phrase_speaker'),
+              text: round.sentence,
+              languageCode: round.language,
+              tooltip: 'Play sentence',
+            ),
+          ),
         const SizedBox(height: LinguliaTokens.spaceMd),
         Semantics(
           liveRegion: true,
@@ -183,16 +194,28 @@ class _SentenceBuilderScreenState extends State<SentenceBuilderScreen> {
                 onPressed: solved ? null : () => _choose(round, tile),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(tile.text, textAlign: TextAlign.center),
-                      if (_showTranslations)
-                        Text(
-                          tile.meaning,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall,
-                        ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(tile.text, textAlign: TextAlign.center),
+                          if (_showTranslations)
+                            Text(
+                              tile.meaning,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall,
+                            ),
+                        ],
+                      ),
+                      PhraseSpeakButton(
+                        key: ValueKey(
+                            'sentence_builder_tile_speaker_${tile.key}'),
+                        text: tile.text,
+                        languageCode: round.language,
+                        compact: true,
+                      ),
                     ],
                   ),
                 ),

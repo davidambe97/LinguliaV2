@@ -43,9 +43,7 @@ String? detectPhraseLanguage(String phrase) {
   if (best.value - runnerUp < 2 && distinctiveHits == 0) return null;
 
   // Very short single tokens that are only supporting words stay uncertain.
-  if (tokens.length == 1 &&
-      tokens.first.length <= 3 &&
-      distinctiveHits == 0) {
+  if (tokens.length == 1 && tokens.first.length <= 3 && distinctiveHits == 0) {
     return null;
   }
 
@@ -53,7 +51,8 @@ String? detectPhraseLanguage(String phrase) {
 }
 
 final RegExp _spanishMarks = RegExp(r'[ñÑ¿¡]');
-final RegExp _tokenSplit = RegExp(r"[^a-zA-ZàáâãäåèéêëìíîïñòóôõöùúûüýÿçœÀÁÂÃÄÅÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝŸÇŒ']+");
+final RegExp _tokenSplit = RegExp(
+    r"[^a-zA-ZàáâãäåèéêëìíîïñòóôõöùúûüýÿçœÀÁÂÃÄÅÈÉÊËÌÍÎÏÑÒÓÔÕÖÙÚÛÜÝŸÇŒ']+");
 
 List<String> _tokens(String phrase) {
   return phrase
@@ -82,6 +81,7 @@ const Map<String, Set<String>> _distinctive = {
     'muchas',
     'alquiler',
     'hola',
+    'tres',
     'gracias',
     'favor',
     'buenos',
