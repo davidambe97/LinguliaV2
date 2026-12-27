@@ -287,6 +287,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                               itemBuilder: (context, index) {
                                 final item = items[index];
                                 return LinguliaSurface(
+                                  darkOutline: true,
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -331,6 +332,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                     ),
                                   ),
                                 LinguliaSurface(
+                                  darkOutline: true,
                                   padding: EdgeInsets.zero,
                                   clipBehavior: Clip.antiAlias,
                                   child: Column(
@@ -409,20 +411,27 @@ class _DictionaryFilterChip extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(right: LinguliaTokens.spaceSm),
-      child: Material(
-        color:
-            selected ? scheme.primary : scheme.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
-        child: InkWell(
-          onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : scheme.onSurface,
-                fontWeight: FontWeight.w700,
+          border: linguliaDarkOutlineBorder(context),
+        ),
+        child: Material(
+          color: selected
+              ? scheme.primary
+              : scheme.primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

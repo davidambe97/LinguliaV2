@@ -212,18 +212,54 @@ class _WaveNavItem extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                destination.label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: color,
-                ),
+              _NavLabel(
+                label: destination.label,
+                color: color,
+                selected: selected,
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _NavLabel extends StatelessWidget {
+  const _NavLabel({
+    required this.label,
+    required this.color,
+    required this.selected,
+  });
+
+  final String label;
+  final Color color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = TextStyle(
+      fontSize: 11,
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      color: color,
+    );
+    if (Theme.of(context).brightness != Brightness.dark) {
+      return Text(label, style: fill);
+    }
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Text(
+          label,
+          style: fill.copyWith(
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2
+              ..color = Colors.white,
+          ),
+        ),
+        Text(label, style: fill),
+      ],
     );
   }
 }

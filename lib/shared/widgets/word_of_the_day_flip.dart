@@ -30,6 +30,7 @@ class WordOfTheDayCardFace extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return LinguliaSurface(
       padding: EdgeInsets.zero,
+      darkOutline: true,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
         child: Column(
@@ -64,6 +65,18 @@ class WordOfTheDayCardFace extends StatelessWidget {
                           ),
                     ),
                   ),
+                  if (Theme.of(context).brightness == Brightness.dark) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      back ? 'Tap for original' : 'Tap for translation',
+                      key: const Key('word_of_the_day_hint'),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.62),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -171,7 +184,8 @@ class WordOfTheDayFlipOverlay extends StatefulWidget {
   final VoidCallback onClosed;
 
   @override
-  State<WordOfTheDayFlipOverlay> createState() => WordOfTheDayFlipOverlayState();
+  State<WordOfTheDayFlipOverlay> createState() =>
+      WordOfTheDayFlipOverlayState();
 }
 
 class WordOfTheDayFlipOverlayState extends State<WordOfTheDayFlipOverlay>
@@ -220,8 +234,8 @@ class WordOfTheDayFlipOverlayState extends State<WordOfTheDayFlipOverlay>
       builder: (context, _) {
         final t = _controller.value;
         final come = Curves.easeOutCubic.transform((t / 0.42).clamp(0.0, 1.0));
-        final flip =
-            Curves.easeInOutCubic.transform(((t - 0.38) / 0.62).clamp(0.0, 1.0));
+        final flip = Curves.easeInOutCubic
+            .transform(((t - 0.38) / 0.62).clamp(0.0, 1.0));
         final rect = Rect.lerp(widget.origin, dest, come)!;
         final angle = flip * math.pi;
         final showBack = angle > math.pi / 2;

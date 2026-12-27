@@ -178,6 +178,7 @@ class _BillingHeroCard extends StatelessWidget {
             boxShadow: LinguliaTokens.softShadow(
               dark: Theme.of(context).brightness == Brightness.dark,
             ),
+            border: linguliaDarkOutlineBorder(context),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 18, 14, 18),

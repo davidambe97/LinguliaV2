@@ -38,6 +38,7 @@ class SettingsGroupCard extends StatelessWidget {
         boxShadow: LinguliaTokens.softShadow(
           dark: Theme.of(context).brightness == Brightness.dark,
         ),
+        border: linguliaDarkOutlineBorder(context),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(LinguliaTokens.radiusLg),

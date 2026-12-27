@@ -292,6 +292,12 @@ LinguliaColors linguliaColorsOf(BuildContext context) {
       );
 }
 
+/// White card/search outline used on Home. Dark-mode follow-up work reuses it.
+Border? linguliaDarkOutlineBorder(BuildContext context) {
+  if (Theme.of(context).brightness != Brightness.dark) return null;
+  return Border.all(color: Colors.white, width: 2);
+}
+
 /// Shared spacing / radius / brand tokens (David-approved redesign palette).
 class LinguliaTokens {
   static const double spaceXs = 4;

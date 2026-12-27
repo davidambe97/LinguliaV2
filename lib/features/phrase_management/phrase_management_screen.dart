@@ -555,6 +555,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   Widget _buildInputCard(LinguliaColors colors) {
     return LinguliaSurface(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      darkOutline: true,
       borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -611,6 +612,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
 
     return LinguliaSurface(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      darkOutline: true,
       borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -187,12 +187,10 @@ class _DesktopSidebar extends StatelessWidget {
         selected: selected,
         selectedTileColor: primary.withValues(alpha: 0.12),
         leading: Icon(icon, color: selected ? primary : colors.mutedText),
-        title: Text(
-          label,
-          style: TextStyle(
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? primary : null,
-          ),
+        title: _SidebarNavLabel(
+          label: label,
+          selected: selected,
+          primary: primary,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LinguliaTokens.radiusSm),
@@ -299,5 +297,42 @@ class _DesktopSidebar extends StatelessWidget {
       case ShellFeature.settings:
         return Icons.settings_outlined;
     }
+  }
+}
+
+class _SidebarNavLabel extends StatelessWidget {
+  const _SidebarNavLabel({
+    required this.label,
+    required this.selected,
+    required this.primary,
+  });
+
+  final String label;
+  final bool selected;
+  final Color primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = TextStyle(
+      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      color: selected ? primary : null,
+    );
+    if (Theme.of(context).brightness != Brightness.dark) {
+      return Text(label, style: fill);
+    }
+    return Stack(
+      children: [
+        Text(
+          label,
+          style: fill.copyWith(
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2
+              ..color = Colors.white,
+          ),
+        ),
+        Text(label, style: fill),
+      ],
+    );
   }
 }

@@ -110,6 +110,7 @@ class MenuHubScreen extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
       child: LinguliaSurface(
         padding: EdgeInsets.zero,
+        darkOutline: true,
         onTap: onTap,
         child: ListTile(
           contentPadding: const EdgeInsets.symmetric(

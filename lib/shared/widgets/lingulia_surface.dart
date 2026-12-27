@@ -12,6 +12,7 @@ class LinguliaSurface extends StatelessWidget {
     this.gradient,
     this.borderRadius,
     this.clipBehavior = Clip.none,
+    this.darkOutline = false,
   });
 
   final Widget child;
@@ -20,6 +21,7 @@ class LinguliaSurface extends StatelessWidget {
   final Gradient? gradient;
   final BorderRadius? borderRadius;
   final Clip clipBehavior;
+  final bool darkOutline;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +39,7 @@ class LinguliaSurface extends StatelessWidget {
         gradient: gradient,
         borderRadius: radius,
         boxShadow: LinguliaTokens.softShadow(dark: dark),
+        border: darkOutline ? linguliaDarkOutlineBorder(context) : null,
       ),
       child: child,
     );
@@ -75,6 +78,7 @@ class CompactShortcutTile extends StatelessWidget {
 
     return LinguliaSurface(
       onTap: onTap,
+      darkOutline: true,
       padding: const EdgeInsets.symmetric(
         horizontal: 4,
         vertical: LinguliaTokens.spaceMd,
