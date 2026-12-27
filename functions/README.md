@@ -37,7 +37,7 @@ The callable is deployed in `us-central1`. Missing configuration or provider fai
 `getBillingStatus` returns the authenticated user's package, used and remaining
 credits, purchased balance, ad-free flag, and UTC reset date. It can be
 deployed on its own with `--only functions:getBillingStatus`. All users start
-on Free (5 credits per UTC calendar month); a server-granted Plus entitlement
+on Free (50 credits per UTC calendar month); a server-granted Plus entitlement
 uses 100.
 
 `syncStorePurchases` verifies the signed-in user against RevenueCat when

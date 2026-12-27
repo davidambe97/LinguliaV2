@@ -4,7 +4,7 @@ const {HttpsError} = require("firebase-functions/v2/https");
 // Longer than the callable timeout. A terminated invocation cannot hold a
 // credit indefinitely, even if its catch/finally never got to run.
 const HOLD_MS = 5 * 60 * 1000;
-const MONTHLY = {free: 5, plus: 100};
+const MONTHLY = {free: 50, plus: 100};
 
 /**
  * @param {number} now Current time in milliseconds.

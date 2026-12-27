@@ -101,7 +101,7 @@ class _BillingScreenState extends State<BillingScreen> {
                         features: const [
                           'All core learning features',
                           'Standard translations and pronunciation',
-                          '5 AI credits per month',
+                          '50 AI credits per month',
                           'Ads on Translate and Games Hub only',
                         ],
                       ),
