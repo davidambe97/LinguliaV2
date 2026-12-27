@@ -57,6 +57,11 @@ class LanguageCollectionStore {
     final removed = _removed(prefs);
     // Recreating a removed collection makes its original list available again.
     if (removed.remove(code)) {
+      if (!codes.contains(code)) {
+        final error = await _save(prefs, prefsKey, [...codes, code],
+            'Could not restore that collection.');
+        if (error != null) return error;
+      }
       return _save(prefs, removedKey, removed.toList(),
           'Could not restore that collection.');
     }
@@ -89,13 +94,17 @@ class LanguageCollectionStore {
 
   /// Hides the collection from pickers without touching its phrase documents.
   /// Keep the original code so all-phrase views can still read its legacy path.
-  static Future<String?> removeLanguageCode(String raw) async {
+  static Future<String?> removeLanguageCode(
+    String raw, {
+    bool inferredFromGeneral = false,
+  }) async {
     final code = normalizeCode(raw);
     if (code == null || code == 'General') {
       return 'That collection cannot be deleted.';
     }
     final prefs = await SharedPreferences.getInstance();
-    if (!_codes(prefs, includeRemoved: true).contains(code)) {
+    if (!inferredFromGeneral &&
+        !_codes(prefs, includeRemoved: true).contains(code)) {
       return 'That collection no longer exists.';
     }
     final removed = _removed(prefs)..add(code);

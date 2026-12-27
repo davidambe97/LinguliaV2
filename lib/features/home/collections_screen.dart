@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
-import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
@@ -23,7 +23,7 @@ class CollectionsScreen extends StatefulWidget {
 class _CollectionsScreenState extends State<CollectionsScreen> {
   VocabularyEngine? _engine;
   VocabularyEngine get _vocabulary => _engine ??= DefaultVocabularyEngine();
-  List<VocabCollection> _collections = const [];
+  List<String> _collections = const [];
   bool _loading = true;
   String? _error;
 
@@ -55,7 +55,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         });
         return;
       }
-      final list = await _vocabulary.listCollections();
+      final list = await loadCollectionChoices(_vocabulary.repository);
       if (!mounted) return;
       setState(() {
         _collections = list;
@@ -80,8 +80,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     }
   }
 
-  Future<void> _deleteCollection(VocabCollection collection) async {
-    final code = collection.languageCode ?? collection.name;
+  Future<void> _deleteCollection(String code) async {
     final name = languageDisplayName(code);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -106,11 +105,17 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || !_signedIn) return;
+    if (confirmed != true ||
+        !mounted ||
+        !_signedIn ||
+        !_collections.contains(code)) return;
     setState(() => _loading = true);
     String? error;
     try {
-      error = await LanguageCollectionStore.removeLanguageCode(code);
+      error = await LanguageCollectionStore.removeLanguageCode(
+        code,
+        inferredFromGeneral: true,
+      );
     } catch (_) {
       error = 'Could not delete that collection.';
     }
@@ -181,12 +186,10 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                         ),
                       ),
                     ),
-                  for (final collection in _collections) ...[
+                  for (final code in _collections) ...[
                     LinguliaSurface(
-                      onTap: () =>
-                          MainShellScope.of(context).openDictionaryCollection(
-                        collection.languageCode ?? collection.name,
-                      ),
+                      onTap: () => MainShellScope.of(context)
+                          .openDictionaryCollection(code),
                       child: Row(
                         children: [
                           Container(
@@ -202,38 +205,25 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                               ),
                             ),
                             child: Icon(
-                              collection.isDefault
-                                  ? Icons.folder
-                                  : Icons.language,
+                              code == 'General' ? Icons.folder : Icons.language,
                               color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
                           const SizedBox(width: LinguliaTokens.spaceMd),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  languageDisplayName(
-                                    collection.languageCode ?? collection.name,
-                                  ),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                Text(
-                                  collection.languageCode ?? collection.id,
-                                  style: TextStyle(color: colors.mutedText),
-                                ),
-                              ],
+                            child: Text(
+                              languageDisplayName(code),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 16,
+                              ),
                             ),
                           ),
-                          if (!collection.isDefault)
+                          if (code != 'General')
                             IconButton(
                               tooltip:
-                                  'Delete ${languageDisplayName(collection.languageCode ?? collection.name)} collection',
-                              onPressed: () => _deleteCollection(collection),
+                                  'Delete ${languageDisplayName(code)} collection',
+                              onPressed: () => _deleteCollection(code),
                               icon: Icon(
                                 Icons.delete_outline,
                                 color: Theme.of(context).colorScheme.error,

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
@@ -153,18 +154,21 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     return items;
   }
 
-  List<String> get _phraseLanguageCodes => [
-        if (widget.initialCollection == 'General') 'General',
-        ...dictionaryFilterCodes(
+  List<String> get _phraseLanguageCodes => !_signedIn
+      ? const []
+      : collectionChoiceCodes(
           collectionCodes: _collectionCodes,
-          phraseCodes: (_itemsByLanguage['General'] ?? [])
+          generalPhraseCodes: (_itemsByLanguage['General'] ?? [])
               .map((item) => item.languageCode),
           removedCodes: _removedCodes,
-        ),
-      ];
+        );
 
   void _resetLanguageFilterIfMissing() {
     if (_languageFilter == _allFilter) return;
+    if (!_itemsByLanguage.containsKey('General') &&
+        !_removedCodes.contains(_languageFilter)) {
+      return;
+    }
     final stillPresent = _phraseLanguageCodes.any(
       (code) => languageCodesMatch(code, _languageFilter),
     );

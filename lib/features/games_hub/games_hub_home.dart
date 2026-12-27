@@ -8,9 +8,10 @@ import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
-import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -43,7 +44,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
   GameLaunchConfig _sudokuConfig = const GameLaunchConfig(
     difficulty: GameDifficulty.medium,
   );
-  List<VocabCollection> _collections = const [];
+  List<String> _collections = const [];
   bool _loading = true;
   bool _hangmanResume = false;
   bool _sudokuResume = false;
@@ -70,7 +71,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     GameLaunchConfig sudokuConfig = const GameLaunchConfig(
       difficulty: GameDifficulty.medium,
     );
-    List<VocabCollection> collections = const [];
+    List<String> collections = const [];
     var hangmanResume = false;
     var sudokuResume = false;
 
@@ -78,7 +79,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
       hangmanConfig = await _configStore.load(GameIds.hangman);
       sudokuConfig = await _configStore.load(GameIds.wordSudoku);
       if (FirebaseAuth.instance.currentUser != null) {
-        collections = await _vocabulary.listCollections();
+        collections = await loadCollectionChoices(_vocabulary.repository);
         hangmanResume = await _hangman.hasUnfinishedSession();
         sudokuResume = await _sudoku.hasUnfinishedSession();
       }
@@ -110,7 +111,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
   GameLaunchConfig _resolvedConfig(GameLaunchConfig config) {
     final keys = {
       GameLaunchConfig.allCollectionsKey,
-      ..._collections.map((c) => c.languageCode ?? c.name),
+      ..._collections,
     };
     if (keys.contains(config.collectionKey)) return config;
     return config.copyWith(collectionKey: GameLaunchConfig.allCollectionsKey);
@@ -322,7 +323,8 @@ class _GamesHubHomeState extends State<GamesHubHome> {
             const SizedBox(height: LinguliaTokens.spaceLg),
             Row(
               children: [
-                Icon(Icons.check_circle, color: Colors.green.shade400, size: 20),
+                Icon(Icons.check_circle,
+                    color: Colors.green.shade400, size: 20),
                 const SizedBox(width: LinguliaTokens.spaceSm),
                 Expanded(
                   child: Text(
@@ -371,7 +373,7 @@ class _GameCard extends StatelessWidget {
   final String title;
   final String subtitle;
   final GameLaunchConfig config;
-  final List<VocabCollection> collections;
+  final List<String> collections;
   final bool loading;
   final bool hasResume;
   final ValueChanged<GameLaunchConfig> onConfigChanged;
@@ -389,12 +391,11 @@ class _GameCard extends StatelessWidget {
         value: GameLaunchConfig.allCollectionsKey,
         child: Text('All collections'),
       ),
-      ...collections.map(
-        (c) => DropdownMenuItem(
-          value: c.languageCode ?? c.name,
-          child: Text(c.name),
+      for (final code in collections)
+        DropdownMenuItem(
+          value: code,
+          child: Text(languageDisplayName(code)),
         ),
-      ),
     ];
 
     final selectedCollection = collectionItems.any(
@@ -402,13 +403,6 @@ class _GameCard extends StatelessWidget {
     )
         ? config.collectionKey
         : GameLaunchConfig.allCollectionsKey;
-
-    // Keep persisted config aligned with the fallback shown in the dropdown.
-    if (selectedCollection != config.collectionKey) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        onConfigChanged(config.copyWith(collectionKey: selectedCollection));
-      });
-    }
 
     return DecoratedBox(
       decoration: BoxDecoration(

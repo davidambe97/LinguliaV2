@@ -64,7 +64,7 @@ class PhraseSaver {
     _requireSameUser();
     final choices = await loadCollectionChoices(
       _vocabulary.repository,
-      filterCodes: filterCodes,
+      generalPhraseCodes: filterCodes,
     );
     _requireSameUser();
     return choices;

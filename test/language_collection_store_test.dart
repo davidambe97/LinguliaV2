@@ -65,4 +65,24 @@ void main() {
       ['Chinese', 'English', 'Spanish'],
     );
   });
+
+  test('an inferred collection can be hidden and recreated without phrases',
+      () async {
+    expect(
+        await LanguageCollectionStore.removeLanguageCode(
+          'EN',
+          inferredFromGeneral: true,
+        ),
+        isNull);
+    expect(await LanguageCollectionStore.readRemovedCodes(), {'EN'});
+    expect(await LanguageCollectionStore.readCodes(), ['General']);
+    expect(await LanguageCollectionStore.addLanguageCode('EN'), isNull);
+    expect(await LanguageCollectionStore.readRemovedCodes(), isEmpty);
+    expect(await LanguageCollectionStore.readCodes(), ['General', 'EN']);
+  });
+
+  test('standard collection names go beyond the common-language shortcuts', () {
+    expect(languageDisplayName('uk'), 'Ukrainian');
+    expect(languageDisplayName('vi'), 'Vietnamese');
+  });
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_engine.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -147,9 +148,29 @@ class _HangmanScreenState extends State<HangmanScreen> {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
     final status = _state.status;
+    final language = languageDisplayName(_state.languageCode);
+    final savedHint = _state.hint?.trim();
+    final oldHintPrefix = '${_state.languageCode} word · ';
     final meaning = (_state.hint?.trim().isNotEmpty ?? false)
-        ? _state.hint!.trim()
-        : '${_state.languageCode} word · ${_state.secretWord.length} letters';
+        ? savedHint!.startsWith(oldHintPrefix)
+            ? '$language${savedHint.substring(_state.languageCode.length)}'
+            : savedHint
+        : '$language word · ${_state.secretWord.length} letters';
+    final contextBlurb = _state.contextBlurb?.replaceAllMapped(
+      RegExp(r'^(Language|List): ([^\r\n]+)', multiLine: true),
+      (match) {
+        final label = match[1]!;
+        var code = match[2]!;
+        if (label == 'List' && code.endsWith('phrases')) {
+          code = code.substring(0, code.length - 'phrases'.length);
+        }
+        final name =
+            label == 'List' && code == GameLaunchConfig.allCollectionsKey
+                ? 'All collections'
+                : languageDisplayName(code);
+        return '$label: $name';
+      },
+    );
     final canExit = Navigator.of(context).canPop() || widget.onExit != null;
 
     return Scaffold(
@@ -178,7 +199,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          '${_state.languageCode} · ${_state.difficulty.label}',
+                          '$language · ${_state.difficulty.label}',
                           textAlign: TextAlign.center,
                           style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -307,7 +328,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                                   false)) ...[
                             const SizedBox(height: LinguliaTokens.spaceSm),
                             Text(
-                              _state.contextBlurb!,
+                              contextBlurb!,
                               key: const Key('hangman_context_blurb'),
                               textAlign: TextAlign.center,
                               style: Theme.of(context)
@@ -323,7 +344,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                             _state.contextRevealed &&
                             (_state.contextBlurb?.trim().isNotEmpty ?? false))
                           Text(
-                            _state.contextBlurb!,
+                            contextBlurb!,
                             textAlign: TextAlign.center,
                             style: Theme.of(context)
                                 .textTheme
@@ -502,9 +523,11 @@ class _GallowsPainter extends CustomPainter {
     final poleX = size.width * 0.28;
     final topY = size.height * 0.12;
 
-    canvas.drawLine(Offset(size.width * 0.12, baseY), Offset(size.width * 0.55, baseY), paint);
+    canvas.drawLine(Offset(size.width * 0.12, baseY),
+        Offset(size.width * 0.55, baseY), paint);
     canvas.drawLine(Offset(poleX, baseY), Offset(poleX, topY), paint);
-    canvas.drawLine(Offset(poleX, topY), Offset(size.width * 0.62, topY), paint);
+    canvas.drawLine(
+        Offset(poleX, topY), Offset(size.width * 0.62, topY), paint);
     canvas.drawLine(
       Offset(size.width * 0.62, topY),
       Offset(size.width * 0.62, topY + 16),

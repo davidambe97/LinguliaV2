@@ -2,23 +2,34 @@ import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
 
-/// Shared choices for saving and reviewing. Read the current catalogue each
-/// time so an empty collection is available as soon as it is created.
+/// Read the current catalogue each time so an empty collection is available as
+/// soon as it is created. Live dictionary screens can reuse their snapshots.
 Future<List<String>> loadCollectionChoices(
   VocabularyRepository vocabulary, {
-  Iterable<String>? filterCodes,
+  Iterable<String>? generalPhraseCodes,
 }) async {
-  final codes = await LanguageCollectionStore.readCodes();
+  final collections = await LanguageCollectionStore.readCodes();
   final removed = await LanguageCollectionStore.readRemovedCodes();
-  final visible = filterCodes ??
+  final phrases = generalPhraseCodes ??
       (await vocabulary.listForLanguage('General'))
           .map((item) => item.languageCode);
-  return [
-    'General',
-    ...dictionaryFilterCodes(
-      collectionCodes: codes,
-      phraseCodes: visible,
-      removedCodes: removed,
-    ),
-  ];
+  return collectionChoiceCodes(
+    collectionCodes: collections,
+    generalPhraseCodes: phrases,
+    removedCodes: removed,
+  );
 }
+
+List<String> collectionChoiceCodes({
+  required Iterable<String> collectionCodes,
+  required Iterable<String> generalPhraseCodes,
+  required Set<String> removedCodes,
+}) =>
+    [
+      'General',
+      ...dictionaryFilterCodes(
+        collectionCodes: collectionCodes,
+        phraseCodes: generalPhraseCodes,
+        removedCodes: removedCodes,
+      ),
+    ];

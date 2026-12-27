@@ -9,6 +9,7 @@ import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
@@ -226,13 +227,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
     setState(() => _savingQuickAdd = true);
     try {
-      final hasCompleteFilters = _itemsByLanguage.containsKey('General');
       final collection = await savePhraseToCollection(
         context,
         vocabulary: () => _vocabulary,
         phrase: phrase,
         collectionCode: _languageFilter == _allFilter ? null : _languageFilter,
-        filterCodes: hasCompleteFilters ? _phraseLanguageCodes : null,
+        filterCodes: _itemsByLanguage['General']
+            ?.map((item) => item.languageCode)
+            .toList(),
       );
       if (!mounted || collection == null) return;
       if (_quickAddController.text.trim() == phrase) {
@@ -284,12 +286,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
     }
   }
 
-  List<String> get _phraseLanguageCodes => dictionaryFilterCodes(
-        collectionCodes: _collectionCodes,
-        phraseCodes: (_itemsByLanguage['General'] ?? [])
-            .map((item) => item.languageCode),
-        removedCodes: _removedCodes,
-      );
+  List<String> get _phraseLanguageCodes => !_signedIn
+      ? const []
+      : collectionChoiceCodes(
+          collectionCodes: _collectionCodes,
+          generalPhraseCodes: (_itemsByLanguage['General'] ?? [])
+              .map((item) => item.languageCode),
+          removedCodes: _removedCodes,
+        );
 
   void _resetLanguageFilterIfMissing() {
     if (_languageFilter == _allFilter) return;

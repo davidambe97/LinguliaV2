@@ -1,3 +1,4 @@
+import 'package:LingoMate/features/home/iso_language_names.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
 
 /// Display names and speech locales for saved language codes.
@@ -46,7 +47,10 @@ const Map<String, String> kSpeechLocales = {
 String languageDisplayName(String code) {
   final trimmed = code.trim();
   if (trimmed.isEmpty) return 'General';
-  return kLanguageDisplayNames[trimmed.toUpperCase()] ?? trimmed;
+  final normalized = trimmed.toUpperCase();
+  return kLanguageDisplayNames[normalized] ??
+      isoLanguageNames[normalized] ??
+      trimmed;
 }
 
 String speechLocaleFor(String code) {
