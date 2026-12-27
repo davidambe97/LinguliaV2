@@ -215,7 +215,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     await showDictionaryTranslateDialog(
       context: context,
       items: _allItems,
-      collectionCodes: _collectionCodes,
+      collectionCodes: _phraseLanguageCodes,
       meanings: uid == null ? null : CollectionMeanings(uid),
     );
     if (mounted) setState(() {});

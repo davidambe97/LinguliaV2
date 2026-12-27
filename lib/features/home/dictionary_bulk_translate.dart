@@ -4,7 +4,7 @@ import 'package:LingoMate/shared/models/vocabulary_item.dart';
 
 const dictionaryTranslateAllScope = '__all__';
 
-/// Phrases stored in All collections, General, or one named collection.
+/// Phrases in All collections, General, or one Dictionary collection/language.
 List<VocabularyItem> dictionaryItemsForTranslateScope(
   Iterable<VocabularyItem> items,
   String scope,
@@ -12,10 +12,13 @@ List<VocabularyItem> dictionaryItemsForTranslateScope(
   if (scope == dictionaryTranslateAllScope) {
     return items.toList();
   }
+  if (isCollectionOnlyLanguage(scope) || languageCodesMatch(scope, 'General')) {
+    return items
+        .where((item) => isCollectionOnlyLanguage(storedCollectionCode(item)))
+        .toList();
+  }
   return items
-      .where(
-        (item) => languageCodesMatch(storedCollectionCode(item), scope),
-      )
+      .where((item) => matchesDictionaryCollection(item, scope))
       .toList();
 }
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_bulk_translate.dart';
+import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
@@ -60,17 +62,14 @@ class _DictionaryTranslateDialogState extends State<DictionaryTranslateDialog> {
   DictionaryTranslateProgress? _progress;
   DictionaryTranslateResult? _result;
 
-  List<String> get _collections {
-    final codes = <String>['General'];
-    for (final code in widget.collectionCodes) {
-      if (isCollectionOnlyLanguage(code)) continue;
-      if (codes.any((existing) => languageCodesMatch(existing, code))) {
-        continue;
-      }
-      codes.add(code);
-    }
-    return codes;
-  }
+  List<String> get _collections => collectionChoiceCodes(
+        collectionCodes: [
+          ...widget.collectionCodes,
+          ...widget.items.map(storedCollectionCode),
+        ],
+        generalPhraseCodes: widget.items.map((item) => item.languageCode),
+        removedCodes: const {},
+      );
 
   List<(String, String)> get _languageChoices => [
         for (final entry in kLanguageDisplayNames.entries)

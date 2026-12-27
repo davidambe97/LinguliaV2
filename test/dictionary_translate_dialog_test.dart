@@ -43,7 +43,7 @@ void main() {
               onPressed: () => showDictionaryTranslateDialog(
                 context: context,
                 items: items,
-                collectionCodes: const ['General', 'ES'],
+                collectionCodes: const ['General'],
                 loadMainLanguage: () async => 'en',
                 fillMissing: (item, target) async {
                   expect(target, 'en');
@@ -94,5 +94,41 @@ void main() {
       find.text('Translated 1 · Skipped 2 · Failed 0'),
       findsOneWidget,
     );
+    expect(find.byKey(const Key('dictionary_translate_retry')), findsNothing);
+  });
+
+  testWidgets('shows retry when any entry fails', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LinguliaThemes.themeFor(
+          family: LinguliaThemeFamily.cosmic,
+          brightness: Brightness.light,
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDictionaryTranslateDialog(
+                context: context,
+                items: items,
+                collectionCodes: const ['General'],
+                loadMainLanguage: () async => 'en',
+                fillMissing: (item, target) async {
+                  throw StateError('unavailable');
+                },
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('dictionary_translate_apply')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Translated 0 · Skipped 2 · Failed 1'), findsOneWidget);
+    expect(find.byKey(const Key('dictionary_translate_retry')), findsOneWidget);
+    expect(find.text('Retry failed'), findsOneWidget);
   });
 }

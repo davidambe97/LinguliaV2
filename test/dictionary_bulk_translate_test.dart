@@ -57,7 +57,7 @@ void main() {
     );
     expect(
       dictionaryItemsForTranslateScope(items, 'ES').map((item) => item.id),
-      ['3', '4'],
+      ['2', '3', '4'],
     );
   });
 
