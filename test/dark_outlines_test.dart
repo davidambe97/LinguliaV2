@@ -8,6 +8,7 @@ import 'package:LingoMate/features/home/menu_hub_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
+import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -85,6 +86,16 @@ void main() {
     );
     expect(
         (search.decoration! as BoxDecoration).border?.top.color, Colors.white);
+
+    final navPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(WaveBottomNav),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.painter is WaveNavPainter,
+        ),
+      ),
+    );
+    expect((navPaint.painter! as WaveNavPainter).outlineColor, Colors.white);
   });
 
   testWidgets('light mode does not add the dark card outlines', (tester) async {
@@ -109,6 +120,16 @@ void main() {
       find.byKey(const Key('shortcut_games')),
     );
     expect(gamesDecoration.border, isNull);
+
+    final navPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(WaveBottomNav),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is CustomPaint && widget.painter is WaveNavPainter,
+        ),
+      ),
+    );
+    expect((navPaint.painter! as WaveNavPainter).outlineColor, isNull);
   });
 
   testWidgets('dark mode outlines Menu, Settings, and Translate cards',

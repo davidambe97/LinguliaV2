@@ -199,10 +199,16 @@ class _DesktopSidebar extends StatelessWidget {
       );
     }
 
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: 248,
       child: Material(
         color: colors.cardFill,
+        shape: dark
+            ? const Border.fromBorderSide(
+                BorderSide(color: Colors.white, width: 2),
+              )
+            : null,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
