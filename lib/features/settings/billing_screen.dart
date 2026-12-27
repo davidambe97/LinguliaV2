@@ -37,7 +37,12 @@ class _BillingScreenState extends State<BillingScreen> {
     );
   }
 
-  void _refresh() => setState(() => _status = _load());
+  void _refresh() {
+    final refreshing = _load();
+    setState(() {
+      _status = refreshing;
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(

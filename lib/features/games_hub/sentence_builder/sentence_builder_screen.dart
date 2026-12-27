@@ -97,8 +97,12 @@ class _SentenceBuilderScreenState extends State<SentenceBuilderScreen> {
                 return _message(
                   'Could not load your saved vocabulary.',
                   action: OutlinedButton(
-                    onPressed: () =>
-                        setState(() => _rounds = widget.loadRounds()),
+                    onPressed: () {
+                      final retry = widget.loadRounds();
+                      setState(() {
+                        _rounds = retry;
+                      });
+                    },
                     child: const Text('Retry'),
                   ),
                 );
