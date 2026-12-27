@@ -45,6 +45,7 @@ void main() {
                 items: items,
                 collectionCodes: const ['General'],
                 loadMainLanguage: () async => 'en',
+                loadCollections: () async => const ['General', 'ES'],
                 fillMissing: (item, target) async {
                   expect(target, 'en');
                   return item.meaningIn(target) == null;
@@ -112,6 +113,7 @@ void main() {
                 items: items,
                 collectionCodes: const ['General'],
                 loadMainLanguage: () async => 'en',
+                loadCollections: () async => const ['General', 'ES'],
                 fillMissing: (item, target) async {
                   throw StateError('unavailable');
                 },
@@ -130,5 +132,42 @@ void main() {
     expect(find.text('Translated 0 · Skipped 2 · Failed 1'), findsOneWidget);
     expect(find.byKey(const Key('dictionary_translate_retry')), findsOneWidget);
     expect(find.text('Retry failed'), findsOneWidget);
+  });
+
+  testWidgets('lists a newly created empty collection', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LinguliaThemes.themeFor(
+          family: LinguliaThemeFamily.cosmic,
+          brightness: Brightness.light,
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showDictionaryTranslateDialog(
+                context: context,
+                items: items,
+                collectionCodes: const ['General'],
+                loadMainLanguage: () async => 'en',
+                loadCollections: () async => const ['General', 'ES', 'FR'],
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('All collections'), findsOneWidget);
+    expect(find.text('General'), findsOneWidget);
+    expect(find.text('Spanish'), findsOneWidget);
+    expect(find.text('French'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('dictionary_translate_scope_FR')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dictionary_translate_scope_FR')), findsOneWidget);
+    expect(find.text('French'), findsOneWidget);
   });
 }

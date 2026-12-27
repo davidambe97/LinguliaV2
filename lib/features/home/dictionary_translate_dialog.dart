@@ -8,6 +8,7 @@ import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 Future<void> showDictionaryTranslateDialog({
@@ -16,6 +17,7 @@ Future<void> showDictionaryTranslateDialog({
   required List<String> collectionCodes,
   CollectionMeanings? meanings,
   Future<String> Function()? loadMainLanguage,
+  Future<List<String>> Function()? loadCollections,
   FillMissingMeaning? fillMissing,
 }) {
   return showDialog<void>(
@@ -26,6 +28,7 @@ Future<void> showDictionaryTranslateDialog({
       collectionCodes: collectionCodes,
       meanings: meanings,
       loadMainLanguage: loadMainLanguage,
+      loadCollections: loadCollections,
       fillMissing: fillMissing,
     ),
   );
@@ -38,6 +41,7 @@ class DictionaryTranslateDialog extends StatefulWidget {
     required this.collectionCodes,
     this.meanings,
     this.loadMainLanguage,
+    this.loadCollections,
     this.fillMissing,
   });
 
@@ -45,6 +49,7 @@ class DictionaryTranslateDialog extends StatefulWidget {
   final List<String> collectionCodes;
   final CollectionMeanings? meanings;
   final Future<String> Function()? loadMainLanguage;
+  final Future<List<String>> Function()? loadCollections;
   final FillMissingMeaning? fillMissing;
 
   @override
@@ -61,8 +66,11 @@ class _DictionaryTranslateDialogState extends State<DictionaryTranslateDialog> {
   bool _running = false;
   DictionaryTranslateProgress? _progress;
   DictionaryTranslateResult? _result;
+  List<String>? _loadedCollections;
 
-  List<String> get _collections => collectionChoiceCodes(
+  List<String> get _collections =>
+      _loadedCollections ??
+      collectionChoiceCodes(
         collectionCodes: [
           ...widget.collectionCodes,
           ...widget.items.map(storedCollectionCode),
@@ -85,6 +93,33 @@ class _DictionaryTranslateDialogState extends State<DictionaryTranslateDialog> {
   void initState() {
     super.initState();
     _loadMainLanguage();
+    _loadCollections();
+  }
+
+  Future<void> _loadCollections() async {
+    try {
+      final loader = widget.loadCollections ?? _defaultLoadCollections;
+      final codes = await loader();
+      if (!mounted) return;
+      setState(() => _loadedCollections = codes);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _loadedCollections = _collections);
+    }
+  }
+
+  Future<List<String>> _defaultLoadCollections() async {
+    final stored = await LanguageCollectionStore.readCodes();
+    final removed = await LanguageCollectionStore.readRemovedCodes();
+    return collectionChoiceCodes(
+      collectionCodes: [
+        ...stored,
+        ...widget.collectionCodes,
+        ...widget.items.map(storedCollectionCode),
+      ],
+      generalPhraseCodes: widget.items.map((item) => item.languageCode),
+      removedCodes: removed,
+    );
   }
 
   Future<void> _loadMainLanguage() async {

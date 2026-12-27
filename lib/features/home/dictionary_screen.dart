@@ -204,6 +204,42 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     return gloss;
   }
 
+  Future<void> _refreshCollectionBindings() async {
+    try {
+      final codes =
+          await LanguageCollectionStore.readCodes(includeRemoved: true);
+      final removed = await LanguageCollectionStore.readRemovedCodes();
+      if (!mounted) return;
+      final known = _collectionCodes.toSet();
+      final added = codes.where((code) => !known.contains(code)).toList();
+      setState(() {
+        _collectionCodes = codes;
+        _removedCodes = removed;
+      });
+      for (final code in added) {
+        _vocabSubs.add(
+          _vocabulary.watchLanguage(code).listen(
+            (items) {
+              if (!mounted) return;
+              setState(() {
+                _itemsByLanguage[code] = items;
+                _resetLanguageFilterIfMissing();
+              });
+            },
+            onError: (_) {
+              if (!mounted) return;
+              setState(() {
+                _error = 'Could not load saved phrases.';
+              });
+            },
+          ),
+        );
+      }
+    } catch (_) {
+      // The dialog can still list collections from the current Dictionary snapshot.
+    }
+  }
+
   Future<void> _openTranslate() async {
     if (!_signedIn) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -211,6 +247,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
       );
       return;
     }
+    await _refreshCollectionBindings();
+    if (!mounted) return;
     final uid = signedInVocabularyUserId();
     await showDictionaryTranslateDialog(
       context: context,
