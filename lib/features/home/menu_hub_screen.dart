@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
@@ -72,47 +73,63 @@ class MenuHubScreen extends StatelessWidget {
                     ),
               ),
               const SizedBox(height: LinguliaTokens.spaceLg),
-              for (final item in _items) ...[
-                LinguliaSurface(
-                  padding: EdgeInsets.zero,
+              for (final item in _items)
+                _menuCard(
+                  context,
+                  title: item.feature.label,
+                  subtitle: item.subtitle,
+                  icon: item.icon,
                   onTap: () =>
                       MainShellScope.of(context).openFeature(item.feature),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: LinguliaTokens.spaceMd,
-                      vertical: LinguliaTokens.spaceSm,
-                    ),
-                    leading: Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: 0.12),
-                        borderRadius:
-                            BorderRadius.circular(LinguliaTokens.radiusSm),
-                      ),
-                      child: Icon(
-                        item.icon,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                    title: Text(
-                      item.feature.label,
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    subtitle: Text(item.subtitle),
-                    trailing: Icon(
-                      Icons.chevron_right,
-                      color: colors.mutedText,
-                    ),
-                  ),
                 ),
-                const SizedBox(height: LinguliaTokens.spaceMd),
-              ],
+              _menuCard(
+                context,
+                title: 'Billing',
+                subtitle: 'Packages and AI credit balance',
+                icon: Icons.receipt_long_outlined,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const BillingScreen(),
+                )),
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuCard(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    final primary = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
+      child: LinguliaSurface(
+        padding: EdgeInsets.zero,
+        onTap: onTap,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: LinguliaTokens.spaceMd,
+            vertical: LinguliaTokens.spaceSm,
+          ),
+          leading: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: primary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(LinguliaTokens.radiusSm),
+            ),
+            child: Icon(icon, color: primary),
+          ),
+          title:
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle),
+          trailing: Icon(Icons.chevron_right,
+              color: linguliaColorsOf(context).mutedText),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
@@ -8,7 +9,7 @@ import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
-import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
+import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -75,7 +76,11 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   ];
 
   final TextEditingController _inputController = TextEditingController();
+  final TextEditingController _meaningController = TextEditingController();
   VocabularyEngine? _vocabularyEngine;
+  late Future<List<String>> _collectionChoices;
+  String _collectionCode = 'General';
+  String? _saveError;
   String _translatedText = '';
   String _sourceLanguage = 'en';
   String _targetLanguage = 'es';
@@ -96,9 +101,22 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       orElse: () => _langs[1]);
 
   @override
+  void initState() {
+    super.initState();
+    _collectionChoices = _loadCollectionChoices();
+  }
+
+  Future<List<String>> _loadCollectionChoices() async {
+    final uid = signedInVocabularyUserId();
+    if (uid == null) return const ['General'];
+    return PhraseSaver(uid: uid, vocabulary: _engine).collectionChoices();
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     _inputController.dispose();
+    _meaningController.dispose();
     super.dispose();
   }
 
@@ -108,6 +126,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       _translatedText = '';
       _isTranslating = _inputController.text.trim().isNotEmpty;
       _previewFailed = false;
+      _saveError = null;
     });
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), _translateText);
@@ -166,10 +185,12 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     _debounce?.cancel();
     _previewRequest++;
     _inputController.clear();
+    _meaningController.clear();
     setState(() {
       _translatedText = '';
       _isTranslating = false;
       _previewFailed = false;
+      _saveError = null;
     });
   }
 
@@ -279,22 +300,36 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     playPhrase(context, text, speechLocaleFor(_targetLanguage));
   }
 
-  Future<void> _savePhrase({bool translation = false}) async {
+  bool get _hasTranslation => _translatedText.isNotEmpty && !_isTranslating;
+
+  Future<void> _savePhrase(String collectionCode,
+      {required bool translation}) async {
     final input = _inputController.text.trim();
     final phrase = translation ? _translatedText.trim() : input;
-    if (_isSubmitting || phrase.isEmpty) return;
-    setState(() => _isSubmitting = true);
+    if (_isSubmitting || phrase.isEmpty || (translation && !_hasTranslation)) {
+      return;
+    }
+    final uid = signedInVocabularyUserId();
+    if (uid == null) {
+      setState(() => _saveError = 'Please sign in to add phrases.');
+      return;
+    }
+    final previewRequest = _previewRequest;
+    setState(() {
+      _isSubmitting = true;
+      _saveError = null;
+    });
     try {
-      final collection = await savePhraseToCollection(
-        context,
-        vocabulary: () => _engine,
+      final collection = await PhraseSaver(uid: uid, vocabulary: _engine).save(
         phrase: phrase,
+        collectionCode: collectionCode,
+        typedMeaning: _meaningController.text,
         sourceLanguage: translation
             ? _targetLanguage
             : _sourceChosen
                 ? _sourceLanguage
                 : null,
-        previewMeaning: _translatedText.isEmpty || _isTranslating
+        previewMeaning: !_hasTranslation
             ? null
             : translation
                 ? _sourceChosen
@@ -305,13 +340,23 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
             translation ? VocabularySource.translate : VocabularySource.manual,
       );
 
-      if (!mounted || collection == null) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Phrase added to ${languageDisplayName(collection)}.'),
         ),
       );
-      if (_inputController.text.trim() == input) _clearInput();
+      if (_previewRequest == previewRequest) _clearInput();
+    } on PhraseSaveException catch (error) {
+      if (mounted) {
+        setState(() => _saveError = error.translationFailed
+            ? '${error.message} Try again or enter a meaning.'
+            : error.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _saveError = 'Could not save this phrase. Try again.');
+      }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -348,9 +393,9 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                       const SizedBox(height: LinguliaTokens.spaceMd),
                       _buildTranslationCard(scheme, colors),
                       const SizedBox(height: LinguliaTokens.spaceLg),
-                      _buildAddButton(),
-                      const SizedBox(height: LinguliaTokens.spaceLg),
                       _buildQuickLanguages(scheme, colors),
+                      const SizedBox(height: LinguliaTokens.spaceLg),
+                      _buildSaveCard(),
                     ],
                   ),
                 ),
@@ -363,20 +408,25 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
+    final purple = linguliaHeaderColor(context);
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: linguliaHeaderOverlayStyle(purple),
+      child: _translateHeader(purple),
+    );
+  }
+
+  Widget _translateHeader(Color purple) {
     return DecoratedBox(
+      key: const Key('translate_header_surface'),
       decoration: BoxDecoration(
-        color: linguliaHeaderColor(context),
+        color: purple,
         borderRadius: linguliaHeaderCorners,
       ),
       child: SafeArea(
         bottom: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            4,
-            0,
-            LinguliaTokens.spaceLg,
-            0,
-          ),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.fromLTRB(4, 0, LinguliaTokens.spaceLg, 0),
           child: Row(
             children: [
               if (!widget.embeddedInShell)
@@ -586,25 +636,108 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     );
   }
 
-  Widget _buildAddButton() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        FilledButton.icon(
-          key: const Key('add_to_collection_button'),
-          onPressed: _isSubmitting || _inputController.text.trim().isEmpty
-              ? null
-              : _savePhrase,
-          icon: const Icon(Icons.add),
-          label: const Text('Save entered phrase'),
-        ),
-        if (_translatedText.isNotEmpty && !_isTranslating)
-          TextButton(
-            onPressed:
-                _isSubmitting ? null : () => _savePhrase(translation: true),
-            child: const Text('Save translation instead'),
-          ),
-      ],
+  Widget _buildSaveCard() {
+    final theme = Theme.of(context);
+    return LinguliaSurface(
+      child: FutureBuilder<List<String>>(
+        future: _collectionChoices,
+        builder: (context, snapshot) {
+          final options = snapshot.data ?? const <String>[];
+          final ready = snapshot.connectionState == ConnectionState.done;
+          final selected = options.contains(_collectionCode)
+              ? _collectionCode
+              : options.firstOrNull;
+          final hasInput = _inputController.text.trim().isNotEmpty;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Save to Collection', style: theme.textTheme.titleSmall),
+              const SizedBox(height: LinguliaTokens.spaceSm),
+              if (!ready)
+                const LinearProgressIndicator()
+              else if (snapshot.hasError)
+                TextButton(
+                  onPressed: () {
+                    final choices = _loadCollectionChoices();
+                    setState(() {
+                      _collectionChoices = choices;
+                    });
+                  },
+                  child: const Text('Could not load collections. Retry'),
+                )
+              else if (selected != null) ...[
+                InputDecorator(
+                  decoration: const InputDecoration(labelText: 'Collection'),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      key: const Key('save_to_collection_dropdown'),
+                      isExpanded: true,
+                      isDense: true,
+                      value: selected,
+                      items: [
+                        for (final code in options)
+                          DropdownMenuItem(
+                            value: code,
+                            child: Text(languageDisplayName(code)),
+                          ),
+                      ],
+                      onChanged: _isSubmitting
+                          ? null
+                          : (code) {
+                              if (code != null) {
+                                setState(() {
+                                  _collectionCode = code;
+                                  _saveError = null;
+                                });
+                              }
+                            },
+                    ),
+                  ),
+                ),
+                const SizedBox(height: LinguliaTokens.spaceMd),
+                TextField(
+                  key: const Key('save_phrase_meaning'),
+                  controller: _meaningController,
+                  enabled: !_isSubmitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Meaning (optional)',
+                    helperText: 'Leave blank to use your main language.',
+                    helperMaxLines: 2,
+                  ),
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+                const SizedBox(height: LinguliaTokens.spaceMd),
+                FilledButton.icon(
+                  key: const Key('add_to_collection_button'),
+                  onPressed: _isSubmitting || !hasInput || _isTranslating
+                      ? null
+                      : () =>
+                          _savePhrase(selected, translation: _hasTranslation),
+                  icon: const Icon(Icons.add),
+                  label: Text(_isSubmitting
+                      ? 'Saving…'
+                      : _hasTranslation
+                          ? 'Save translation'
+                          : 'Save entered phrase'),
+                ),
+                if (_hasTranslation)
+                  TextButton(
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _savePhrase(selected, translation: false),
+                    child: const Text('Save entered phrase instead'),
+                  ),
+              ],
+              if (_saveError != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_saveError!,
+                      style: TextStyle(color: theme.colorScheme.error)),
+                ),
+            ],
+          );
+        },
+      ),
     );
   }
 
