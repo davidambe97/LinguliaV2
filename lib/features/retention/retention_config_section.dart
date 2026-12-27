@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/retention/retention_engine.dart';
-import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Remember-tab config: collections, words/session, frequency, direction.
@@ -19,7 +19,7 @@ class RetentionConfigSection extends StatelessWidget {
   });
 
   final RetentionConfig config;
-  final List<VocabCollection> collections;
+  final List<String> collections;
   final int dueCount;
   final bool loading;
   final ValueChanged<RetentionConfig> onChanged;
@@ -37,12 +37,11 @@ class RetentionConfigSection extends StatelessWidget {
         value: RetentionConfig.allCollectionsKey,
         child: Text('All collections'),
       ),
-      ...collections.map(
-        (c) => DropdownMenuItem(
-          value: c.languageCode ?? c.name,
-          child: Text(c.name),
+      for (final code in collections)
+        DropdownMenuItem(
+          value: code,
+          child: Text(languageDisplayName(code)),
         ),
-      ),
     ];
 
     return DecoratedBox(
@@ -82,7 +81,8 @@ class RetentionConfigSection extends StatelessWidget {
             _LabeledField(
               label: 'Word selection',
               child: DropdownButtonFormField<String>(
-                value: _safeCollectionValue(config.collectionKey, collectionItems),
+                value:
+                    _safeCollectionValue(config.collectionKey, collectionItems),
                 items: collectionItems,
                 onChanged: loading
                     ? null
@@ -103,8 +103,8 @@ class RetentionConfigSection extends StatelessWidget {
             _LabeledField(
               label: 'Words per session',
               child: DropdownButtonFormField<int>(
-                value: RetentionConfig.wordsPerSessionOptions.contains(
-                        config.wordsPerSession)
+                value: RetentionConfig.wordsPerSessionOptions
+                        .contains(config.wordsPerSession)
                     ? config.wordsPerSession
                     : 12,
                 items: RetentionConfig.wordsPerSessionOptions

@@ -108,6 +108,14 @@ void main() {
     expect(await LanguageCollectionStore.readCodes(), ['General', 'ZH', 'ES']);
   });
 
+  test('the shared picker sees a new empty collection on its next open',
+      () async {
+    expect(await saver.collectionChoices(), isNot(contains('JA')));
+    expect(await LanguageCollectionStore.addLanguageCode('JA'), isNull);
+    expect(
+        await saver.collectionChoices(), ['General', 'ZH', 'EN', 'JA', 'ES']);
+  });
+
   test(
       'direct save translates into Settings language, independent of destination',
       () async {

@@ -6,6 +6,7 @@ import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -114,18 +115,18 @@ class DefaultRetentionEngine implements RetentionEngine {
   }
 
   Future<List<VocabularyItem>> _loadVocabulary(RetentionConfig config) async {
-    final collections = await _vocabulary.listCollections();
     final codes = <String>[];
     final singleCollection =
         config.collectionKey != RetentionConfig.allCollectionsKey;
 
     if (!singleCollection) {
-      for (final c in collections) {
+      for (final c in await _vocabulary.listCollections()) {
         codes.add(c.languageCode ?? c.name);
       }
       if (codes.isEmpty) codes.add('General');
     } else {
       codes.add(config.collectionKey);
+      if (config.collectionKey != 'General') codes.add('General');
     }
 
     final seen = <String>{};
@@ -137,12 +138,19 @@ class DefaultRetentionEngine implements RetentionEngine {
       try {
         final list = await _vocabulary.repository.listForLanguage(code);
         for (final item in list) {
+          // A selected list includes its saved phrases plus matching General
+          // phrases, just like the same filter in Home and Dictionary.
+          if (singleCollection &&
+              code != config.collectionKey &&
+              !languageCodesMatch(item.languageCode, config.collectionKey)) {
+            continue;
+          }
           if (seen.add(item.id)) items.add(item);
         }
       } catch (e) {
         failures++;
         lastError = e;
-        if (singleCollection) {
+        if (singleCollection && code == config.collectionKey) {
           throw StateError(
             'Could not load vocabulary for collection "$code": $e',
           );

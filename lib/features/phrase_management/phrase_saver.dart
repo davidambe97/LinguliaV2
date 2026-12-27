@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
-import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
@@ -62,20 +62,12 @@ class PhraseSaver {
   Future<List<String>> collectionChoices(
       {Iterable<String>? filterCodes}) async {
     _requireSameUser();
-    final codes = await LanguageCollectionStore.readCodes();
-    final removed = await LanguageCollectionStore.readRemovedCodes();
-    final visible = filterCodes ??
-        (await _vocabulary.repository.listForLanguage('General'))
-            .map((item) => item.languageCode);
+    final choices = await loadCollectionChoices(
+      _vocabulary.repository,
+      filterCodes: filterCodes,
+    );
     _requireSameUser();
-    return [
-      'General',
-      ...dictionaryFilterCodes(
-        collectionCodes: codes,
-        phraseCodes: visible,
-        removedCodes: removed,
-      ),
-    ];
+    return choices;
   }
 
   /// Returns the canonical storage code, not the detected phrase language.
