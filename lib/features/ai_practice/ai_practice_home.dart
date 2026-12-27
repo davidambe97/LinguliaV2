@@ -8,6 +8,7 @@ import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
+import 'package:LingoMate/features/billing/billing_controller.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
@@ -17,6 +18,7 @@ import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// AI Practice entry — select vocabulary → generate linked-sentence exercise.
 class AiPracticeHome extends StatefulWidget {
@@ -55,6 +57,8 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   String? _generationError;
   List<PracticeExercise> _saved = const [];
   String _scenario = '';
+  bool _expansionEnabled = true;
+  bool _plus = false;
   final _customScenario = TextEditingController();
 
   static const _allKey = '__all__';
@@ -105,6 +109,11 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         items = await _loadItems(collectionKey, collections);
         hasResume = await _practice.hasUnfinishedSession();
         saved = await _practice.loadSavedExercises();
+        await billingController.refresh();
+        final prefs = await SharedPreferences.getInstance();
+        _expansionEnabled =
+            prefs.getBool('ai_practice_expansion_enabled') ?? true;
+        _plus = billingController.status?.plus == true;
       }
     } catch (_) {
       error = 'Could not load vocabulary for AI Practice.';
@@ -280,6 +289,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
               userId: user.uid,
               items: picked,
               promptHint: _promptHint,
+              expansionEnabled: _plus && _expansionEnabled,
             );
       if (!mounted || FirebaseAuth.instance.currentUser?.uid != user.uid)
         return;
@@ -385,11 +395,30 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [
             Text(
-              'Choose up to eight words or phrases from your dictionary and practise them in context.',
+              'Practise saved dictionary words and phrases. The question follows your vocabulary.',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: colors.mutedText,
                   ),
             ),
+            if (_plus) ...[
+              const SizedBox(height: LinguliaTokens.spaceMd),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Adaptive Vocabulary Expansion'),
+                subtitle: const Text(
+                  'Plus can introduce related new words after teaching them. Turn off to practise only saved entries.',
+                ),
+                value: _expansionEnabled,
+                onChanged: _generating
+                    ? null
+                    : (value) async {
+                        setState(() => _expansionEnabled = value);
+                        final prefs = await SharedPreferences.getInstance();
+                        await prefs.setBool(
+                            'ai_practice_expansion_enabled', value);
+                      },
+              ),
+            ],
             const SizedBox(height: LinguliaTokens.spaceMd),
             if (_error != null)
               Padding(

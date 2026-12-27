@@ -2,7 +2,7 @@
 
 ## `generatePractice` (Phase 8)
 
-Authenticated callable that builds linked-sentence AI practice for owned vocabulary.
+Authenticated callable that builds vocabulary-first AI practice for owned dictionary entries.
 
 ### Secrets
 
@@ -25,8 +25,11 @@ The callable is deployed in `us-central1`. Missing configuration or provider fai
 
 - Requires Firebase Auth
 - Validates vocabulary ownership (legacy `*phrases` SoT first, then proposed `vocabulary`)
-- Structured LLM prompt + JSON validation; invalid output returns a service error
-- Cloze sentences (blanks) so answers are not revealed upfront
+- Selects saved vocabulary first, then builds a question around that entry
+- Free users practise only saved dictionary vocabulary
+- Plus Adaptive Vocabulary Expansion is enforced from the billing ledger; clients cannot grant it
+- New vocabulary is stored in `introduced_vocabulary`, never written into the dictionary
+- Structured LLM prompt + JSON validation; unsafe model output is regenerated or replaced with a saved-vocabulary exercise
 - Caches exercises under `users/{uid}/practice_sessions/cache_*` (keyed by vocab content, scenario and provider); the app also keeps a per-account library on the current device for replay without a request
 - Fresh session ID per attempt (including cache hits)
 - Rate limit: 20 generations / user / hour in `users/{uid}/_server/ai_practice_rate` (client writes denied)

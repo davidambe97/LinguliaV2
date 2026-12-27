@@ -147,10 +147,10 @@ void main() {
           exercise.questions
               .every((q) => q.type == PracticeQuestionType.fillBlank),
           isTrue);
+      expect(exercise.questions.first.correctAnswer, 'house');
+      expect(exercise.questions.last.correctAnswer, 'dog');
       for (final sentence in exercise.sentences) {
-        expect(sentence.text.toLowerCase().contains('casa'), isFalse);
-        expect(sentence.text.toLowerCase().contains('perro'), isFalse);
-        expect(sentence.text.contains('____'), isTrue);
+        expect(sentence.text.contains('____'), isFalse);
       }
       expect(exercise.scenario, 'home');
     });
@@ -244,7 +244,7 @@ void main() {
       await engine.rememberExercise(exercise);
       final first = await engine.checkAnswer(
         state: PracticeSessionState(exercise: exercise),
-        response: 'bonjour',
+        response: exercise.questions.first.correctAnswer,
       );
       await engine.advance(first);
       expect(await engine.hasUnfinishedSession(), isFalse);
@@ -252,7 +252,7 @@ void main() {
       expect(saved.scenario, 'Shopping');
       final replayed = await engine.checkAnswer(
         state: PracticeSessionState(exercise: saved, replay: true),
-        response: 'bonjour',
+        response: saved.questions.first.correctAnswer,
       );
       expect(replayed.results.single.correct, isTrue);
       expect((await engine.advance(replayed)).completed, isTrue);
@@ -289,6 +289,58 @@ void main() {
       expect(restored.results.first.verified, isTrue);
       expect(restored.exercise.vocabularyMutationAllowed, isFalse);
       expect(restored.masteryAwardedQuestionIds, ['q']);
+    });
+
+    test('parses vocabulary-first teaching and keeps dictionary writes off', () {
+      final exercise = PracticeExercise.fromJson({
+        'sessionId': 's1',
+        'provider': 'openai',
+        'vocabulary': [
+          {
+            'id': 'mesa',
+            'surfaceForm': 'Una mesa para tres, por favor.',
+            'gloss': 'A table for three, please.',
+            'languageCode': 'ES',
+          }
+        ],
+        'sentences': [
+          {
+            'index': 0,
+            'text': 'You arrive with two friends.',
+            'linkedVocabularyIds': ['mesa'],
+          }
+        ],
+        'questions': [
+          {
+            'id': 'q1',
+            'vocabularyId': 'mesa',
+            'sentenceIndex': 0,
+            'type': 'produce_entry',
+            'prompt': 'What would you say?',
+            'correctAnswer': 'Una mesa para tres, por favor.',
+            'entryKind': 'sentence',
+          }
+        ],
+        'teaching': [
+          {
+            'vocabularyId': 'intro_1',
+            'surfaceForm': 'La cuenta, por favor.',
+            'gloss': 'The bill, please.',
+          }
+        ],
+        'relatedAfter': [
+          {
+            'id': 'intro_1',
+            'surfaceForm': 'La cuenta, por favor.',
+            'gloss': 'The bill, please.',
+          }
+        ],
+        'vocabularyMutationAllowed': true,
+      });
+      expect(exercise.vocabularyMutationAllowed, isFalse);
+      expect(exercise.questions.single.type, PracticeQuestionType.fillBlank);
+      expect(exercise.teaching.single.surfaceForm, 'La cuenta, por favor.');
+      expect(exercise.relatedAfter.single.gloss, 'The bill, please.');
     });
   });
 }

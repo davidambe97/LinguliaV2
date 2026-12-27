@@ -12,6 +12,7 @@ abstract class AiPracticeEngine {
     required List<String> vocabularyIds,
     String? promptHint,
     bool forceRefresh = false,
+    bool expansionEnabled = true,
   });
 
   /// Convenience when the caller already loaded vocabulary items.
@@ -20,6 +21,7 @@ abstract class AiPracticeEngine {
     required List<VocabularyItem> items,
     String? promptHint,
     bool forceRefresh = false,
+    bool expansionEnabled = true,
   });
 
   PracticeExercise generateSample({

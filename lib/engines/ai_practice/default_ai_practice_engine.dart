@@ -44,8 +44,13 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
 
   FirebaseAuth get _authOrDefault => _auth ?? FirebaseAuth.instance;
 
+  /// Live callable is deployed in us-central1. Pin the region so iOS and web
+  /// do not miss the function and fall through to a mock.
+  static const functionsRegion = 'us-central1';
+
   FirebaseFunctions get _functions =>
-      _functionsOverride ?? FirebaseFunctions.instance;
+      _functionsOverride ??
+      FirebaseFunctions.instanceFor(region: functionsRegion);
 
   /// Force local mock (unsigned web preview / tests).
   final bool preferLocalMock;
@@ -61,6 +66,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     required List<String> vocabularyIds,
     String? promptHint,
     bool forceRefresh = false,
+    bool expansionEnabled = true,
   }) async {
     final items = await _resolveItems(vocabularyIds);
     return generateForItems(
@@ -68,6 +74,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       items: items,
       promptHint: promptHint,
       forceRefresh: forceRefresh,
+      expansionEnabled: expansionEnabled,
     );
   }
 
@@ -77,6 +84,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     required List<VocabularyItem> items,
     String? promptHint,
     bool forceRefresh = false,
+    bool expansionEnabled = true,
   }) async {
     final trimmed = items
         .where((i) => i.id.isNotEmpty && i.surfaceForm.trim().isNotEmpty)
@@ -88,35 +96,47 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       );
     }
 
-    if (preferLocalMock)
+    if (preferLocalMock) {
       return generateSample(items: trimmed, promptHint: promptHint);
+    }
     if (_authOrDefault.currentUser?.uid != userId) {
       throw StateError('Sign in to generate AI practice.');
     }
 
-    final callable = _functions.httpsCallable(
-      'generatePractice',
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
-    );
-    final result = await callable.call(<String, dynamic>{
-      'vocabularyIds': trimmed.map((e) => e.id).toList(),
-      if (promptHint != null && promptHint.trim().isNotEmpty)
-        'promptHint': promptHint.trim(),
-      'forceRefresh': forceRefresh,
-    });
-    final data = Map<String, dynamic>.from(result.data as Map);
-    final exercise = PracticeExercise.fromJson(data);
-    if (exercise.isSample) {
-      // Older deployed callables silently return a mock on configuration errors.
+    try {
+      final callable = _functions.httpsCallable(
+        'generatePractice',
+        options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
+      );
+      final result = await callable.call(<String, dynamic>{
+        'vocabularyIds': trimmed.map((e) => e.id).toList(),
+        if (promptHint != null && promptHint.trim().isNotEmpty)
+          'promptHint': promptHint.trim(),
+        'forceRefresh': forceRefresh,
+        'expansionEnabled': expansionEnabled,
+      });
+      final exercise =
+          PracticeExercise.fromJson(practiceJsonMap(result.data));
+      if (exercise.isSample) {
+        throw FirebaseFunctionsException(
+          code: 'failed-precondition',
+          message: exercise.configureHint ??
+              'Live AI practice is not configured.',
+        );
+      }
+      if (exercise.questions.isEmpty) {
+        throw StateError('AI returned no questions.');
+      }
+      return exercise;
+    } on FirebaseFunctionsException {
+      rethrow;
+    } catch (error) {
       throw FirebaseFunctionsException(
-        code: 'failed-precondition',
+        code: 'unavailable',
         message:
-            exercise.configureHint ?? 'Live AI practice is not configured.',
+            'Could not reach the live generatePractice callable. $error',
       );
     }
-    if (exercise.questions.isEmpty)
-      throw StateError('AI returned no questions.');
-    return exercise;
   }
 
   @override
@@ -231,11 +251,12 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     }
 
     // Verified-only mastery — never touch vocabulary translations.
-    // Idempotent per questionId within the session.
+    // Introduced Plus vocabulary stays out of dictionary mastery until saved.
     var awarded = [...next.masteryAwardedQuestionIds];
     if (!state.replay &&
         evaluated.verified &&
         evaluated.vocabularyId.isNotEmpty &&
+        !evaluated.vocabularyId.startsWith('intro_') &&
         !awarded.contains(question.id)) {
       await _progress.updateMastery(
         evaluated.vocabularyId,
