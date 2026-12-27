@@ -74,7 +74,8 @@ class _FakeProgressEngine implements ProgressEngine {
     final current = await getMastery(vocabularyId, uid: uid);
     final updated = current.copyWith(
       level: (current.level + levelDelta).clamp(0, 10).toInt(),
-      repetitions: (current.repetitions + repetitionDelta).clamp(0, 9999).toInt(),
+      repetitions:
+          (current.repetitions + repetitionDelta).clamp(0, 9999).toInt(),
       lastReviewedAt: lastReviewedAt ?? current.lastReviewedAt,
     );
     mastery[vocabularyId] = updated;
@@ -87,7 +88,8 @@ class _FakeProgressEngine implements ProgressEngine {
   }
 
   @override
-  Stream<List<LearningEvent>> watchRecentEvents({int limit = 50, String? uid}) =>
+  Stream<List<LearningEvent>> watchRecentEvents(
+          {int limit = 50, String? uid}) =>
       Stream.value(events);
 
   @override
@@ -110,7 +112,8 @@ class _FakeProgressEngine implements ProgressEngine {
   }) async {}
 
   @override
-  Future<ProgressSummary> getSummary({String? uid}) async => ProgressSummary.empty;
+  Future<ProgressSummary> getSummary({String? uid}) async =>
+      ProgressSummary.empty;
 }
 
 void main() {
@@ -138,17 +141,18 @@ void main() {
       expect(exercise.vocabularyMutationAllowed, isFalse);
       expect(exercise.needsApiKeyConfig, isTrue);
       expect(exercise.configureHint, contains('AI_API_KEY'));
-      expect(exercise.sentences.length, greaterThanOrEqualTo(3));
-      expect(exercise.questions, isNotEmpty);
+      expect(exercise.sentences.length, 2);
+      expect(exercise.questions.length, 2);
+      expect(
+          exercise.questions
+              .every((q) => q.type == PracticeQuestionType.fillBlank),
+          isTrue);
       for (final sentence in exercise.sentences) {
         expect(sentence.text.toLowerCase().contains('casa'), isFalse);
         expect(sentence.text.toLowerCase().contains('perro'), isFalse);
         expect(sentence.text.contains('____'), isTrue);
       }
-      expect(
-        exercise.sentences.any((s) => s.linkedVocabularyIds.length >= 2),
-        isTrue,
-      );
+      expect(exercise.scenario, 'home');
     });
   });
 
@@ -220,6 +224,40 @@ void main() {
       );
       expect(progress.mastery['a']?.repetitions, 1);
       expect(again.masteryAwardedQuestionIds.length, 1);
+    });
+
+    test('replay survives completion and does not award mastery twice',
+        () async {
+      final progress = _FakeProgressEngine();
+      final engine = DefaultAiPracticeEngine(
+        preferLocalMock: true,
+        progressEngine: progress,
+        vocabularyEngine: _StubVocabularyEngine(),
+        sessionStore: _MemorySessionStore(),
+      );
+      final exercise = engine.generateSample(
+        items: const [
+          VocabularyItem(id: 'a', surfaceForm: 'bonjour', gloss: 'hello')
+        ],
+        promptHint: 'Shopping',
+      );
+      await engine.rememberExercise(exercise);
+      final first = await engine.checkAnswer(
+        state: PracticeSessionState(exercise: exercise),
+        response: 'bonjour',
+      );
+      await engine.advance(first);
+      expect(await engine.hasUnfinishedSession(), isFalse);
+      final saved = (await engine.loadSavedExercises()).single;
+      expect(saved.scenario, 'Shopping');
+      final replayed = await engine.checkAnswer(
+        state: PracticeSessionState(exercise: saved, replay: true),
+        response: 'bonjour',
+      );
+      expect(replayed.results.single.correct, isTrue);
+      expect((await engine.advance(replayed)).completed, isTrue);
+      expect(progress.mastery['a']?.repetitions, 1);
+      expect(progress.events, hasLength(1));
     });
   });
 

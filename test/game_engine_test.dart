@@ -7,17 +7,61 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_generator.dart';
+import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
+import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('Sudoku translation toggle leaves the board and tiles intact',
+      (tester) async {
+    final puzzle = WordSudokuGenerator(random: Random(5)).generate(
+      symbols: ['Perro', 'Gato', 'Agua', 'Vino'],
+      size: 4,
+      boxRows: 2,
+      boxCols: 2,
+      clueRatio: 0.6,
+    )!;
+    await tester.pumpWidget(MaterialApp(
+      home: WordSudokuScreen(
+        initialState: WordSudokuSessionState(
+          sessionId: 'toggle',
+          size: 4,
+          symbols: ['Perro', 'Gato', 'Agua', 'Vino'],
+          vocabularyIds: ['perro', 'gato', 'agua', 'vino'],
+          meanings: const {
+            'Perro': 'Dog',
+            'Gato': 'Cat',
+            'Agua': 'Water',
+            'Vino': 'Wine',
+          },
+          board: puzzle.board,
+          solution: puzzle.solution,
+          givenMask: puzzle.givenMask,
+          boxRows: 2,
+          boxCols: 2,
+          difficulty: GameDifficulty.beginner,
+        ),
+      ),
+    ));
+    await tester.ensureVisible(find.text('Show translations'));
+    expect(find.text('Dog'), findsOneWidget);
+    await tester.tap(find.text('Show translations'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dog'), findsNothing);
+    expect(find.byKey(const ValueKey('sudoku_word_Perro')), findsOneWidget);
+    await tester.tap(find.text('Show translations'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dog'), findsOneWidget);
+  });
+
   group('HangmanDifficultyDefaults', () {
     test('architecture beginner/medium/advanced bands', () {
       expect(HangmanDifficultyDefaults.beginner.maxWrong, 8);
-      expect(HangmanDifficultyDefaults.beginner.minLetters, 3);
+      expect(HangmanDifficultyDefaults.beginner.minLetters, 2);
       expect(HangmanDifficultyDefaults.beginner.maxLetters, 6);
       expect(HangmanDifficultyDefaults.beginner.hintAvailable, isTrue);
       expect(
@@ -41,11 +85,11 @@ void main() {
         languageCode: 'ES',
         maxWrong: 6,
       );
-      expect(state.secretWord, 'LACASA');
-      expect(state.displaySlots, ['_', '_', '_', '_', '_', '_']);
+      expect(state.secretWord, 'LA CASA!');
+      expect(state.displaySlots, ['_', '_', ' ', '_', '_', '_', '_', '!']);
 
       final mid = state.copyWith(guessedLetters: const ['A', 'L']);
-      expect(mid.displaySlots, ['L', 'A', '_', 'A', '_', 'A']);
+      expect(mid.displaySlots, ['L', 'A', ' ', '_', 'A', '_', 'A', '!']);
       expect(mid.wrongCount, 0);
       expect(mid.isWon, isFalse);
 
@@ -80,7 +124,7 @@ void main() {
       expect(state.remainingLives, 0);
     });
 
-    test('prefers English gloss for start-of-game meaning', () {
+    test('prefers saved gloss for start-of-game meaning', () {
       const item = VocabularyItem(
         id: 'perro',
         surfaceForm: 'perro',
@@ -130,7 +174,7 @@ void main() {
       );
       expect(blurb, contains('Language: General'));
       expect(blurb, contains('List: phrases'));
-      expect(blurb, contains('English ≈ “dog”'));
+      expect(blurb, isNot(contains('perro')));
     });
 
     test('reveal-letter candidates exclude already guessed letters', () {
@@ -218,6 +262,24 @@ void main() {
       expect(restored.contextBlurb, original.contextBlurb);
       expect(restored.difficulty, GameDifficulty.medium);
       expect(restored.powerAssisted, isTrue);
+    });
+
+    test('advanced phrases keep their spaces and allow only one power', () {
+      const state = HangmanSessionState(
+        sessionId: 'advanced',
+        vocabularyId: 'v',
+        secretWord: 'BUENOS DÍAS',
+        languageCode: 'ES',
+        hint: 'Good morning',
+        difficulty: GameDifficulty.advanced,
+      );
+      final withContext = state.applyRevealContext();
+      expect(withContext.canRevealLetter, isFalse);
+      expect(withContext.applyRevealLetter(Random(1)), same(withContext));
+      final withLetter = state.applyRevealLetter(Random(1));
+      expect(withLetter.canRevealContext, isFalse);
+      expect(withLetter.extraKeyboardLetters, contains('Í'));
+      expect(withLetter.displaySlots, contains(' '));
     });
   });
 
@@ -362,12 +424,89 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('hangman_lost')), findsOneWidget);
-      expect(find.textContaining('Word was HI'), findsOneWidget);
+      expect(find.textContaining('Answer: HI'), findsOneWidget);
       expect(find.byKey(const Key('hangman_back_hub')), findsOneWidget);
     });
   });
 
   group('WordSudokuGenerator', () {
+    test('rejects duplicate symbols and invalid fixed clues', () {
+      final generator = WordSudokuGenerator();
+      expect(
+          generator.generate(
+            symbols: ['Muchos', 'muchos', 'Casa', 'Agua'],
+            size: 4,
+            boxRows: 2,
+            boxCols: 2,
+            clueRatio: 0.5,
+          ),
+          isNull);
+      expect(
+          generator.countSolutions(
+            board: List.generate(
+                4,
+                (r) =>
+                    List.generate(4, (c) => r == 3 && c < 2 ? 'muchos' : '')),
+            symbols: ['muchos', 'perro', 'casa', 'agua'],
+            size: 4,
+            boxRows: 2,
+            boxCols: 2,
+          ),
+          0);
+    });
+
+    for (final difficulty in GameDifficulty.values) {
+      test('${difficulty.label} produces valid unique grids across seeds', () {
+        final spec = WordSudokuDifficultyDefaults.forDifficulty(difficulty);
+        final size = spec.size;
+        const words = [
+          'casa',
+          'perro',
+          'gato',
+          'sol',
+          'agua',
+          'vino',
+          'mesa',
+          'tren',
+          'muchos'
+        ];
+        final symbols = words.take(size).toList();
+        for (var seed = 0; seed < 30; seed++) {
+          final generator = WordSudokuGenerator(random: Random(seed));
+          final puzzle = generator.generate(
+            symbols: symbols,
+            size: size,
+            boxRows: spec.boxRows,
+            boxCols: spec.boxCols,
+            clueRatio: spec.clueRatio,
+          )!;
+          expect(puzzle.board.expand((r) => r), contains(''));
+          for (var i = 0; i < size; i++) {
+            expect(puzzle.solution[i], unorderedEquals(symbols));
+            expect(
+                puzzle.solution.map((row) => row[i]), unorderedEquals(symbols));
+          }
+          for (var r = 0; r < size; r += spec.boxRows) {
+            for (var c = 0; c < size; c += spec.boxCols) {
+              expect([
+                for (var rr = r; rr < r + spec.boxRows; rr++)
+                  ...puzzle.solution[rr].skip(c).take(spec.boxCols),
+              ], unorderedEquals(symbols));
+            }
+          }
+          expect(
+              generator.countSolutions(
+                board: puzzle.board,
+                symbols: symbols,
+                size: size,
+                boxRows: spec.boxRows,
+                boxCols: spec.boxCols,
+              ),
+              1);
+        }
+      });
+    }
+
     test('4x4 puzzle has unique solution', () {
       final generator = WordSudokuGenerator(random: Random(42));
       const symbols = ['casa', 'perro', 'gato', 'sol'];

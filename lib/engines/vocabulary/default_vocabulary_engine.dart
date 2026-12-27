@@ -85,11 +85,13 @@ class DefaultVocabularyEngine implements VocabularyEngine {
     required String surfaceForm,
     required String languageCode,
     String? gloss,
+    String? glossLanguage,
     VocabularySource source = VocabularySource.manual,
   }) async {
     final trimmed = surfaceForm.trim();
     if (trimmed.isEmpty) {
-      throw ArgumentError.value(surfaceForm, 'surfaceForm', 'must not be empty');
+      throw ArgumentError.value(
+          surfaceForm, 'surfaceForm', 'must not be empty');
     }
 
     final boundUid = _auth.currentUser?.uid;
@@ -98,6 +100,7 @@ class DefaultVocabularyEngine implements VocabularyEngine {
       id: '',
       surfaceForm: trimmed,
       gloss: gloss?.trim().isEmpty == true ? null : gloss?.trim(),
+      glossLanguage: glossLanguage,
       languageCode: languageCode.isEmpty ? 'General' : languageCode,
       source: source,
       createdAt: DateTime.now(),

@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
 import 'package:LingoMate/features/services/home_notification.dart';
@@ -41,11 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
   String _currentTitle = 'Lingulia';
   Timer? _timer;
   bool _isFirstTitle = true;
-  late BannerAd _bannerAd;
-  bool _isBannerAdReady = false;
-  late InterstitialAd _interstitialAd;
-  bool _isInterstitialAdReady = false;
-
   // Language list management
   List<String> _languageList = ['General']; // Default General list
   String _selectedLanguage = 'General';
@@ -90,27 +84,10 @@ class _HomeScreenState extends State<HomeScreen> {
       _languageCollections['General'] = _phrasesCollection;
     }
 
-    // Initialize Ads
-    _bannerAd = BannerAd(
-      adUnitId: 'ca-app-pub-1855943891346468/9330288668',
-      request: AdRequest(),
-      size: AdSize.banner,
-      listener: BannerAdListener(
-        onAdLoaded: (ad) {
-          setState(() {
-            _isBannerAdReady = true;
-            _showWelcomeDialog();
-          });
-        },
-        onAdFailedToLoad: (ad, error) {
-          print('Failed to load a banner ad: $error');
-          ad.dispose();
-        },
-      ),
-    );
-    _bannerAd.load();
     _startTitleSwitch();
-    _loadInterstitialAd();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _showWelcomeDialog();
+    });
   }
 
   void _initializeLanguageCollections() {
@@ -219,30 +196,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _isFirstTitle ? 'Lingulia' : 'Dictionary';
       });
     });
-  }
-
-  void _loadInterstitialAd() {
-    InterstitialAd.load(
-      adUnitId: 'ca-app-pub-1855943891346468/8435216806',
-      request: AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) {
-          _interstitialAd = ad;
-          _isInterstitialAdReady = true;
-        },
-        onAdFailedToLoad: (error) {
-          print('Failed to load an interstitial ad: ${error.message}');
-        },
-      ),
-    );
-  }
-
-  void _showInterstitialAd() {
-    if (_isInterstitialAdReady) {
-      _interstitialAd.show();
-    } else {
-      print('Interstitial ad is not ready yet');
-    }
   }
 
   void _addLanguage() {
@@ -418,7 +371,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _bannerAd.dispose();
     _languageController.dispose();
     super.dispose();
   }
@@ -490,7 +442,6 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.g_translate_rounded),
               onPressed: () {
                 Navigator.pushNamed(context, TranslationsPage.id);
-                _showInterstitialAd();
               },
             ),
             if (widget.embeddedInShell)
@@ -505,13 +456,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         body: Column(
           children: <Widget>[
-            if (_isBannerAdReady)
-              Container(
-                alignment: Alignment.center,
-                child: AdWidget(ad: _bannerAd),
-                width: _bannerAd.size.width.toDouble(),
-                height: _bannerAd.size.height.toDouble(),
-              ),
             RandomPhraseWidget(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 22.0, vertical: 8.0),

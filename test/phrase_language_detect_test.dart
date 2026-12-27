@@ -8,6 +8,7 @@ void main() {
     expect(detectPhraseLanguage('perdon'), 'ES');
     expect(detectPhraseLanguage('Quiero'), 'ES');
     expect(detectPhraseLanguage('Perro'), 'ES');
+    expect(detectPhraseLanguage('Tres'), 'ES');
   });
 
   test('detects an English greeting', () {

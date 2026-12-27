@@ -71,7 +71,7 @@ class HangmanDifficultyDefaults {
 
   static const HangmanDifficultyDefaults beginner = HangmanDifficultyDefaults(
     maxWrong: 8,
-    minLetters: 3,
+    minLetters: 2,
     maxLetters: 6,
     hintAvailable: true,
     verifiedWeight: 4,
@@ -80,8 +80,8 @@ class HangmanDifficultyDefaults {
 
   static const HangmanDifficultyDefaults medium = HangmanDifficultyDefaults(
     maxWrong: 6,
-    minLetters: 4,
-    maxLetters: 10,
+    minLetters: 7,
+    maxLetters: 12,
     hintAvailable: true,
     verifiedWeight: 4,
     hintAssistedWeight: 2,
@@ -89,8 +89,8 @@ class HangmanDifficultyDefaults {
 
   static const HangmanDifficultyDefaults advanced = HangmanDifficultyDefaults(
     maxWrong: 4,
-    minLetters: 6,
-    maxLetters: 32,
+    minLetters: 4,
+    maxLetters: 40,
     hintAvailable: false,
     verifiedWeight: 5,
     hintAssistedWeight: 2,
@@ -247,8 +247,7 @@ class GameLaunchConfigStore {
 
   Future<void> save(String gameId, GameLaunchConfig config) async {
     final prefs = await _ensurePrefs();
-    final ok =
-        await prefs.setString(_key(gameId), jsonEncode(config.toJson()));
+    final ok = await prefs.setString(_key(gameId), jsonEncode(config.toJson()));
     if (!ok) {
       throw StateError('Failed to save game launch config for $gameId');
     }

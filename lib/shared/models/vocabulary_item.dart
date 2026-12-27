@@ -18,6 +18,8 @@ class VocabularyItem {
     required this.surfaceForm,
     this.lemma,
     this.gloss,
+    this.glossLanguage,
+    this.translatedMeanings = const {},
     this.languageCode = 'General',
     this.collectionIds = const [],
     this.source = VocabularySource.manual,
@@ -36,6 +38,17 @@ class VocabularyItem {
 
   /// Translation / sense gloss (legacy `translation`).
   final String? gloss;
+
+  /// Unlabelled meanings are user-entered or legacy and remain authoritative.
+  final String? glossLanguage;
+  final Map<String, String> translatedMeanings;
+
+  String? meaningIn(String language) {
+    final target = language.toLowerCase();
+    return glossLanguage == null || glossLanguage == target
+        ? gloss ?? translatedMeanings[target]
+        : translatedMeanings[target];
+  }
 
   /// Language id; `General` for the legacy default list.
   final String languageCode;
@@ -64,6 +77,8 @@ class VocabularyItem {
       surfaceForm: surfaceForm,
       lemma: data['lemma'] as String?,
       gloss: _savedMeaning(data['translation']) ?? _savedMeaning(data['gloss']),
+      glossLanguage: _savedMeaning(data['glossLanguage'])?.toLowerCase(),
+      translatedMeanings: _readMeanings(data['translatedMeanings']),
       languageCode: resolveLegacyLanguage(
         storedLanguage: data['language'] as String?,
         storedLanguageCode: data['languageCode'] as String?,
@@ -87,11 +102,12 @@ class VocabularyItem {
     final sourceName = data['source'] as String?;
     return VocabularyItem(
       id: id,
-      surfaceForm: (data['surfaceForm'] as String?) ??
-          (data['phrase'] as String?) ??
-          '',
+      surfaceForm:
+          (data['surfaceForm'] as String?) ?? (data['phrase'] as String?) ?? '',
       lemma: data['lemma'] as String?,
       gloss: (data['gloss'] as String?) ?? (data['translation'] as String?),
+      glossLanguage: _savedMeaning(data['glossLanguage'])?.toLowerCase(),
+      translatedMeanings: _readMeanings(data['translatedMeanings']),
       languageCode: (data['languageCode'] as String?) ??
           (data['language'] as String?) ??
           'General',
@@ -121,6 +137,12 @@ class VocabularyItem {
         'gloss': gloss
       else if (clearGloss)
         'gloss': FieldValue.delete(),
+      if (glossLanguage != null)
+        'glossLanguage': glossLanguage
+      else if (clearGloss)
+        'glossLanguage': FieldValue.delete(),
+      if (translatedMeanings.isNotEmpty)
+        'translatedMeanings': translatedMeanings,
       'languageCode': languageCode,
       'collectionIds': collectionIds,
       'source': source.storageKey,
@@ -149,6 +171,12 @@ class VocabularyItem {
         'translation': gloss
       else if (clearGloss)
         'translation': FieldValue.delete(),
+      if (glossLanguage != null)
+        'glossLanguage': glossLanguage
+      else if (forUpdate)
+        'glossLanguage': FieldValue.delete(),
+      if (translatedMeanings.isNotEmpty)
+        'translatedMeanings': translatedMeanings,
       if (lemma != null)
         'lemma': lemma
       else if (clearLemma)
@@ -166,6 +194,7 @@ class VocabularyItem {
     String? surfaceForm,
     String? lemma,
     String? gloss,
+    String? glossLanguage,
     String? languageCode,
     List<String>? collectionIds,
     VocabularySource? source,
@@ -180,6 +209,8 @@ class VocabularyItem {
       surfaceForm: surfaceForm ?? this.surfaceForm,
       lemma: clearLemma ? null : (lemma ?? this.lemma),
       gloss: clearGloss ? null : (gloss ?? this.gloss),
+      glossLanguage: clearGloss ? null : (glossLanguage ?? this.glossLanguage),
+      translatedMeanings: translatedMeanings,
       languageCode: languageCode ?? this.languageCode,
       collectionIds: collectionIds ?? this.collectionIds,
       source: source ?? this.source,
@@ -213,8 +244,8 @@ class VocabularyItem {
       if (value.toLowerCase() == 'general') continue;
       return value;
     }
-    final fallback = (storedLanguage ?? storedLanguageCode ?? collectionLanguage)
-        .trim();
+    final fallback =
+        (storedLanguage ?? storedLanguageCode ?? collectionLanguage).trim();
     return fallback.isEmpty ? 'General' : fallback;
   }
 
@@ -223,6 +254,14 @@ class VocabularyItem {
     final trimmed = value.trim();
     return trimmed.isEmpty ? null : trimmed;
   }
+
+  static Map<String, String> _readMeanings(dynamic data) => data is Map
+      ? {
+          for (final entry in data.entries)
+            if (entry.key is String && _savedMeaning(entry.value) != null)
+              (entry.key as String).toLowerCase(): _savedMeaning(entry.value)!,
+        }
+      : const {};
 
   static DateTime? _readDate(dynamic value) {
     if (value is Timestamp) return value.toDate();

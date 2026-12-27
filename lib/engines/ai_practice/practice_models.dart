@@ -11,6 +11,7 @@ class PracticeExercise {
     required this.sentences,
     required this.questions,
     this.configureHint,
+    this.scenario,
     this.cached = false,
     this.vocabularyMutationAllowed = false,
   });
@@ -18,6 +19,7 @@ class PracticeExercise {
   final String sessionId;
   final String provider;
   final String? configureHint;
+  final String? scenario;
   final List<PracticeVocabularyRef> vocabulary;
   final List<PracticeSentence> sentences;
   final List<PracticeQuestion> questions;
@@ -28,12 +30,14 @@ class PracticeExercise {
 
   bool get needsApiKeyConfig =>
       configureHint != null && configureHint!.trim().isNotEmpty;
+  bool get isSample => provider.startsWith('mock');
 
   factory PracticeExercise.fromJson(Map<String, dynamic> json) {
     return PracticeExercise(
       sessionId: json['sessionId'] as String? ?? '',
       provider: json['provider'] as String? ?? 'unknown',
       configureHint: json['configureHint'] as String?,
+      scenario: json['scenario'] as String?,
       vocabulary: (json['vocabulary'] as List<dynamic>? ?? const [])
           .map((e) => PracticeVocabularyRef.fromJson(
                 Map<String, dynamic>.from(e as Map),
@@ -58,6 +62,7 @@ class PracticeExercise {
         'sessionId': sessionId,
         'provider': provider,
         if (configureHint != null) 'configureHint': configureHint,
+        if (scenario != null) 'scenario': scenario,
         'vocabulary': vocabulary.map((v) => v.toJson()).toList(),
         'sentences': sentences.map((s) => s.toJson()).toList(),
         'questions': questions.map((q) => q.toJson()).toList(),
@@ -111,10 +116,10 @@ class PracticeSentence {
     return PracticeSentence(
       index: (json['index'] as num?)?.toInt() ?? 0,
       text: json['text'] as String? ?? '',
-      linkedVocabularyIds: (json['linkedVocabularyIds'] as List<dynamic>? ??
-              const [])
-          .map((e) => e.toString())
-          .toList(),
+      linkedVocabularyIds:
+          (json['linkedVocabularyIds'] as List<dynamic>? ?? const [])
+              .map((e) => e.toString())
+              .toList(),
     );
   }
 
@@ -227,6 +232,7 @@ class PracticeSessionState {
     this.currentIndex = 0,
     this.results = const [],
     this.completed = false,
+    this.replay = false,
     this.masteryRecorded = false,
     this.masteryAwardedQuestionIds = const [],
     this.startedAt,
@@ -236,6 +242,7 @@ class PracticeSessionState {
   final int currentIndex;
   final List<PracticeAnswerResult> results;
   final bool completed;
+  final bool replay;
   final bool masteryRecorded;
 
   /// Question IDs that already received a verified mastery bump (idempotent).
@@ -267,6 +274,7 @@ class PracticeSessionState {
       currentIndex: currentIndex ?? this.currentIndex,
       results: results ?? this.results,
       completed: completed ?? this.completed,
+      replay: replay,
       masteryRecorded: masteryRecorded ?? this.masteryRecorded,
       masteryAwardedQuestionIds:
           masteryAwardedQuestionIds ?? this.masteryAwardedQuestionIds,
@@ -279,6 +287,7 @@ class PracticeSessionState {
         'currentIndex': currentIndex,
         'results': results.map((r) => r.toJson()).toList(),
         'completed': completed,
+        'replay': replay,
         'masteryRecorded': masteryRecorded,
         'masteryAwardedQuestionIds': masteryAwardedQuestionIds,
         if (startedAt != null) 'startedAt': startedAt!.toIso8601String(),
@@ -296,6 +305,7 @@ class PracticeSessionState {
               ))
           .toList(),
       completed: json['completed'] == true,
+      replay: json['replay'] == true,
       masteryRecorded: json['masteryRecorded'] == true,
       masteryAwardedQuestionIds:
           (json['masteryAwardedQuestionIds'] as List<dynamic>? ?? const [])

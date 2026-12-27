@@ -6,6 +6,7 @@ import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_engine.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -73,7 +74,8 @@ class _HangmanScreenState extends State<HangmanScreen> {
           setState(() => _state = next);
           return;
         } catch (_) {
-          // Fall through to local play (unsigned / auth errors).
+          _showSaveError();
+          return;
         }
       }
       final local = _state.applyGuess(letter);
@@ -87,8 +89,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
   }
 
   Future<void> _revealLetter() async {
-    if (_busy || _state.letterRevealUsed) return;
-    if (_state.status != HangmanStatus.playing) return;
+    if (_busy || !_state.canRevealLetter) return;
 
     setState(() => _busy = true);
     try {
@@ -98,7 +99,10 @@ class _HangmanScreenState extends State<HangmanScreen> {
           if (!mounted) return;
           setState(() => _state = next);
           return;
-        } catch (_) {}
+        } catch (_) {
+          _showSaveError();
+          return;
+        }
       }
       final local = _state.applyRevealLetter(_random);
       if (!mounted) return;
@@ -111,8 +115,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
   }
 
   Future<void> _revealContext() async {
-    if (_busy || _state.contextRevealed) return;
-    if (_state.status != HangmanStatus.playing) return;
+    if (_busy || !_state.canRevealContext) return;
 
     setState(() => _busy = true);
     try {
@@ -122,7 +125,10 @@ class _HangmanScreenState extends State<HangmanScreen> {
           if (!mounted) return;
           setState(() => _state = next);
           return;
-        } catch (_) {}
+        } catch (_) {
+          _showSaveError();
+          return;
+        }
       }
       final local = _state.applyRevealContext();
       if (!mounted) return;
@@ -132,6 +138,13 @@ class _HangmanScreenState extends State<HangmanScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  void _showSaveError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not save your move. Try again.')),
+    );
   }
 
   void _backToHub() {
@@ -181,8 +194,8 @@ class _HangmanScreenState extends State<HangmanScreen> {
             ? IconButton(
                 key: const Key('hangman_back'),
                 tooltip: 'Back to Games Hub',
-                icon: const Icon(Icons.arrow_back),
-                onPressed: _backToHub,
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: _busy ? null : _backToHub,
               )
             : const LearnHomeButton(),
       ),
@@ -271,7 +284,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                           children: _state.displaySlots
                               .map(
                                 (slot) => SizedBox(
-                                  width: 28,
+                                  width: slot == ' ' ? 10 : 24,
                                   child: Text(
                                     slot,
                                     textAlign: TextAlign.center,
@@ -293,7 +306,9 @@ class _HangmanScreenState extends State<HangmanScreen> {
                             children: [
                               OutlinedButton.icon(
                                 key: const Key('hangman_power_reveal_letter'),
-                                onPressed: _busy || _state.letterRevealUsed
+                                onPressed: _busy ||
+                                        _state.letterRevealUsed ||
+                                        !_state.canRevealLetter
                                     ? null
                                     : _revealLetter,
                                 icon: const Icon(
@@ -308,7 +323,9 @@ class _HangmanScreenState extends State<HangmanScreen> {
                               ),
                               OutlinedButton.icon(
                                 key: const Key('hangman_power_word_context'),
-                                onPressed: _busy || _state.contextRevealed
+                                onPressed: _busy ||
+                                        _state.contextRevealed ||
+                                        !_state.canRevealContext
                                     ? null
                                     : _revealContext,
                                 icon: const Icon(
@@ -323,6 +340,9 @@ class _HangmanScreenState extends State<HangmanScreen> {
                               ),
                             ],
                           ),
+                          if (_state.difficulty == GameDifficulty.advanced)
+                            const Text('One optional power per phrase.',
+                                textAlign: TextAlign.center),
                           if (_state.contextRevealed &&
                               (_state.contextBlurb?.trim().isNotEmpty ??
                                   false)) ...[
@@ -377,11 +397,25 @@ class _HangmanScreenState extends State<HangmanScreen> {
                             ),
                             child: Text(
                               key: const Key('hangman_lost'),
-                              'Out of lives. Word was ${_state.secretWord}.',
+                              'Out of lives. Answer: ${_state.secretWord}',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: scheme.error,
                                 fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        if (status != HangmanStatus.playing)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              top: LinguliaTokens.spaceSm,
+                            ),
+                            child: Center(
+                              child: PhraseSpeakButton(
+                                key: const Key('hangman_phrase_speaker'),
+                                text: _state.secretWord,
+                                languageCode: _state.languageCode,
+                                tooltip: 'Play answer',
                               ),
                             ),
                           ),
@@ -390,15 +424,17 @@ class _HangmanScreenState extends State<HangmanScreen> {
                           const SizedBox(height: LinguliaTokens.spaceMd),
                           ElevatedButton(
                             key: const Key('hangman_back_hub'),
-                            onPressed: _backToHub,
+                            onPressed: _busy ? null : _backToHub,
                             child: const Text('Back to Games Hub'),
                           ),
                         ],
                         const Spacer(),
                         for (final row in [
-                          ..._rows,
-                          if (_state.extraKeyboardLetters.isNotEmpty)
-                            _state.extraKeyboardLetters.join(),
+                          for (final row in _rows) row.split(''),
+                          for (var i = 0;
+                              i < _state.extraKeyboardLetters.length;
+                              i += 9)
+                            _state.extraKeyboardLetters.skip(i).take(9),
                         ])
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
@@ -409,7 +445,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 mainAxisSize: MainAxisSize.min,
-                                children: row.split('').map((letter) {
+                                children: row.map((letter) {
                                   final guessed =
                                       _state.guessedLetters.contains(letter);
                                   final correct =
@@ -460,7 +496,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
                         if (canExit && status == HangmanStatus.playing)
                           OutlinedButton(
                             key: const Key('hangman_back_hub'),
-                            onPressed: _backToHub,
+                            onPressed: _busy ? null : _backToHub,
                             child: const Text('Back to Games Hub'),
                           ),
                       ],

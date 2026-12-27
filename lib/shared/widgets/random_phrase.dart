@@ -1,18 +1,29 @@
 import 'dart:math';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
 
+import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_vocabulary.dart';
+import 'package:LingoMate/features/home/home_profile_controller.dart';
+import 'package:LingoMate/features/home/home_profile_preferences.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
+import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/widgets/word_of_the_day_flip.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class RandomPhraseWidget extends StatefulWidget {
-  const RandomPhraseWidget({super.key, this.compact = false});
+  const RandomPhraseWidget({
+    super.key,
+    this.compact = false,
+    this.onChanged,
+  });
 
   /// When true, omit the legacy indigo card chrome (parent supplies surface).
   final bool compact;
+  final void Function(String phrase, VocabularyItem? item, String language)?
+      onChanged;
 
   @override
   State<RandomPhraseWidget> createState() => _RandomPhraseWidgetState();
@@ -20,11 +31,9 @@ class RandomPhraseWidget extends StatefulWidget {
 
 class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   String _randomPhrase = 'Loading...';
-  String _randomMeaning = '';
   String _randomLanguage = 'General';
+  VocabularyItem? _item;
   Timer? _timer;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  late CollectionReference _phrasesCollection;
 
   static const _placeholderPhrases = {
     'Loading...',
@@ -39,12 +48,14 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   @override
   void initState() {
     super.initState();
+    homeProfileController.addListener(_fetchRandomPhrase);
     _fetchRandomPhrase();
     _startAutoRefresh();
   }
 
   @override
   void dispose() {
+    homeProfileController.removeListener(_fetchRandomPhrase);
     _timer?.cancel();
     super.dispose();
   }
@@ -59,60 +70,88 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
       }
       if (user == null) {
         if (mounted) {
+          unawaited(closeWordOfTheDayFlip());
           setState(() {
             _randomPhrase = 'Add a phrase to get started';
-            _randomMeaning = '';
+            _item = null;
           });
+          widget.onChanged?.call(_randomPhrase, null, _randomLanguage);
         }
         return;
       }
 
-      _phrasesCollection =
-          _firestore.collection('users').doc(user.uid).collection('phrases');
-
-      QuerySnapshot snapshot = await _phrasesCollection.get();
-      final activeDocs = snapshot.docs.where((doc) {
-        final data = doc.data() as Map<String, dynamic>?;
-        return data == null || data['archived'] != true;
-      }).toList();
-
-      if (activeDocs.isNotEmpty) {
-        Random random = Random();
-        int randomIndex = random.nextInt(activeDocs.length);
-
-        var randomDoc = activeDocs[randomIndex];
-        if (mounted) {
-          final data = randomDoc.data() as Map<String, dynamic>?;
-          setState(() {
-            _randomPhrase = data?['phrase'] ?? 'No phrase found';
-            _randomMeaning = _savedMeaning(data?['translation']) ??
-                _savedMeaning(data?['gloss']) ??
-                '';
-            _randomLanguage = (data?['language'] as String?) ?? 'General';
-          });
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _randomPhrase = 'No phrases available';
-            _randomMeaning = '';
-          });
-        }
+      final collection =
+          await HomeProfilePreferences(user.uid).loadWordCollection();
+      final items = await _loadWordOfDayItems(collection);
+      if (!mounted) return;
+      if (items.isEmpty) {
+        unawaited(closeWordOfTheDayFlip());
+        setState(() {
+          _randomPhrase = 'No phrases available';
+          _randomLanguage = collection;
+          _item = null;
+        });
+        widget.onChanged?.call(_randomPhrase, null, _randomLanguage);
+        return;
       }
+
+      final item = items[Random().nextInt(items.length)];
+      final nextPhrase = item.surfaceForm.trim().isEmpty
+          ? 'No phrase found'
+          : item.surfaceForm;
+      if (nextPhrase != _randomPhrase) {
+        unawaited(closeWordOfTheDayFlip());
+      }
+      setState(() {
+        _randomPhrase = nextPhrase;
+        _randomLanguage = item.languageCode;
+        _item = item;
+      });
+      widget.onChanged?.call(_randomPhrase, _item, _randomLanguage);
     } catch (e) {
       if (mounted) {
+        unawaited(closeWordOfTheDayFlip());
         setState(() {
           _randomPhrase = 'Error fetching phrase';
-          _randomMeaning = '';
+          _item = null;
         });
+        widget.onChanged?.call(_randomPhrase, null, _randomLanguage);
       }
     }
   }
 
-  String? _savedMeaning(dynamic value) {
-    if (value is! String) return null;
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
+  Future<List<VocabularyItem>> _loadWordOfDayItems(String collection) async {
+    final vocabulary = DefaultVocabularyEngine();
+    if (collection != 'General') {
+      return [
+        for (final item in await readCollectionVocabulary(
+            vocabulary.repository, collection))
+          if (item.surfaceForm.trim().isNotEmpty) item,
+      ];
+    }
+
+    final collections = await vocabulary.listCollections();
+    final codes = {
+      'General',
+      ...collections.map((entry) => entry.languageCode ?? entry.name),
+    };
+    final seen = <String>{};
+    final results = <VocabularyItem>[];
+    var readable = false;
+    for (final code in codes) {
+      try {
+        for (final item in await vocabulary.repository.listForLanguage(code)) {
+          final key = '${item.legacyCollection ?? code}:${item.id}';
+          if (item.surfaceForm.trim().isEmpty || !seen.add(key)) continue;
+          results.add(item);
+        }
+        readable = true;
+      } catch (_) {
+        // Other readable collections still contribute words.
+      }
+    }
+    if (!readable) throw StateError('Could not load vocabulary collections.');
+    return results;
   }
 
   void _startAutoRefresh() {
@@ -150,21 +189,6 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              if (_randomMeaning.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  _randomMeaning,
-                  key: const Key('word_of_the_day_meaning'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: widget.compact ? 16 : 14,
-                    color: widget.compact
-                        ? linguliaColorsOf(context).mutedText
-                        : Colors.white70,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ],
             ],
           );
 
@@ -189,9 +213,13 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
                 key: const Key('word_of_the_day_speaker'),
                 tooltip: 'Play phrase',
                 onPressed: _hasSavedPhrase
-                    ? () => speakPhrase(
+                    ? () => playPhrase(
+                          context,
                           _randomPhrase,
-                          speechLocaleFor(_randomLanguage),
+                          speechLocaleFor(
+                            _randomLanguage,
+                            text: _randomPhrase,
+                          ),
                         )
                     : null,
                 style: IconButton.styleFrom(

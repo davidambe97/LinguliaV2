@@ -17,7 +17,17 @@ class FirestoreUserSettingsRepository implements UserSettingsRepository {
 
   Future<String> getMainLanguage(String uid) async {
     final snapshot = await _userDoc(uid).get();
-    final value = snapshot.data()?['mainLanguage'];
+    return _mainLanguage(snapshot.data());
+  }
+
+  Stream<String> watchMainLanguage(String uid) => _userDoc(uid)
+      .snapshots(includeMetadataChanges: true)
+      .where((doc) => doc.exists || !doc.metadata.isFromCache)
+      .map((doc) => _mainLanguage(doc.data()))
+      .distinct();
+
+  String _mainLanguage(Map<String, dynamic>? data) {
+    final value = data?['mainLanguage'] ?? data?['mainLanguageCode'];
     return value is String && value.trim().isNotEmpty
         ? value.trim().toLowerCase()
         : defaultMainLanguage;

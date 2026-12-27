@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/core/auth/auth_service.dart';
+import 'package:LingoMate/features/ads/ad_consent.dart';
 import 'package:LingoMate/features/auth/welcome_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_history_screen.dart';
 import 'package:LingoMate/features/settings/account_details.dart';
+import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
 import 'package:LingoMate/features/settings/main_language_tile.dart';
+import 'package:LingoMate/features/settings/pronunciation_settings.dart';
 import 'package:LingoMate/features/settings/recovery.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
@@ -35,6 +38,7 @@ class _AppSettingsState extends State<AppSettings> {
         leading: widget.embeddedInShell
             ? const LearnHomeButton()
             : const BackOrLearnHomeLeading(backTooltip: 'Back'),
+        centerTitle: true,
         title: const Text('Settings'),
       ),
       body: ListenableBuilder(
@@ -42,11 +46,59 @@ class _AppSettingsState extends State<AppSettings> {
         builder: (context, _) {
           return ListView(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: Icon(Icons.credit_card, color: scheme.primary),
+                    title: const Text('Billing', textAlign: TextAlign.center),
+                    subtitle: const Text(
+                      'Packages and AI credit balance',
+                      textAlign: TextAlign.center,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const BillingScreen(),
+                    )),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    key: const Key('settings_ad_privacy'),
+                    leading: Icon(Icons.privacy_tip_outlined, color: scheme.primary),
+                    title: const Text('Ad privacy choices',
+                        textAlign: TextAlign.center),
+                    subtitle: const Text(
+                      'Review consent for ads on Translate and Games Hub',
+                      textAlign: TextAlign.center,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      await showAdPrivacyOptions();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Ad privacy choices apply on iOS and Android.',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
               _buildSectionHeader(context, 'Appearance'),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: LinguliaTokens.spaceMd),
+                padding: const EdgeInsets.symmetric(
+                    horizontal: LinguliaTokens.spaceMd),
                 child: Text(
                   'Theme family',
+                  textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -58,8 +110,8 @@ class _AppSettingsState extends State<AppSettings> {
                   onChanged: (value) {
                     if (value != null) themeController.setFamily(value);
                   },
-                  title: Text(family.label),
-                  subtitle: Text(family.subtitle),
+                  title: Text(family.label, textAlign: TextAlign.center),
+                  subtitle: Text(family.subtitle, textAlign: TextAlign.center),
                   secondary: CircleAvatar(
                     backgroundColor: family == LinguliaThemeFamily.cosmic
                         ? LinguliaTokens.cosmicPrimary
@@ -77,6 +129,7 @@ class _AppSettingsState extends State<AppSettings> {
                 ),
                 child: Text(
                   'Brightness',
+                  textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
@@ -86,8 +139,11 @@ class _AppSettingsState extends State<AppSettings> {
                 onChanged: (value) {
                   if (value != null) themeController.setMode(value);
                 },
-                title: const Text('System'),
-                subtitle: const Text('Follow device light/dark'),
+                title: const Text('System', textAlign: TextAlign.center),
+                subtitle: const Text(
+                  'Follow device light/dark',
+                  textAlign: TextAlign.center,
+                ),
               ),
               RadioListTile<ThemeMode>(
                 value: ThemeMode.light,
@@ -95,7 +151,7 @@ class _AppSettingsState extends State<AppSettings> {
                 onChanged: (value) {
                   if (value != null) themeController.setMode(value);
                 },
-                title: const Text('Light'),
+                title: const Text('Light', textAlign: TextAlign.center),
               ),
               RadioListTile<ThemeMode>(
                 value: ThemeMode.dark,
@@ -103,7 +159,7 @@ class _AppSettingsState extends State<AppSettings> {
                 onChanged: (value) {
                   if (value != null) themeController.setMode(value);
                 },
-                title: const Text('Dark'),
+                title: const Text('Dark', textAlign: TextAlign.center),
               ),
               const Divider(height: 32, thickness: 1),
               _buildSectionHeader(context, 'Account Management'),
@@ -126,6 +182,7 @@ class _AppSettingsState extends State<AppSettings> {
               const Divider(height: 32, thickness: 1),
               _buildSectionHeader(context, 'General Management'),
               const MainLanguageTile(),
+              const PronunciationSettingsTile(),
               _buildSettingsTile(
                 context,
                 'Notification Settings',
@@ -153,7 +210,8 @@ class _AppSettingsState extends State<AppSettings> {
               }),
               const Divider(height: 32, thickness: 1),
               _buildSectionHeader(context, 'History'),
-              _buildSettingsTile(context, 'View All Phrases', Icons.history, () {
+              _buildSettingsTile(context, 'View All Phrases', Icons.history,
+                  () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -161,7 +219,8 @@ class _AppSettingsState extends State<AppSettings> {
                   ),
                 );
               }),
-              _buildSettingsTile(context, 'Log Off', Icons.exit_to_app, () async {
+              _buildSettingsTile(context, 'Log Off', Icons.exit_to_app,
+                  () async {
                 try {
                   await authService.signOut();
                   if (!context.mounted) return;
@@ -205,6 +264,7 @@ class _AppSettingsState extends State<AppSettings> {
       ),
       child: Text(
         title,
+        textAlign: TextAlign.center,
         style: Theme.of(context)
             .textTheme
             .titleLarge
@@ -221,7 +281,7 @@ class _AppSettingsState extends State<AppSettings> {
   ) {
     return ListTile(
       leading: Icon(icon),
-      title: Text(title),
+      title: Text(title, textAlign: TextAlign.center),
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
     );

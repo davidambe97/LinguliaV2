@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'package:LingoMate/core/config/app_env.dart';
+import 'package:LingoMate/core/config/firestore_paths.dart';
 import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/notification/fcm_bootstrap.dart';
 import 'package:LingoMate/engines/notification/notification_engine.dart';
@@ -17,6 +18,7 @@ import 'package:LingoMate/engines/notification/notification_prefs.dart';
 import 'package:LingoMate/engines/notification/notification_router.dart';
 import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/shared/session/session_store.dart';
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
 
 /// Default Notification Engine — local schedules + soft-fail FCM.
 class DefaultNotificationEngine implements NotificationEngine {
@@ -354,60 +356,50 @@ class DefaultNotificationEngine implements NotificationEngine {
   }
 
   Future<List<String>> _fetchPhraseBodies(String userId) async {
+    final user = _firestore.collection('users').doc(userId);
+    final collections = <String>{'phrases'};
     try {
-      final snap = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('phrases')
-          .get();
-      final phrases = <String>[];
-      for (final doc in snap.docs) {
-        final phrase = _phraseFromDoc(doc.data());
-        if (phrase != null) phrases.add(phrase);
-      }
-      if (phrases.isNotEmpty) return phrases;
+      collections.addAll(
+        (await LanguageCollectionStore.readCodes())
+            .map(FirestorePaths.legacyCollectionName),
+      );
     } catch (e) {
-      debugPrint('fetch phrases failed: $e');
+      debugPrint('fetch active notification collections failed: $e');
     }
 
     try {
-      final userDoc =
-          await _firestore.collection('users').doc(userId).get();
-      final collections = <String>[];
-      final raw = userDoc.data()?['collections'];
-      if (raw is List) {
-        for (final c in raw) {
-          if (c is String && c.isNotEmpty) collections.add(c);
-        }
-      }
-      if (collections.isEmpty) {
-        collections.addAll(['Spanish', 'French', 'German', 'Italian']);
-      }
-      final out = <String>[];
-      for (final code in collections) {
-        final snap = await _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('${code}phrases')
-            .get();
+      final raw = (await user.get()).data()?['collections'];
+      final legacy =
+          raw is List ? raw.whereType<String>().toList() : <String>[];
+      collections.addAll(
+        (legacy.isEmpty ? ['Spanish', 'French', 'German', 'Italian'] : legacy)
+            .where((code) => code.isNotEmpty && !code.contains('/'))
+            .map((code) => '${code}phrases'),
+      );
+    } catch (e) {
+      debugPrint('fetch legacy notification collections failed: $e');
+    }
+
+    final out = <String>{};
+    for (final name in collections) {
+      try {
+        final snap = await user.collection(name).get();
         for (final doc in snap.docs) {
           final phrase = _phraseFromDoc(doc.data());
           if (phrase != null) out.add(phrase);
         }
+      } catch (e) {
+        debugPrint('fetch notification phrases from $name failed: $e');
       }
-      if (out.isNotEmpty) return out;
-
-      final vocab = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('vocabulary')
-          .limit(100)
-          .get();
+    }
+    if (out.isNotEmpty) return out.toList();
+    try {
+      final vocab = await user.collection('vocabulary').limit(100).get();
       for (final doc in vocab.docs) {
         final phrase = _phraseFromDoc(doc.data());
         if (phrase != null) out.add(phrase);
       }
-      return out;
+      return out.toList();
     } catch (e) {
       debugPrint('fetch fallback phrases failed: $e');
       return const [];

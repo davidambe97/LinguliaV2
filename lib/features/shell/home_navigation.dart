@@ -44,7 +44,7 @@ class LearnHomeButton extends StatelessWidget {
     return IconButton(
       key: const Key('learn_home_button'),
       tooltip: tooltip,
-      icon: const Icon(Icons.home_outlined),
+      icon: const Icon(Icons.chevron_left_rounded),
       onPressed: () => goToLearnHome(context),
     );
   }
@@ -67,7 +67,7 @@ class BackOrLearnHomeLeading extends StatelessWidget {
     if (canPop || onBack != null) {
       return IconButton(
         tooltip: backTooltip,
-        icon: const Icon(Icons.arrow_back),
+        icon: const Icon(Icons.chevron_left_rounded),
         onPressed: onBack ?? () => Navigator.of(context).pop(),
       );
     }

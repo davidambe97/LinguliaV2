@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_engine.dart';
+import 'package:LingoMate/engines/game/sentence_builder/sentence_builder_engine.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/core/config/monetization_config.dart';
+import 'package:LingoMate/features/ads/lingulia_banner_ad.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
+import 'package:LingoMate/features/games_hub/sentence_builder/sentence_builder_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
@@ -15,7 +19,7 @@ import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-/// Play tab — Games Hub (Hangman + Word Sudoku + weekly stub).
+/// Play tab — Games Hub (Hangman, Word Sudoku, Sentence Builder, weekly stub).
 class GamesHubHome extends StatefulWidget {
   const GamesHubHome({
     super.key,
@@ -35,6 +39,8 @@ class GamesHubHome extends StatefulWidget {
 }
 
 class _GamesHubHomeState extends State<GamesHubHome> {
+  static const _sentenceBuilderId = 'sentence_builder';
+
   late final VocabularyEngine _vocabulary;
   late final HangmanEngine _hangman;
   late final WordSudokuEngine _sudoku;
@@ -44,6 +50,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
   GameLaunchConfig _sudokuConfig = const GameLaunchConfig(
     difficulty: GameDifficulty.medium,
   );
+  GameLaunchConfig _sentenceConfig = const GameLaunchConfig();
   List<String> _collections = const [];
   bool _loading = true;
   bool _hangmanResume = false;
@@ -71,6 +78,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     GameLaunchConfig sudokuConfig = const GameLaunchConfig(
       difficulty: GameDifficulty.medium,
     );
+    GameLaunchConfig sentenceConfig = const GameLaunchConfig();
     List<String> collections = const [];
     var hangmanResume = false;
     var sudokuResume = false;
@@ -78,6 +86,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     try {
       hangmanConfig = await _configStore.load(GameIds.hangman);
       sudokuConfig = await _configStore.load(GameIds.wordSudoku);
+      sentenceConfig = await _configStore.load(_sentenceBuilderId);
       if (FirebaseAuth.instance.currentUser != null) {
         collections = await loadCollectionChoices(_vocabulary.repository);
         hangmanResume = await _hangman.hasUnfinishedSession();
@@ -91,6 +100,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     setState(() {
       _hangmanConfig = hangmanConfig;
       _sudokuConfig = sudokuConfig;
+      _sentenceConfig = sentenceConfig;
       _collections = collections;
       _hangmanResume = hangmanResume;
       _sudokuResume = sudokuResume;
@@ -106,6 +116,11 @@ class _GamesHubHomeState extends State<GamesHubHome> {
   Future<void> _updateSudoku(GameLaunchConfig config) async {
     setState(() => _sudokuConfig = config);
     await _configStore.save(GameIds.wordSudoku, config);
+  }
+
+  Future<void> _updateSentenceBuilder(GameLaunchConfig config) async {
+    setState(() => _sentenceConfig = config);
+    await _configStore.save(_sentenceBuilderId, config);
   }
 
   GameLaunchConfig _resolvedConfig(GameLaunchConfig config) {
@@ -249,6 +264,34 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     }
   }
 
+  Future<void> _openSentenceBuilder() async {
+    if (_launching) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sign in to play Sentence Builder.')),
+      );
+      return;
+    }
+
+    final config = _resolvedConfig(_sentenceConfig);
+    final engine = SentenceBuilderEngine(userId: uid, vocabulary: _vocabulary);
+    setState(() => _launching = true);
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SentenceBuilderScreen(
+            loadRounds: () => engine.load(config),
+            saveNewWord: engine.saveNewWord,
+          ),
+        ),
+      );
+      if (mounted) await _bootstrap();
+    } finally {
+      if (mounted) setState(() => _launching = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = linguliaColorsOf(context);
@@ -295,7 +338,8 @@ class _GamesHubHomeState extends State<GamesHubHome> {
             _GameCard(
               icon: Icons.sports_esports,
               title: 'Hangman',
-              subtitle: 'Guess the word from your vocabulary.',
+              subtitle:
+                  'Use the saved translation to spell the word or phrase.',
               config: _hangmanConfig,
               collections: _collections,
               loading: _loading || _launching,
@@ -319,7 +363,22 @@ class _GamesHubHomeState extends State<GamesHubHome> {
               onResume: () => _openSudoku(resume: true),
             ),
             const SizedBox(height: LinguliaTokens.spaceLg),
+            _GameCard(
+              key: const Key('sentence_builder_card'),
+              icon: Icons.segment,
+              title: 'Sentence Builder',
+              subtitle: 'Fill in a saved sentence using word and phrase tiles.',
+              config: _sentenceConfig,
+              collections: _collections,
+              loading: _loading || _launching,
+              showDifficulty: false,
+              playLabel: 'Play Sentence Builder',
+              onConfigChanged: _updateSentenceBuilder,
+              onPlay: _openSentenceBuilder,
+            ),
+            const SizedBox(height: LinguliaTokens.spaceLg),
             const _WeeklyPuzzleStub(),
+            const LinguliaBannerAd(slot: LinguliaAdSlot.gamesHub),
             const SizedBox(height: LinguliaTokens.spaceLg),
             Row(
               children: [
@@ -328,7 +387,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
                 const SizedBox(width: LinguliaTokens.spaceSm),
                 Expanded(
                   child: Text(
-                    'Progress is autosaved. Resume any game anytime.',
+                    'Hangman and Word Sudoku progress is autosaved.',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colors.mutedText,
                         ),
@@ -349,24 +408,27 @@ class _GamesHubHomeState extends State<GamesHubHome> {
       case GameDifficulty.medium:
         return '6×6 grid';
       case GameDifficulty.advanced:
-        return '9×9 grid (falls back if vocabulary is thin)';
+        return '9×9 grid';
     }
   }
 }
 
 class _GameCard extends StatelessWidget {
   const _GameCard({
+    super.key,
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.config,
     required this.collections,
     required this.loading,
-    required this.hasResume,
     required this.onConfigChanged,
     required this.onPlay,
-    required this.onResume,
+    this.hasResume = false,
+    this.onResume,
     this.difficultyFootnote,
+    this.showDifficulty = true,
+    this.playLabel = 'New game',
   });
 
   final IconData icon;
@@ -378,8 +440,10 @@ class _GameCard extends StatelessWidget {
   final bool hasResume;
   final ValueChanged<GameLaunchConfig> onConfigChanged;
   final VoidCallback onPlay;
-  final VoidCallback onResume;
+  final VoidCallback? onResume;
   final String? difficultyFootnote;
+  final bool showDifficulty;
+  final String playLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -459,26 +523,29 @@ class _GameCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: LinguliaTokens.spaceMd),
-            Text(
-              'Difficulty',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-            const SizedBox(height: LinguliaTokens.spaceSm),
-            Wrap(
-              spacing: LinguliaTokens.spaceSm,
-              runSpacing: LinguliaTokens.spaceSm,
-              children: GameDifficulty.values.map((d) {
-                final selected = config.difficulty == d;
-                return ChoiceChip(
-                  label: Text(d.label),
-                  selected: selected,
-                  onSelected: loading
-                      ? null
-                      : (_) => onConfigChanged(config.copyWith(difficulty: d)),
-                );
-              }).toList(),
-            ),
+            if (showDifficulty) ...[
+              const SizedBox(height: LinguliaTokens.spaceMd),
+              Text(
+                'Difficulty',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: LinguliaTokens.spaceSm),
+              Wrap(
+                spacing: LinguliaTokens.spaceSm,
+                runSpacing: LinguliaTokens.spaceSm,
+                children: GameDifficulty.values.map((d) {
+                  final selected = config.difficulty == d;
+                  return ChoiceChip(
+                    label: Text(d.label),
+                    selected: selected,
+                    onSelected: loading
+                        ? null
+                        : (_) =>
+                            onConfigChanged(config.copyWith(difficulty: d)),
+                  );
+                }).toList(),
+              ),
+            ],
             if (difficultyFootnote != null) ...[
               const SizedBox(height: LinguliaTokens.spaceSm),
               Text(
@@ -494,7 +561,7 @@ class _GameCard extends StatelessWidget {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: loading ? null : onPlay,
-                    child: const Text('New game'),
+                    child: Text(playLabel),
                   ),
                 ),
                 if (hasResume) ...[

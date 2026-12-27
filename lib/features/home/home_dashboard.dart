@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
@@ -12,7 +12,11 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
+import 'package:LingoMate/features/home/home_profile_controller.dart';
+import 'package:LingoMate/features/home/home_profile_menu.dart';
+import 'package:LingoMate/features/home/home_profile_preferences.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
@@ -25,6 +29,7 @@ import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
+import 'package:LingoMate/shared/widgets/word_of_the_day_flip.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Unified Home: collapsing dashboard + Dictionary as the everyday surface.
@@ -60,6 +65,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   int _dictionaryPage = 0;
   bool _loadingDictionary = true;
   String? _dictionaryError;
+  Uint8List? _profilePicture;
 
   VocabularyEngine get _vocabulary =>
       _vocabularyEngine ??= DefaultVocabularyEngine();
@@ -76,6 +82,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     super.initState();
     _loadDue();
     _bindDictionary();
+    homeProfileController.addListener(_loadProfilePicture);
+    _loadProfilePicture();
   }
 
   @override
@@ -87,7 +95,25 @@ class _HomeDashboardState extends State<HomeDashboard> {
       unawaited(sub.cancel());
     }
     unawaited(_masterySub?.cancel());
+    homeProfileController.removeListener(_loadProfilePicture);
     super.dispose();
+  }
+
+  Future<void> _loadProfilePicture() async {
+    final uid = _signedIn ? FirebaseAuth.instance.currentUser?.uid : null;
+    if (uid == null) {
+      if (mounted && _profilePicture != null) {
+        setState(() => _profilePicture = null);
+      }
+      return;
+    }
+    try {
+      final bytes = await HomeProfilePreferences(uid).loadPicture();
+      if (!mounted) return;
+      setState(() => _profilePicture = bytes);
+    } catch (_) {
+      if (mounted) setState(() => _profilePicture = null);
+    }
   }
 
   bool get _signedIn {
@@ -371,12 +397,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   void _speak(VocabularyItem item) {
-    speakPhrase(item.surfaceForm, speechLocaleFor(item.languageCode));
-    if (!kIsWeb && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Speech playback is available on web.')),
-      );
-    }
+    playPhrase(
+      context,
+      item.surfaceForm,
+      speechLocaleFor(item.languageCode, text: item.surfaceForm),
+    );
   }
 
   @override
@@ -391,7 +416,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final pageCount = dictionaryPageCount(items.length);
     final safePage = clampDictionaryPage(_dictionaryPage, items.length);
 
-    return Scaffold(
+    return CollectionMeaningScope(
+        child: Scaffold(
       backgroundColor: Colors.transparent,
       body: GradientShell(
         child: SafeArea(
@@ -463,6 +489,32 @@ class _HomeDashboardState extends State<HomeDashboard> {
                                     ),
                               ),
                             ],
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('home_profile_avatar'),
+                          tooltip: 'Profile',
+                          onPressed: () => showHomeProfileMenu(
+                            context,
+                            onChanged: () {
+                              homeProfileController.notifyChanged();
+                              unawaited(_loadProfilePicture());
+                            },
+                          ),
+                          icon: CircleAvatar(
+                            radius: 16,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.22),
+                            backgroundImage: _profilePicture == null
+                                ? null
+                                : MemoryImage(_profilePicture!),
+                            child: _profilePicture == null
+                                ? const Icon(
+                                    Icons.person_rounded,
+                                    color: Colors.white,
+                                    size: 20,
+                                  )
+                                : null,
                           ),
                         ),
                         IconButton(
@@ -710,51 +762,63 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           ],
                         ),
                         const SizedBox(height: LinguliaTokens.spaceSm),
-                        TextField(
-                          key: const Key('home_dictionary_search'),
-                          controller: _searchController,
-                          onChanged: (value) {
-                            setState(() {
-                              _searchQuery = value;
-                              _clampDictionaryPage();
-                            });
-                          },
-                          decoration: InputDecoration(
-                            hintText: 'Search your phrases',
-                            prefixIcon: const Icon(
-                              Icons.search,
+                        Container(
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(
+                              LinguliaTokens.radiusPill,
+                            ),
+                            border: Border.all(
                               color: Colors.white,
-                            ),
-                            hintStyle: const TextStyle(
-                              color: Colors.white70,
-                            ),
-                            filled: true,
-                            fillColor: scheme.primary,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: LinguliaTokens.spaceMd,
-                              vertical: 12,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                LinguliaTokens.radiusPill,
-                              ),
-                              borderSide: BorderSide.none,
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                LinguliaTokens.radiusPill,
-                              ),
-                              borderSide: BorderSide.none,
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                LinguliaTokens.radiusPill,
-                              ),
-                              borderSide: BorderSide.none,
+                              width: 2,
                             ),
                           ),
-                          style: const TextStyle(color: Colors.white),
-                          cursorColor: Colors.white,
+                          child: TextField(
+                            key: const Key('home_dictionary_search'),
+                            controller: _searchController,
+                            onChanged: (value) {
+                              setState(() {
+                                _searchQuery = value;
+                                _clampDictionaryPage();
+                              });
+                            },
+                            decoration: InputDecoration(
+                              hintText: 'Search your phrases',
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                color: Colors.white,
+                              ),
+                              hintStyle: const TextStyle(
+                                color: Colors.white,
+                              ),
+                              filled: true,
+                              fillColor: scheme.primary,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: LinguliaTokens.spaceMd,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusPill,
+                                ),
+                                borderSide: BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusPill,
+                                ),
+                                borderSide: BorderSide.none,
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusPill,
+                                ),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            style: const TextStyle(color: Colors.white),
+                            cursorColor: Colors.white,
+                          ),
                         ),
                         const SizedBox(height: LinguliaTokens.spaceSm),
                         SizedBox(
@@ -878,7 +942,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -909,8 +973,9 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) {
     final fill =
         overlapsContent ? (overlapBackground ?? background) : background;
-    return ColoredBox(
-      color: fill,
+    return DecoratedBox(
+      decoration:
+          BoxDecoration(color: fill, borderRadius: linguliaHeaderCorners),
       child: child,
     );
   }
@@ -1082,8 +1147,6 @@ class _DictionaryPhraseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
-    final meaning = (item.gloss ?? '').trim();
-
     return LinguliaSurface(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
@@ -1141,8 +1204,8 @@ class _DictionaryPhraseCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.only(left: 18),
-                  child: Text(
-                    meaning.isEmpty ? 'No meaning saved' : meaning,
+                  child: CollectionMeaningText(
+                    item,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colors.mutedText,
                         ),
@@ -1173,51 +1236,121 @@ class _DictionaryPhraseCard extends StatelessWidget {
 }
 
 /// Styled Word of the Day card reusing [RandomPhraseWidget] data source.
-class WordOfTheDayCard extends StatelessWidget {
+class WordOfTheDayCard extends StatefulWidget {
   const WordOfTheDayCard({super.key});
 
   @override
+  State<WordOfTheDayCard> createState() => _WordOfTheDayCardState();
+}
+
+class _WordOfTheDayCardState extends State<WordOfTheDayCard> {
+  final _cardKey = GlobalKey();
+  String _phrase = 'Loading...';
+  VocabularyItem? _item;
+  bool _flipOpen = false;
+
+  static const _placeholderPhrases = {
+    'Loading...',
+    'Add a phrase to get started',
+    'No phrases available',
+    'Error fetching phrase',
+    'No phrase found',
+  };
+
+  bool get _canFlip =>
+      _item != null && !_placeholderPhrases.contains(_phrase) && !_flipOpen;
+
+  Future<void> _openFlip() async {
+    final item = _item;
+    if (!_canFlip || item == null) return;
+    final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _flipOpen = true);
+    try {
+      await showWordOfTheDayFlip(
+        context,
+        origin: origin,
+        item: item,
+        phrase: _phrase,
+      );
+    } finally {
+      if (mounted) setState(() => _flipOpen = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return LinguliaSurface(
-      padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LinguliaTokens.spaceMd,
-                vertical: LinguliaTokens.spaceSm,
-              ),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    LinguliaTokens.brandPrimary,
-                    LinguliaTokens.brandAccent,
+    return Opacity(
+      opacity: _flipOpen ? 0 : 1,
+      child: Semantics(
+        button: _canFlip,
+        label: 'Word of the Day card',
+        child: GestureDetector(
+          key: const Key('word_of_the_day_card'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _canFlip ? _openFlip : null,
+          child: KeyedSubtree(
+            key: _cardKey,
+            child: LinguliaSurface(
+              padding: EdgeInsets.zero,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: LinguliaTokens.spaceMd,
+                        vertical: LinguliaTokens.spaceSm,
+                      ),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            LinguliaTokens.brandPrimary,
+                            LinguliaTokens.brandAccent,
+                          ],
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.auto_awesome,
+                              color: Colors.white, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Word of the Day',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    RandomPhraseWidget(
+                      compact: true,
+                      onChanged: (phrase, item, _) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          setState(() {
+                            _phrase = phrase;
+                            _item = item;
+                          });
+                        });
+                      },
+                    ),
                   ],
                 ),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.auto_awesome, color: Colors.white, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Word of the Day',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-              ),
             ),
-            const RandomPhraseWidget(compact: true),
-          ],
+          ),
         ),
       ),
     );

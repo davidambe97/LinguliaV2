@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:LingoMate/engines/game/game_engine.dart';
+import 'package:LingoMate/engines/game/game_vocabulary.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_generator.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
 import 'package:LingoMate/engines/notification/continuation_hooks.dart';
@@ -10,9 +11,8 @@ import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
-import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
-import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
 import 'package:LingoMate/shared/session/session_store.dart';
 
 /// Word Sudoku Game Engine — unique-solution grids + session restore.
@@ -71,15 +71,9 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
     }
   }
 
-  GameDifficulty _difficultyForSize(int size) {
-    if (size >= WordSudokuDifficultyDefaults.advanced.size) {
-      return GameDifficulty.advanced;
-    }
-    if (size >= WordSudokuDifficultyDefaults.medium.size) {
-      return GameDifficulty.medium;
-    }
-    return GameDifficulty.beginner;
-  }
+  static final _singleWord = RegExp(
+      r"^\p{L}[\p{L}\p{M}]*(?:[’'-]\p{L}[\p{L}\p{M}]*)*$",
+      unicode: true);
 
   @override
   Future<WordSudokuSessionState> createSession({
@@ -90,27 +84,35 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
     final cfg = config ?? await _configStore.load(gameId);
     await _configStore.save(gameId, cfg);
 
-    var defaults = WordSudokuDifficultyDefaults.forDifficulty(cfg.difficulty);
-    final pool = await _loadVocabulary(cfg);
-    final usable = _uniqueShortWords(pool);
-
-    // Fall back from 9×9 → 6×6 → 4×4 when vocabulary is too thin.
-    if (usable.length < defaults.size) {
-      if (usable.length >= WordSudokuDifficultyDefaults.medium.size) {
-        defaults = WordSudokuDifficultyDefaults.medium;
-      } else if (usable.length >= WordSudokuDifficultyDefaults.beginner.size) {
-        defaults = WordSudokuDifficultyDefaults.beginner;
-      } else {
-        throw StateError(
-          'Need at least ${WordSudokuDifficultyDefaults.beginner.size} '
-          'distinct short words for Word Sudoku. Add more phrases on Learn.',
-        );
-      }
+    final defaults = WordSudokuDifficultyDefaults.forDifficulty(cfg.difficulty);
+    final target = await FirestoreUserSettingsRepository().getMainLanguage(uid);
+    final pool = await loadGameVocabulary(_vocabulary.repository, cfg);
+    final usable = <String,
+        ({String symbol, String meaning, String id, String language})>{};
+    for (final item in pool) {
+      final word = item.surfaceForm.trim();
+      final meaning = savedGameMeaning(item, target);
+      if (!_singleWord.hasMatch(word) || meaning == null) continue;
+      usable.putIfAbsent(
+          word.toLowerCase(),
+          () => (
+                symbol: word,
+                meaning: meaning,
+                id: item.id,
+                language: item.languageCode,
+              ));
     }
 
-    final picked = List<VocabularyItem>.from(usable)..shuffle(_random);
+    if (usable.length < defaults.size) {
+      throw StateError(
+        '${cfg.difficulty.label} Word Sudoku needs ${defaults.size} different '
+        'single words with saved meanings. Add words or choose another collection.',
+      );
+    }
+
+    final picked = usable.values.toList()..shuffle(_random);
     final selected = picked.take(defaults.size).toList();
-    final symbols = selected.map(_symbolFor).toList();
+    final symbols = selected.map((entry) => entry.symbol).toList();
 
     final puzzle = _generator.generate(
       symbols: symbols,
@@ -123,7 +125,6 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       throw StateError('Could not generate a unique Word Sudoku puzzle.');
     }
 
-    final effectiveDifficulty = _difficultyForSize(defaults.size);
     final state = WordSudokuSessionState(
       sessionId: 'sudoku_${DateTime.now().millisecondsSinceEpoch}',
       userId: uid,
@@ -131,81 +132,19 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       boxRows: defaults.boxRows,
       boxCols: defaults.boxCols,
       symbols: puzzle.symbols,
-      vocabularyIds: selected.map((e) => e.id).toList(),
+      meanings: {for (final entry in selected) entry.symbol: entry.meaning},
+      vocabularyIds: selected.map((entry) => entry.id).toList(),
       board: puzzle.board,
       solution: puzzle.solution,
       givenMask: puzzle.givenMask,
-      difficulty: effectiveDifficulty,
+      difficulty: cfg.difficulty,
       collectionKey: cfg.collectionKey,
-      languageCode: selected.first.languageCode,
+      languageCode: selected.first.language,
       startedAt: DateTime.now(),
     );
 
     await saveSession(state);
     return state;
-  }
-
-  String _symbolFor(VocabularyItem item) {
-    final surface = item.surfaceForm.trim();
-    if (surface.length <= 12) return surface;
-    return surface.substring(0, 12);
-  }
-
-  List<VocabularyItem> _uniqueShortWords(List<VocabularyItem> pool) {
-    final seenSymbols = <String>{};
-    final out = <VocabularyItem>[];
-    for (final item in pool) {
-      final symbol = _symbolFor(item);
-      if (symbol.isEmpty) continue;
-      if (!seenSymbols.add(symbol.toLowerCase())) continue;
-      out.add(item);
-    }
-    return out;
-  }
-
-  Future<List<VocabularyItem>> _loadVocabulary(GameLaunchConfig config) async {
-    _requireUid(_auth.currentUser?.uid ?? '');
-    final all = config.collectionKey == GameLaunchConfig.allCollectionsKey;
-    final codes = <String>[];
-    if (all) {
-      for (final c in await _vocabulary.listCollections()) {
-        codes.add(c.languageCode ?? c.name);
-      }
-      if (codes.isEmpty) codes.add('General');
-    } else {
-      codes.add(config.collectionKey);
-    }
-
-    final seen = <String>{};
-    final items = <VocabularyItem>[];
-    Object? firstError;
-    var successCount = 0;
-    for (final code in codes) {
-      try {
-        final list = all
-            ? await _vocabulary.repository.listForLanguage(code)
-            : await readCollectionVocabulary(_vocabulary.repository, code);
-        successCount++;
-        for (final item in list) {
-          if (item.surfaceForm.trim().isEmpty) continue;
-          if (seen.add(item.id)) items.add(item);
-        }
-      } catch (e) {
-        firstError ??= e;
-      }
-    }
-
-    if (config.collectionKey != GameLaunchConfig.allCollectionsKey &&
-        successCount == 0 &&
-        firstError != null) {
-      throw StateError('Could not load vocabulary for this collection.');
-    }
-    if (config.collectionKey == GameLaunchConfig.allCollectionsKey &&
-        successCount == 0 &&
-        firstError != null) {
-      throw StateError('Could not load vocabulary collections.');
-    }
-    return items;
   }
 
   /// Place / clear a cell and autosave.
@@ -216,15 +155,8 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
     required String value,
   }) async {
     _assertOwner(state);
-    if (state.status == WordSudokuStatus.solved) return state;
-    var next = state.withCell(row, col, value);
-    if (next.isSolved) {
-      next = next.copyWith(completed: true);
-      await saveSession(next);
-      next = await _recordSolve(next);
-      await completeSession(next);
-      return next;
-    }
+    if (state.completed) return state;
+    final next = state.withCell(row, col, value);
     await saveSession(next);
     return next;
   }
@@ -248,7 +180,7 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
       await saveSession(next);
       next = await _recordSolve(next);
       await completeSession(next);
-    } else {
+    } else if (!state.completed) {
       await saveSession(next);
     }
     return (state: next, allCorrect: complete, mistakes: mistakes);
@@ -334,9 +266,33 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
         await discardSession();
         return null;
       }
-      if (state.symbols.isEmpty || state.board.isEmpty) {
+      if (!_validSavedBoard(state)) {
         await discardSession();
         return null;
+      }
+      if (state.meanings.isEmpty && uid != null && !state.completed) {
+        // Pre-upgrade snapshots have no meanings. Preserve valid boards and
+        // look up saved meanings by original id, without translating anything.
+        final target =
+            await FirestoreUserSettingsRepository().getMainLanguage(uid);
+        final pool = await loadGameVocabulary(
+            _vocabulary.repository,
+            GameLaunchConfig(
+              difficulty: state.difficulty,
+              collectionKey: state.collectionKey,
+            ));
+        final byId = {for (final entry in pool) entry.id: entry};
+        final meanings = <String, String>{};
+        for (var i = 0;
+            i < state.symbols.length && i < state.vocabularyIds.length;
+            i++) {
+          final item = byId[state.vocabularyIds[i]];
+          if (item == null) continue;
+          final meaning = savedGameMeaning(item, target);
+          if (meaning != null) meanings[state.symbols[i]] = meaning;
+        }
+        state = state.copyWith(meanings: meanings);
+        if (meanings.isNotEmpty) await saveSession(state);
       }
       if (state.completed && state.masteryRecorded) {
         await _clearIfSession(state.sessionId);
@@ -354,6 +310,43 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
     } catch (_) {
       return null;
     }
+  }
+
+  bool _validSavedBoard(WordSudokuSessionState state) {
+    final size = state.size;
+    final spec = WordSudokuDifficultyDefaults.forDifficulty(state.difficulty);
+    if (size != spec.size ||
+        state.boxRows != spec.boxRows ||
+        state.boxCols != spec.boxCols ||
+        state.symbols.any((word) => !_singleWord.hasMatch(word)) ||
+        state.board.length != size ||
+        state.solution.length != size ||
+        state.givenMask.length != size ||
+        state.board.any((r) => r.length != size) ||
+        state.solution.any((r) => r.length != size || r.contains('')) ||
+        state.givenMask.any((r) => r.length != size)) return false;
+    int count(List<List<String>> board) => _generator.countSolutions(
+          board: board,
+          symbols: state.symbols,
+          size: size,
+          boxRows: state.boxRows,
+          boxCols: state.boxCols,
+        );
+    final givens = List.generate(
+        size,
+        (r) => List.generate(size, (c) {
+              if (!state.givenMask[r][c]) return '';
+              return state.board[r][c];
+            }));
+    for (var r = 0; r < size; r++) {
+      for (var c = 0; c < size; c++) {
+        final value = state.board[r][c];
+        if (state.givenMask[r][c] && value != state.solution[r][c])
+          return false;
+        if (value.isNotEmpty && !state.symbols.contains(value)) return false;
+      }
+    }
+    return count(state.solution) == 1 && count(givens) == 1;
   }
 
   @override
@@ -390,6 +383,6 @@ class WordSudokuEngine implements GameEngine<WordSudokuSessionState> {
   @override
   Future<bool> hasUnfinishedSession() async {
     final state = await resumeSession();
-    return state != null && state.status == WordSudokuStatus.playing;
+    return state != null && !state.completed;
   }
 }

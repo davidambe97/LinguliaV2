@@ -22,6 +22,15 @@ abstract class AiPracticeEngine {
     bool forceRefresh = false,
   });
 
+  PracticeExercise generateSample({
+    required List<VocabularyItem> items,
+    String? promptHint,
+  });
+
+  Future<void> rememberExercise(PracticeExercise exercise);
+
+  Future<List<PracticeExercise>> loadSavedExercises();
+
   /// Evaluate a single answer without side effects.
   PracticeAnswerResult evaluateAnswer({
     required PracticeQuestion question,

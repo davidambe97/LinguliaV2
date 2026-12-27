@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,6 +10,7 @@ import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
+import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 void main() {
@@ -74,6 +76,7 @@ void main() {
     expect(find.byTooltip('Add'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_forward_rounded), findsOneWidget);
     expect(find.byKey(const Key('lingulia_logo')), findsOneWidget);
+    expect(find.byKey(const Key('home_profile_avatar')), findsOneWidget);
     expect(find.text('Enter a word or phrase'), findsOneWidget);
     expect(find.byKey(const Key('home_dictionary_search')), findsOneWidget);
     expect(find.byKey(const Key('home_filter_all')), findsOneWidget);
@@ -205,11 +208,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Translate and Add Phrase'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('Translate and Add Phrase')).textAlign,
+      TextAlign.center,
+    );
     expect(find.text('Quick Languages'), findsOneWidget);
     expect(find.text('Save entered phrase'), findsOneWidget);
     expect(find.byKey(const Key('add_swap_languages')), findsOneWidget);
     expect(find.byKey(const Key('add_to_collection_button')), findsOneWidget);
-    expect(find.byKey(const Key('save_to_collection_dropdown')), findsNothing);
+    expect(
+        find.byKey(const Key('save_to_collection_dropdown')), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
 
     await tester.tap(find.text('Menu').last);
     await tester.pump();
@@ -220,6 +229,57 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Memorising Made Simple'), findsOneWidget);
+  });
+
+  testWidgets('Menu Billing opens the existing billing page and goes back',
+      (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.text('Menu').last);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Billing').hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.text('Current plan'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Billing'), findsOneWidget);
+    expect(find.text('Current plan'), findsNothing);
+  });
+
+  testWidgets('Translate header joins the status area with the same purple',
+      (tester) async {
+    const inset = EdgeInsets.only(top: 54);
+    await tester.pumpWidget(MaterialApp(
+      theme: LinguliaThemes.cosmicLight,
+      builder: (context, child) => MediaQuery(
+        data:
+            MediaQuery.of(context).copyWith(padding: inset, viewPadding: inset),
+        child: LinguliaStatusChrome(child: child!),
+      ),
+      home: const MainShell(initialIndex: 0),
+    ));
+    await tester.pumpAndSettle();
+
+    final title = find.byKey(const Key('translate_header_surface'));
+    final safeArea = find.byKey(const Key('status_safe_area'));
+    final header = tester.widget<DecoratedBox>(title);
+    final status = tester.widget<ColoredBox>(
+      find.ancestor(of: safeArea, matching: find.byType(ColoredBox)).first,
+    );
+    expect(tester.getRect(safeArea).bottom, tester.getRect(title).top);
+    expect((header.decoration as BoxDecoration).color, status.color);
+    final region = tester.widget<AnnotatedRegion<SystemUiOverlayStyle>>(
+      find
+          .ancestor(
+            of: title,
+            matching: find.byWidgetPredicate(
+                (w) => w is AnnotatedRegion<SystemUiOverlayStyle>),
+          )
+          .first,
+    );
+    expect(region.value.statusBarColor, status.color);
+    expect(region.value.statusBarIconBrightness, Brightness.light);
   });
 
   testWidgets('Home dictionary search plus and collapse stay usable',
@@ -407,5 +467,35 @@ void main() {
     final title = tester.widget<Text>(find.text('Lingulia'));
     expect(title.style?.color, Colors.white);
     expect(find.byKey(const Key('lingulia_header')), findsOneWidget);
+  });
+
+  testWidgets('Settings centres its title and labels', (tester) async {
+    await pumpShell(tester, feature: ShellFeature.settings);
+
+    final title = tester.getRect(find.text('Settings'));
+    expect((title.center.dx - 201).abs(), lessThan(12));
+    expect(
+      tester.widget<Text>(find.text('Appearance')).textAlign,
+      TextAlign.center,
+    );
+    expect(
+      tester.widget<Text>(find.text('Billing')).textAlign,
+      TextAlign.center,
+    );
+    await tester.scrollUntilVisible(find.text('Pronunciation speed'), 200);
+    expect(
+      tester.widget<Text>(find.text('Pronunciation speed')).textAlign,
+      TextAlign.center,
+    );
+  });
+
+  testWidgets('Menu title is centred in the app bar', (tester) async {
+    await pumpShell(tester);
+    await tester.tap(find.text('Menu').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final title = tester.getRect(find.widgetWithText(AppBar, 'Menu'));
+    expect((title.center.dx - 201).abs(), lessThan(12));
   });
 }

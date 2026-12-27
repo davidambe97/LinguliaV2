@@ -18,6 +18,7 @@ abstract class VocabularyEngine {
     required String surfaceForm,
     required String languageCode,
     String? gloss,
+    String? glossLanguage,
     VocabularySource source = VocabularySource.manual,
   });
 

@@ -16,6 +16,7 @@ class _Vocabulary extends Fake implements VocabularyEngine {
     required String surfaceForm,
     required String languageCode,
     String? gloss,
+    String? glossLanguage,
     VocabularySource source = VocabularySource.manual,
   }) async {
     final item = VocabularyItem(
@@ -23,6 +24,7 @@ class _Vocabulary extends Fake implements VocabularyEngine {
       surfaceForm: surfaceForm,
       languageCode: languageCode,
       gloss: gloss,
+      glossLanguage: glossLanguage,
       source: source,
     );
     repository.lists.putIfAbsent(languageCode, () => []).add(item);
@@ -104,6 +106,7 @@ void main() {
     final stored = vocabulary.repository.lists['ES']!.single;
     expect(stored.surfaceForm, 'Buenos días');
     expect(stored.gloss, 'An exact custom meaning');
+    expect(stored.glossLanguage, isNull);
     expect(requests, isEmpty);
     expect(await LanguageCollectionStore.readCodes(), ['General', 'ZH', 'ES']);
   });
@@ -136,6 +139,26 @@ void main() {
     );
     expect(requests, [('Muchas gracias', 'de', null)]);
     expect(vocabulary.repository.lists['ZH']!.single.gloss, 'Vielen Dank');
+    expect(vocabulary.repository.lists['ZH']!.single.glossLanguage, 'de');
+  });
+
+  test('only reuses a preview in the actual main language', () async {
+    await saver.save(
+      phrase: 'Muchas gracias',
+      collectionCode: 'ZH',
+      sourceLanguage: 'ES',
+      previewMeaning: (text: 'Danke schön', language: 'de'),
+    );
+    expect(vocabulary.repository.lists['ZH']!.single.gloss, 'Danke schön');
+    expect(requests, isEmpty);
+    await saver.save(
+      phrase: 'Muchas gracias',
+      collectionCode: 'ZH',
+      sourceLanguage: 'ES',
+      previewMeaning: (text: 'Thanks', language: 'en'),
+    );
+    expect(vocabulary.repository.lists['ZH']!.last.gloss, 'Vielen Dank');
+    expect(requests, [('Muchas gracias', 'de', 'es')]);
   });
 
   test('a removed list is not restored by a stale save choice', () async {

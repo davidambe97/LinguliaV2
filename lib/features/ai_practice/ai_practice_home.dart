@@ -12,6 +12,7 @@ import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
+import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -49,10 +50,25 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   bool _loading = true;
   bool _generating = false;
   bool _hasResume = false;
+  bool _offerSample = false;
   String? _error;
-  String? _promptHint;
+  String? _generationError;
+  List<PracticeExercise> _saved = const [];
+  String _scenario = '';
+  final _customScenario = TextEditingController();
 
   static const _allKey = '__all__';
+  static const _scenarios = [
+    'Ordering at a restaurant',
+    'Shopping',
+    'Travelling',
+    'Everyday conversations',
+    'Job interviews',
+    'Custom scenario',
+  ];
+
+  String? get _promptHint =>
+      _scenario == _scenarios.last ? _customScenario.text.trim() : _scenario;
 
   @override
   void initState() {
@@ -60,6 +76,12 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     _vocabulary = widget.vocabularyEngine ?? DefaultVocabularyEngine();
     _practice = widget.practiceEngine ?? DefaultAiPracticeEngine();
     _bootstrap();
+  }
+
+  @override
+  void dispose() {
+    _customScenario.dispose();
+    super.dispose();
   }
 
   Future<void> _bootstrap() async {
@@ -72,6 +94,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     var collectionKey = _allKey;
     List<VocabularyItem> items = const [];
     var hasResume = false;
+    List<PracticeExercise> saved = const [];
     String? error;
 
     try {
@@ -81,6 +104,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
           collectionKey = _collectionKey;
         items = await _loadItems(collectionKey, collections);
         hasResume = await _practice.hasUnfinishedSession();
+        saved = await _practice.loadSavedExercises();
       }
     } catch (_) {
       error = 'Could not load vocabulary for AI Practice.';
@@ -92,6 +116,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       _collectionKey = collectionKey;
       _items = items;
       _hasResume = hasResume;
+      _saved = saved;
       _error = error;
       _loading = false;
       _selected.removeWhere((id) => !items.any((i) => i.id == id));
@@ -171,6 +196,10 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       setState(() => _hasResume = false);
       return;
     }
+    await _openSession(state);
+  }
+
+  Future<void> _openSession(PracticeSessionState state) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => AiPracticeSessionScreen(
@@ -183,7 +212,45 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     await _bootstrap();
   }
 
-  Future<void> _generate() async {
+  Future<bool> _confirmNewSession() async {
+    if (!_hasResume) return true;
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Replace unfinished practice?'),
+            content: const Text(
+                'The exercise stays saved, but its unfinished answers will be replaced.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Continue')),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _replay(PracticeExercise exercise) async {
+    if (_generating || !await _confirmNewSession() || !mounted) return;
+    setState(() => _generating = true);
+    try {
+      final state = PracticeSessionState(
+          exercise: exercise, replay: true, startedAt: DateTime.now());
+      await _practice.saveSession(state);
+      if (mounted) await _openSession(state);
+    } catch (_) {
+      if (mounted)
+        setState(
+            () => _generationError = 'Could not open that saved practice.');
+    } finally {
+      if (mounted) setState(() => _generating = false);
+    }
+  }
+
+  Future<void> _generate({bool sample = false}) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -197,44 +264,91 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       );
       return;
     }
-    if (_generating) return;
+    if (_generating || !await _confirmNewSession() || !mounted) return;
 
-    setState(() => _generating = true);
+    setState(() {
+      _generating = true;
+      _generationError = null;
+      _offerSample = false;
+    });
     try {
       final picked =
           _items.where((i) => _selected.contains(i.id)).toList(growable: false);
-      final exercise = await _practice.generateForItems(
-        userId: user.uid,
-        items: picked,
-        promptHint: _promptHint,
-      );
+      final exercise = sample
+          ? _practice.generateSample(items: picked, promptHint: _promptHint)
+          : await _practice.generateForItems(
+              userId: user.uid,
+              items: picked,
+              promptHint: _promptHint,
+            );
+      if (!mounted || FirebaseAuth.instance.currentUser?.uid != user.uid)
+        return;
       final state = PracticeSessionState(
         exercise: exercise,
         startedAt: DateTime.now(),
       );
+      await _practice.rememberExercise(exercise);
       await _practice.saveSession(state);
 
-      if (!mounted) return;
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => AiPracticeSessionScreen(
-            initialState: state,
-            practiceEngine: _practice,
-          ),
-        ),
-      );
-      if (!mounted) return;
-      await _bootstrap();
+      if (mounted) await _openSession(state);
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message ?? 'AI practice failed (${e.code}).')),
-      );
-    } catch (e) {
+      if (e.code == 'resource-exhausted') {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('AI credits used up'),
+            content: const Text(
+              'You have no AI credits remaining. Ordinary learning stays available. Upgrade or buy a top-up to generate more AI practice.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                key: const Key('ai_credits_paywall_billing'),
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BillingScreen()),
+                  );
+                },
+                child: const Text('Open Billing'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _offerSample = const {
+          'not-found',
+          'unimplemented',
+          'internal',
+          'unavailable',
+          'deadline-exceeded',
+          'failed-precondition',
+        }.contains(e.code);
+        _generationError = switch (e.code) {
+          'failed-precondition' =>
+            e.message ?? 'Live AI practice needs AI_API_KEY configured.',
+          'not-found' ||
+          'unimplemented' ||
+          'internal' =>
+            'Could not reach the Firebase generatePractice callable. Check that it is deployed and reachable.',
+          'unavailable' ||
+          'deadline-exceeded' =>
+            e.message?.startsWith('AI provider') == true
+                ? e.message
+                : 'The AI practice service is unavailable. Try again shortly.',
+          _ => e.message ?? 'AI practice failed (${e.code}).',
+        };
+      });
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Bad state: ', ''))),
-      );
+      setState(
+          () => _generationError = 'Could not prepare practice. Try again.');
     } finally {
       if (mounted) setState(() => _generating = false);
     }
@@ -271,8 +385,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [
             Text(
-              'Build linked-sentence exercises from your vocabulary. '
-              'AI keys stay on the server — translations are never overwritten.',
+              'Choose up to eight words or phrases from your dictionary and practise them in context.',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: colors.mutedText,
                   ),
@@ -294,6 +407,25 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
               ),
               const SizedBox(height: LinguliaTokens.spaceMd),
             ],
+            if (_saved.isNotEmpty)
+              ExpansionTile(
+                title: const Text('Saved practice'),
+                subtitle: const Text('Replay without another AI request'),
+                children: [
+                  for (final exercise in _saved)
+                    ListTile(
+                      title: Text(exercise.scenario ??
+                          exercise.vocabulary
+                              .map((v) => v.surfaceForm)
+                              .join(', ')),
+                      subtitle: Text(
+                          '${exercise.questions.length} questions${exercise.isSample ? ' · Offline sample' : ''}'),
+                      trailing: const Icon(Icons.replay),
+                      enabled: !_generating,
+                      onTap: () => _replay(exercise),
+                    ),
+                ],
+              ),
             InputDecorator(
               decoration: const InputDecoration(
                 labelText: 'Collection',
@@ -306,7 +438,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                   items: [
                     const DropdownMenuItem(
                       value: _allKey,
-                      child: Text('All collections'),
+                      child: Text('All dictionary words'),
                     ),
                     for (final code in _collections)
                       DropdownMenuItem(
@@ -320,15 +452,39 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
               ),
             ),
             const SizedBox(height: LinguliaTokens.spaceMd),
-            TextField(
+            InputDecorator(
               decoration: const InputDecoration(
-                labelText: 'Optional prompt hint',
-                hintText: 'e.g. travel, cafe, work',
+                labelText: 'Scenario (optional)',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (v) => _promptHint = v,
-              enabled: !_generating,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: _scenario,
+                  items: [
+                    const DropdownMenuItem(
+                        value: '', child: Text('No scenario')),
+                    for (final scenario in _scenarios)
+                      DropdownMenuItem(value: scenario, child: Text(scenario)),
+                  ],
+                  onChanged: _generating
+                      ? null
+                      : (value) => setState(() => _scenario = value!),
+                ),
+              ),
             ),
+            if (_scenario == _scenarios.last) ...[
+              const SizedBox(height: LinguliaTokens.spaceSm),
+              TextField(
+                controller: _customScenario,
+                enabled: !_generating,
+                maxLength: 240,
+                decoration: const InputDecoration(
+                  labelText: 'Describe your scenario',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
             const SizedBox(height: LinguliaTokens.spaceLg),
             Row(
               children: [
@@ -338,7 +494,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                 ),
                 const Spacer(),
                 TextButton(
-                  onPressed: _loading || _items.isEmpty
+                  onPressed: _loading || _generating || _items.isEmpty
                       ? null
                       : () => setState(() {
                             _selected
@@ -365,7 +521,9 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                 final selected = _selected.contains(item.id);
                 return CheckboxListTile(
                   value: selected,
-                  onChanged: _generating ? null : (_) => _toggle(item.id),
+                  onChanged: _generating || (!selected && _selected.length >= 8)
+                      ? null
+                      : (_) => _toggle(item.id),
                   title: Text(item.surfaceForm),
                   subtitle: Text(
                     [
@@ -389,9 +547,22 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                     )
                   : const Icon(Icons.auto_awesome),
               label: Text(
-                _generating ? 'Generating…' : 'Generate linked sentences',
+                _generating ? 'Working…' : 'Generate practice',
               ),
             ),
+            if (_generationError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(_generationError!,
+                    style: TextStyle(color: scheme.error)),
+              ),
+            if (_offerSample)
+              OutlinedButton(
+                onPressed: _generating || _selected.isEmpty
+                    ? null
+                    : () => _generate(sample: true),
+                child: const Text('Try offline sample (mock)'),
+              ),
           ],
         ),
       ),

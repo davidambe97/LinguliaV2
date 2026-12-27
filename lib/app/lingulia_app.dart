@@ -28,6 +28,7 @@ import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/app/app_globals.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
+import 'package:LingoMate/features/billing/monetization_bootstrap.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
 
 /// Root MaterialApp wired to Cosmic/Aurora [themeController].
@@ -123,7 +124,7 @@ class LinguliaApp extends StatelessWidget {
               child: child ?? const SizedBox.shrink(),
             );
           },
-          home: home,
+          home: MonetizationBootstrap(child: home),
           routes: {
             WelcomeScreen.id: (context) =>
                 WelcomeScreen(firebaseInitialized: firebaseInitialized),
@@ -239,6 +240,12 @@ WordSudokuSessionState _previewSudokuSession() {
     boxRows: 2,
     boxCols: 2,
     symbols: symbols,
+    meanings: const {
+      'casa': 'house',
+      'perro': 'dog',
+      'gato': 'cat',
+      'sol': 'sun',
+    },
     vocabularyIds: const ['1', '2', '3', '4'],
     board: board.map((r) => List<String>.from(r)).toList(),
     solution: solution.map((r) => List<String>.from(r)).toList(),
