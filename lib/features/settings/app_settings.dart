@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/core/auth/auth_service.dart';
+import 'package:LingoMate/features/ads/ad_consent.dart';
 import 'package:LingoMate/features/auth/welcome_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_history_screen.dart';
 import 'package:LingoMate/features/settings/account_details.dart';
@@ -60,6 +61,34 @@ class _AppSettingsState extends State<AppSettings> {
                     onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const BillingScreen(),
                     )),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    key: const Key('settings_ad_privacy'),
+                    leading: Icon(Icons.privacy_tip_outlined, color: scheme.primary),
+                    title: const Text('Ad privacy choices',
+                        textAlign: TextAlign.center),
+                    subtitle: const Text(
+                      'Review consent for ads on Translate and Games Hub',
+                      textAlign: TextAlign.center,
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      await showAdPrivacyOptions();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Ad privacy choices apply on iOS and Android.',
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),

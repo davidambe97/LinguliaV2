@@ -34,15 +34,19 @@ The callable is deployed in `us-central1`. Missing configuration or provider fai
 
 ## Billing and AI credits
 
-`getBillingStatus` returns the authenticated user's package and spendable
-balance, with no AI secret required. It can be deployed on its own with
-`--only functions:getBillingStatus`. All users start on Free (5 credits per
-UTC calendar month); a server-granted Plus entitlement uses 100. There is no
-checkout, and no client endpoint for changing a plan or adding credits.
+`getBillingStatus` returns the authenticated user's package, used and remaining
+credits, purchased balance, ad-free flag, and UTC reset date. It can be
+deployed on its own with `--only functions:getBillingStatus`. All users start
+on Free (5 credits per UTC calendar month); a server-granted Plus entitlement
+uses 100.
 
-The ledger is private under `users/{uid}/_server/ai_billing`. Generating a
-practice session reserves one credit, including when a new session can use the
-server's exercise cache. A failed generation releases it; an interrupted
+`syncStorePurchases` verifies the signed-in user against RevenueCat when
+`REVENUECAT_SECRET_KEY` is present in the Functions environment. The secret
+stays on the server. Credit packs are granted once per store transaction id.
+
+The ledger is private under `users/{uid}/_server/ai_billing`. Generating a new
+practice session reserves one credit. Replaying a cached exercise does not
+consume a credit. A failed generation releases it; an interrupted
 invocation's hold expires after five minutes. The existing per-user hourly
 rate limit still applies. Standard translation, saved exercise replay and the
 offline Sentence Builder do not use AI credits.

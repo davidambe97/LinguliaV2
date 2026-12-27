@@ -1,7 +1,9 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/core/config/monetization_config.dart';
+import 'package:LingoMate/features/billing/billing_controller.dart';
+import 'package:LingoMate/features/billing/purchase_service.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 
@@ -13,35 +15,19 @@ class BillingScreen extends StatefulWidget {
 }
 
 class _BillingScreenState extends State<BillingScreen> {
-  late Future<_BillingStatus?> _status;
+  String? _message;
 
   @override
   void initState() {
     super.initState();
-    _status = _load();
+    billingController.refresh();
   }
 
-  Future<_BillingStatus?> _load() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return null;
-    final result = await FirebaseFunctions.instance
-        .httpsCallable('getBillingStatus',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 12)))
-        .call();
-    final data = Map<String, dynamic>.from(result.data as Map);
-    if (FirebaseAuth.instance.currentUser?.uid != user.uid) return null;
-    return _BillingStatus(
-      plus: data['plan'] == 'plus',
-      remaining: data['remaining'] as int,
-      allowance: data['monthlyAllowance'] as int,
-    );
-  }
-
-  void _refresh() {
-    final refreshing = _load();
-    setState(() {
-      _status = refreshing;
-    });
+  Future<void> _run(Future<PurchaseResult> Function() action) async {
+    final result = await action();
+    if (!mounted) return;
+    setState(() => _message = result.message);
+    await billingController.refresh();
   }
 
   @override
@@ -52,7 +38,7 @@ class _BillingScreenState extends State<BillingScreen> {
           actions: [
             IconButton(
               tooltip: 'Refresh balance',
-              onPressed: _refresh,
+              onPressed: billingController.refresh,
               icon: const Icon(Icons.refresh),
             ),
           ],
@@ -61,108 +47,180 @@ class _BillingScreenState extends State<BillingScreen> {
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 800),
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  FutureBuilder<_BillingStatus?>(
-                    future: _status,
-                    builder: (context, snapshot) {
-                      final loading =
-                          snapshot.connectionState != ConnectionState.done;
-                      final data = loading ? null : snapshot.data;
-                      return _panel(
+              child: ListenableBuilder(
+                listenable: billingController,
+                builder: (context, _) {
+                  final loading = billingController.loading;
+                  final data = billingController.status;
+                  final signedIn = FirebaseAuth.instance.currentUser != null;
+                  return ListView(
+                    padding: const EdgeInsets.all(20),
+                    children: [
+                      _panel(
                         context,
                         children: [
-                          Text('Current package',
+                          Text('Current plan',
                               style: Theme.of(context).textTheme.titleMedium),
                           const SizedBox(height: 8),
-                          if (loading)
+                          if (loading && data == null)
                             const Text('Loading AI credit balance…')
-                          else if (snapshot.hasError)
-                            const Text(
-                                'Could not load your package or AI credits. Try refreshing.')
-                          else if (data == null)
+                          else if (billingController.error != null &&
+                              data == null)
+                            Text(billingController.error!)
+                          else if (!signedIn || data == null)
                             const Text(
                                 'Sign in to see your package and balance.')
                           else ...[
                             Text(data.plus ? 'Lingulia Plus' : 'Lingulia Free'),
-                            Text('${data.remaining} AI credits remaining',
-                                style: TextStyle(
-                                    color:
-                                        Theme.of(context).colorScheme.primary,
-                                    fontWeight: FontWeight.w700)),
                             Text(
-                                '${data.allowance} included per month · Resets monthly (UTC)'),
+                              '${data.used} AI credits used · ${data.remaining} remaining',
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '${data.allowance} included per month · Resets ${data.resetDate} (UTC)',
+                            ),
+                            Text(
+                              'Purchased credits: ${data.purchasedCredits}',
+                            ),
+                            if (data.plus)
+                              const Text(
+                                'Plus includes an ad-free experience.',
+                              ),
                           ],
                         ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  _offer(
-                    context,
-                    title: 'Lingulia Free',
-                    price: '£0',
-                    icon: Icons.menu_book_outlined,
-                    features: const [
-                      'Unlimited on-device translations',
-                      'Personal dictionary',
-                      'Vocabulary notifications',
-                      'Word of the Day',
-                      'Collections and daily reviews',
-                      'Sudoku and Hangman',
-                      '5 AI credits per month',
+                      ),
+                      const SizedBox(height: 16),
+                      _offer(
+                        context,
+                        title: 'Lingulia Free',
+                        price: '£0',
+                        icon: Icons.menu_book_outlined,
+                        features: const [
+                          'All core learning features',
+                          'Standard translations and pronunciation',
+                          '5 AI credits per month',
+                          'Ads on Translate and Games Hub only',
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _offer(
+                        context,
+                        title: 'Lingulia Plus',
+                        price: '£1.99',
+                        icon: Icons.auto_awesome_outlined,
+                        highlighted: true,
+                        features: const [
+                          'Everything in Free',
+                          '100 AI credits per month',
+                          'Advanced AI Practice',
+                          'Sentence Builder',
+                          'Grammar explanations',
+                          'Contextual translations',
+                          'Ads removed automatically',
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        key: const Key('billing_upgrade_plus'),
+                        onPressed: () => _run(
+                          () => purchaseService.buy(
+                            MonetizationConfig.plusProduct,
+                          ),
+                        ),
+                        child: const Text('Upgrade to Plus'),
+                      ),
+                      if (data?.adFree != true) ...[
+                        const SizedBox(height: 16),
+                        _panel(context, children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(Icons.block_outlined,
+                                color: Theme.of(context).colorScheme.primary),
+                            title: const Text('Remove Ads'),
+                            subtitle: const Text(
+                              '£2.99 one-time · permanently removes ads · no subscription',
+                            ),
+                            trailing: const Text('£2.99'),
+                          ),
+                          FilledButton.tonal(
+                            key: const Key('billing_remove_ads'),
+                            onPressed: () => _run(
+                              () => purchaseService.buy(
+                                MonetizationConfig.removeAdsProduct,
+                              ),
+                            ),
+                            child: const Text('Remove Ads'),
+                          ),
+                        ]),
+                      ],
+                      const SizedBox(height: 16),
+                      _panel(context, children: [
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.bolt_outlined,
+                              color: Theme.of(context).colorScheme.primary),
+                          title: const Text('AI credit top-up'),
+                          subtitle: const Text(
+                            '50 additional AI credits · purchased credits do not expire at the monthly reset',
+                          ),
+                          trailing: const Text('£0.99'),
+                        ),
+                        FilledButton.tonal(
+                          key: const Key('billing_top_up'),
+                          onPressed: () => _run(
+                            () => purchaseService.buy(
+                              MonetizationConfig.creditsProduct,
+                            ),
+                          ),
+                          child: const Text('Buy 50 AI credits'),
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
+                      _panel(context, children: [
+                        ListTile(
+                          key: const Key('billing_manage_subscription'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Manage subscription'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _run(purchaseService.manage),
+                        ),
+                        ListTile(
+                          key: const Key('billing_restore_purchases'),
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Restore purchases'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _run(purchaseService.restore),
+                        ),
+                      ]),
+                      const SizedBox(height: 16),
+                      Text(
+                        MonetizationConfig.hasRevenueCatKey
+                            ? 'Plus includes an ad-free experience. Plus subscribers never pay separately to remove ads.'
+                            : 'Checkout is waiting for the RevenueCat public SDK key from config. No purchases are available. Plus includes an ad-free experience.',
+                      ),
+                      if (_message != null) ...[
+                        const SizedBox(height: 8),
+                        Text(_message!),
+                      ],
+                      const SizedBox(height: 16),
+                      _panel(context, children: [
+                        Text('What uses AI credits?',
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 8),
+                        const Text('Generate a practice session: 1'),
+                        const Text('Generate a sentence exercise with AI: 1'),
+                        const Text('Grammar explanation: 1'),
+                        const Text('Advanced contextual translation: 1'),
+                        const Text('Replay a saved AI exercise: 0'),
+                        const Text('Standard translation: 0'),
+                        const Text('Play Sentence Builder from saved words: 0'),
+                      ]),
                     ],
-                  ),
-                  const SizedBox(height: 16),
-                  _offer(
-                    context,
-                    title: 'Lingulia Plus',
-                    price: '£1.99',
-                    icon: Icons.auto_awesome_outlined,
-                    highlighted: true,
-                    features: const [
-                      'Everything in Free',
-                      '100 AI credits per month',
-                      'AI-generated practice sessions',
-                      'Personalised sentence generation',
-                      'Advanced contextual translations',
-                      'Grammar corrections and explanations',
-                      'Custom learning scenarios',
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  _panel(context, children: [
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(Icons.bolt_outlined,
-                          color: Theme.of(context).colorScheme.primary),
-                      title: const Text('AI credit top-up'),
-                      subtitle: const Text(
-                          '50 additional AI credits · no subscription required'),
-                      trailing: const Text('£0.99'),
-                    ),
-                  ]),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Checkout is not connected. No purchases are available. '
-                    'On-device translation and some Plus features are planned. '
-                    'Standard translation is available and uses no AI credits.',
-                  ),
-                  const SizedBox(height: 16),
-                  _panel(context, children: [
-                    Text('What uses AI credits?',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    const Text('Generate a practice session: 1'),
-                    const Text('Generate a sentence exercise with AI: 1'),
-                    const Text('Grammar explanation: 1'),
-                    const Text('Advanced contextual translation: 1'),
-                    const Text('Replay a saved AI exercise: 0'),
-                    const Text('Standard translation: 0'),
-                    const Text('Play Sentence Builder from saved words: 0'),
-                  ]),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -237,16 +295,4 @@ class _BillingScreenState extends State<BillingScreen> {
       ),
     );
   }
-}
-
-class _BillingStatus {
-  const _BillingStatus({
-    required this.plus,
-    required this.remaining,
-    required this.allowance,
-  });
-
-  final bool plus;
-  final int remaining;
-  final int allowance;
 }

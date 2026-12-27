@@ -86,6 +86,7 @@ coverage/
 .env
 .env.local
 .env.production
+monetization.local.json
 
 # Node modules (if any)
 node_modules/

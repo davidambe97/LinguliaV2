@@ -7,6 +7,8 @@ import 'package:LingoMate/engines/game/sentence_builder/sentence_builder_engine.
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/core/config/monetization_config.dart';
+import 'package:LingoMate/features/ads/lingulia_banner_ad.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
 import 'package:LingoMate/features/games_hub/sentence_builder/sentence_builder_screen.dart';
 import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
@@ -376,6 +378,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
             ),
             const SizedBox(height: LinguliaTokens.spaceLg),
             const _WeeklyPuzzleStub(),
+            const LinguliaBannerAd(slot: LinguliaAdSlot.gamesHub),
             const SizedBox(height: LinguliaTokens.spaceLg),
             Row(
               children: [

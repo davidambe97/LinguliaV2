@@ -790,19 +790,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
                               borderRadius: BorderRadius.circular(
                                 LinguliaTokens.radiusPill,
                               ),
-                              borderSide: BorderSide.none,
+                              borderSide: const BorderSide(color: Colors.white),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(
                                 LinguliaTokens.radiusPill,
                               ),
-                              borderSide: BorderSide.none,
+                              borderSide: const BorderSide(color: Colors.white),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(
                                 LinguliaTokens.radiusPill,
                               ),
-                              borderSide: BorderSide.none,
+                              borderSide: const BorderSide(
+                                color: Colors.white,
+                                width: 1.6,
+                              ),
                             ),
                           ),
                           style: const TextStyle(color: Colors.white),

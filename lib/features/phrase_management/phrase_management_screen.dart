@@ -15,6 +15,8 @@ import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
+import 'package:LingoMate/core/config/monetization_config.dart';
+import 'package:LingoMate/features/ads/lingulia_banner_ad.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class PhraseManagementScreen extends StatefulWidget {
@@ -394,6 +396,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                       _buildTranslationCard(scheme, colors),
                       const SizedBox(height: LinguliaTokens.spaceLg),
                       _buildQuickLanguages(scheme, colors),
+                      const LinguliaBannerAd(slot: LinguliaAdSlot.translate),
                       const SizedBox(height: LinguliaTokens.spaceLg),
                       _buildSaveCard(),
                     ],

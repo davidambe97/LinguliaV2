@@ -240,11 +240,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Billing').hitTestable());
     await tester.pumpAndSettle();
-    expect(find.text('Current package'), findsOneWidget);
+    expect(find.text('Current plan'), findsOneWidget);
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Billing'), findsOneWidget);
-    expect(find.text('Current package'), findsNothing);
+    expect(find.text('Current plan'), findsNothing);
   });
 
   testWidgets('Translate header joins the status area with the same purple',

@@ -25,7 +25,15 @@ function activeLedger(data, now) {
       .filter(([, hold]) => hold.expiresAt > now));
   const used = data.month === month ? (data.used || 0) : 0;
   const plan = data.plan === "plus" ? "plus" : "free";
-  return {month, holds, used, plan, topUpCredits: data.topUpCredits || 0};
+  return {
+    month,
+    holds,
+    used,
+    plan,
+    topUpCredits: data.topUpCredits || 0,
+    adFree: data.adFree === true,
+    processedPurchases: data.processedPurchases || {},
+  };
 }
 
 /**
@@ -40,10 +48,22 @@ function balance(ledger) {
         .length);
   const topUpRemaining = Math.max(0, ledger.topUpCredits -
     holds.filter((h) => h.bucket === "topUp").length);
+  const reset = new Date(Date.UTC(
+      Number(ledger.month.slice(0, 4)),
+      Number(ledger.month.slice(5, 7)),
+      1,
+  ));
+  const plus = ledger.plan === "plus";
+  const permanentAdFree = ledger.adFree === true;
   return {
     plan: ledger.plan,
+    plus,
+    adFree: plus || permanentAdFree,
     monthlyAllowance: included,
+    used: ledger.used,
     remaining: monthlyRemaining + topUpRemaining,
+    purchasedCredits: topUpRemaining,
+    resetDate: reset.toISOString().slice(0, 10),
   };
 }
 
@@ -82,7 +102,7 @@ function aiCredits(db, uid, clock = Date.now) {
           expiresAt: now + HOLD_MS,
         };
         tx.set(ref, ledger, {mergeFields: [
-          "month", "used", "topUpCredits", "holds",
+          "month", "used", "topUpCredits", "holds", "plan", "adFree",
         ]});
       });
       return id;
@@ -102,9 +122,28 @@ function aiCredits(db, uid, clock = Date.now) {
         if (success && hold.bucket === "monthly" &&
             hold.month === ledger.month) ledger.used++;
         tx.set(ref, ledger, {mergeFields: [
-          "month", "used", "topUpCredits", "holds",
+          "month", "used", "topUpCredits", "holds", "plan", "adFree",
         ]});
       });
+    },
+    async applyStoreState({plus, adFree, creditGrants}) {
+      await db.runTransaction(async (tx) => {
+        const ledger = activeLedger((await tx.get(ref)).data() || {}, clock());
+        ledger.plan = plus ? "plus" : "free";
+        if (adFree) ledger.adFree = true;
+        const processed = {...ledger.processedPurchases};
+        for (const grant of creditGrants || []) {
+          if (!grant || !grant.id || processed[grant.id]) continue;
+          processed[grant.id] = true;
+          ledger.topUpCredits += Number(grant.credits) || 0;
+        }
+        ledger.processedPurchases = processed;
+        tx.set(ref, ledger, {mergeFields: [
+          "month", "used", "topUpCredits", "holds", "plan", "adFree",
+          "processedPurchases",
+        ]});
+      });
+      return this.status();
     },
   };
 }

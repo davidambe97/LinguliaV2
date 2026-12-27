@@ -12,6 +12,7 @@ import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
+import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -292,6 +293,34 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       if (mounted) await _openSession(state);
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
+      if (e.code == 'resource-exhausted') {
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('AI credits used up'),
+            content: const Text(
+              'You have no AI credits remaining. Ordinary learning stays available. Upgrade or buy a top-up to generate more AI practice.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Not now'),
+              ),
+              FilledButton(
+                key: const Key('ai_credits_paywall_billing'),
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const BillingScreen()),
+                  );
+                },
+                child: const Text('Open Billing'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
       setState(() {
         _offerSample = const {
           'not-found',

@@ -8,6 +8,16 @@ admin.initializeApp();
 
 const aiApiKey = defineSecret("AI_API_KEY");
 
+/**
+ * @param {object|undefined} entitlement RevenueCat entitlement.
+ * @return {boolean} Whether the entitlement is currently active.
+ */
+function entitlementActive(entitlement) {
+  if (!entitlement) return false;
+  if (!entitlement.expires_date) return true;
+  return Date.parse(entitlement.expires_date) > Date.now();
+}
+
 /** Max generatePractice calls per user per rolling hour. */
 const RATE_LIMIT_PER_HOUR = 20;
 /** Cache TTL for identical vocab selections (ms). */
@@ -78,6 +88,43 @@ exports.getBillingStatus = onCall(async (request) => {
   return aiCredits(admin.firestore(), request.auth.uid).status();
 });
 
+// Syncs RevenueCat entitlements onto the signed-in Firebase user.
+// REVENUECAT_SECRET_KEY stays in Secret Manager and is never sent to Flutter.
+exports.syncStorePurchases = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in to sync purchases.");
+  }
+  const credits = aiCredits(admin.firestore(), request.auth.uid);
+  const secret = (process.env.REVENUECAT_SECRET_KEY || "").trim();
+  if (!secret) {
+    return credits.status();
+  }
+  const response = await fetch(
+      "https://api.revenuecat.com/v1/subscribers/" +
+      encodeURIComponent(request.auth.uid),
+      {headers: {Authorization: `Bearer ${secret}`}},
+  );
+  if (!response.ok) {
+    throw new HttpsError(
+        "unavailable",
+        "Could not verify store purchases.",
+    );
+  }
+  const body = await response.json();
+  const subscriber = body.subscriber || {};
+  const entitlements = subscriber.entitlements || {};
+  const plus = entitlementActive(entitlements.plus);
+  const adFree = entitlementActive(entitlements.ad_free);
+  const creditGrants = [];
+  const packs = (subscriber.non_subscriptions || {})
+      .lingulia_ai_credits_50 || [];
+  for (const pack of packs) {
+    const id = pack.id || pack.store_transaction_id;
+    if (id) creditGrants.push({id: String(id), credits: 50});
+  }
+  return credits.applyStoreState({plus, adFree, creditGrants});
+});
+
 /**
  * AI Practice Engine — callable `generatePractice`.
  *
@@ -145,10 +192,15 @@ exports.generatePractice = onCall({
   const cacheKey = cacheKeyFor(owned, promptHint, providerMode);
 
   const credits = aiCredits(admin.firestore(), uid);
+  const cached = !forceRefresh && await readCache(uid, cacheKey);
+  if (cached) {
+    const attempt = withFreshSessionId(cached);
+    await writePracticeSession(uid, attempt);
+    return {...attempt, cached: true};
+  }
   const reservation = await credits.reserve();
   try {
-    const cached = !forceRefresh && await readCache(uid, cacheKey);
-    let exercise = cached;
+    let exercise = null;
     if (!exercise) {
       try {
         exercise = validateExercise(
@@ -168,15 +220,13 @@ exports.generatePractice = onCall({
     const attempt = withFreshSessionId(exercise);
     await writePracticeSession(uid, attempt);
     await credits.settle(reservation, true);
-    if (!cached) {
-      try {
-        await writeCache(uid, cacheKey, stripSessionForCache(attempt));
-      } catch (error) {
-        // The user already has a usable exercise; cache upkeep is optional.
-        console.error("Could not cache AI practice:", error.message);
-      }
+    try {
+      await writeCache(uid, cacheKey, stripSessionForCache(attempt));
+    } catch (error) {
+      // The user already has a usable exercise; cache upkeep is optional.
+      console.error("Could not cache AI practice:", error.message);
     }
-    return {...attempt, cached: Boolean(cached)};
+    return {...attempt, cached: false};
   } catch (err) {
     try {
       await credits.settle(reservation, false);

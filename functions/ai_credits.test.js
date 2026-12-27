@@ -44,8 +44,16 @@ function fixture(initial = {}) {
 
 test("Free starts at five; concurrent requests cannot overspend", async () => {
   const {ledger} = fixture();
-  assert.deepEqual(await ledger.status(),
-      {plan: "free", monthlyAllowance: 5, remaining: 5});
+  assert.deepEqual(await ledger.status(), {
+    plan: "free",
+    plus: false,
+    adFree: false,
+    monthlyAllowance: 5,
+    used: 0,
+    remaining: 5,
+    purchasedCredits: 0,
+    resetDate: "2027-01-01",
+  });
   const results = await Promise.allSettled(
       Array.from({length: 8}, () => ledger.reserve()),
   );
@@ -70,8 +78,9 @@ test("Plus uses its allowance before top-ups and resets monthly", async () => {
   assert.equal((await ledger.status()).remaining, 49);
   await ledger.settle(monthly, false);
   await ledger.settle(extra, true);
-  assert.deepEqual(await ledger.status(),
-      {plan: "plus", monthlyAllowance: 100, remaining: 50});
+  assert.equal((await ledger.status()).plan, "plus");
+  assert.equal((await ledger.status()).remaining, 50);
+  assert.equal((await ledger.status()).adFree, true);
   setTime(Date.UTC(2027, 0, 1));
   assert.equal((await ledger.status()).remaining, 149);
 });
@@ -83,6 +92,24 @@ test("An interrupted call expires without a permanent charge", async () => {
   setTime(Date.UTC(2026, 11, 1, 0, 6));
   assert.equal((await ledger.status()).remaining, 5);
   await assert.rejects(ledger.settle(id, true), {code: "aborted"});
+});
+
+test("A store credit grant is applied once", async () => {
+  const {ledger} = fixture();
+  await ledger.applyStoreState({
+    plus: false,
+    adFree: true,
+    creditGrants: [{id: "txn-1", credits: 50}],
+  });
+  await ledger.applyStoreState({
+    plus: false,
+    adFree: true,
+    creditGrants: [{id: "txn-1", credits: 50}],
+  });
+  const status = await ledger.status();
+  assert.equal(status.purchasedCredits, 50);
+  assert.equal(status.remaining, 55);
+  assert.equal(status.adFree, true);
 });
 
 test("Top-up holds remain reserved across the monthly boundary", async () => {
