@@ -33,16 +33,16 @@ class MockPracticeProvider {
     for (var index = 0; index < items.length; index++) {
       final item = items[index];
       final word = item.surfaceForm.trim();
-      final gloss = (item.gloss?.trim().isNotEmpty ?? false)
-          ? item.gloss!.trim()
-          : 'meaning';
+      final gloss = item.gloss?.trim() ?? '';
       final wordCount = word.split(RegExp(r'\s+')).length;
       final kind = wordCount >= 6 || RegExp(r'[.!?]$').hasMatch(word)
           ? 'sentence'
           : (wordCount > 1 ? 'phrase' : 'word');
-      final prompt = kind == 'word'
-          ? 'What does “$word” mean?'
-          : 'Type the saved $kind that matches “$gloss”.';
+      final prompt = gloss.isEmpty
+          ? 'Type the saved $kind “$word”.'
+          : kind == 'word'
+              ? 'What does “$word” mean?'
+              : 'Type the saved $kind that matches “$gloss”.';
       sentences.add(
         PracticeSentence(
           index: index,
@@ -58,7 +58,7 @@ class MockPracticeProvider {
           sentenceIndex: index,
           type: PracticeQuestionType.fillBlank,
           prompt: prompt,
-          correctAnswer: kind == 'word' ? gloss : word,
+          correctAnswer: kind == 'word' && gloss.isNotEmpty ? gloss : word,
           blankLabel: word,
           entryKind: kind,
         ),

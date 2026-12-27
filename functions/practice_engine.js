@@ -196,18 +196,16 @@ function buildVocabularyFirstExercise(input) {
     const kind = classifyEntry(item.surfaceForm);
     const type = defaultQuestionType(kind);
     const gloss = String(item.gloss || "").trim();
-    const prompt = kind === "word" && gloss ?
-      `What does “${item.surfaceForm}” mean?` :
-      (kind === "sentence" ?
-        "Which saved sentence fits this situation?" :
-        "Which saved phrase fits this situation?");
-    const scenario = String(input.promptHint || "").trim();
-    const sentenceText = scenario ?
-      `${scenario}: ${prompt}` :
-      prompt;
+    // The fallback cannot judge semantic compatibility with a custom hint.
+    // Keep the hint as the session label, never as the question's premise.
+    const prompt = !gloss ?
+      `Practise writing “${item.surfaceForm}”.` :
+      (kind === "word" ?
+        `What does “${item.surfaceForm}” mean?` :
+        `Which saved ${kind} means “${gloss}”?`);
     sentences.push({
       index,
-      text: sentenceText,
+      text: prompt,
       linkedVocabularyIds: [item.id],
     });
     const options = type === "choose_meaning" ?
@@ -220,17 +218,18 @@ function buildVocabularyFirstExercise(input) {
           "surfaceForm",
       ) :
       uniqueOptions(item, selected, "surfaceForm");
-    const useChoice = options.length >= 2;
+    const useChoice = Boolean(gloss) && options.length >= 2;
     questions.push({
       id: `q_${index}`,
       vocabularyId: item.id,
       sentenceIndex: index,
-      type: useChoice ? type : (kind === "word" ? "type_meaning" :
-        "produce_entry"),
+      type: useChoice ? type : (kind === "word" && gloss ?
+        "type_meaning" : "produce_entry"),
       prompt: useChoice ? prompt :
-        (kind === "word" && gloss ?
-          `Type the meaning of “${item.surfaceForm}”.` :
-          `Type the saved ${kind} that answers this.`),
+        (!gloss ? `Type the saved ${kind} shown above.` :
+          (kind === "word" ?
+            `Type the meaning of “${item.surfaceForm}”.` :
+            `Type the saved ${kind} that means “${gloss}”.`)),
       options: useChoice ? options : [],
       correctAnswer: type === "choose_meaning" && gloss && useChoice ?
         gloss :
@@ -572,6 +571,11 @@ const LLM_SYSTEM_PROMPT =
   "language, and whether the entry is a word, phrase, or sentence. " +
   "Adapt the exercise type to that entry; do not force fill-in-the-blank. " +
   "The correct answer must be the saved surface form or its saved gloss. " +
+  "Use the scenario only when it fits the selected entries. The prompt " +
+  "and linked sentence must agree with the exact saved meaning, including " +
+  "numbers, names, negation, and intent. For example, a saved request for " +
+  "a table for three cannot answer a prompt for a table for two. If the " +
+  "scenario conflicts with an entry, ask a neutral question for that entry. " +
   "Do not require vocabulary the learner has not saved, unless expansion " +
   "is enabled and you first teach that new item. " +
   "If expansion is enabled, propose related new vocabulary, teach it with " +

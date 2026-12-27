@@ -115,13 +115,12 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
         'forceRefresh': forceRefresh,
         'expansionEnabled': expansionEnabled,
       });
-      final exercise =
-          PracticeExercise.fromJson(practiceJsonMap(result.data));
+      final exercise = PracticeExercise.fromJson(practiceJsonMap(result.data));
       if (exercise.isSample) {
         throw FirebaseFunctionsException(
           code: 'failed-precondition',
-          message: exercise.configureHint ??
-              'Live AI practice is not configured.',
+          message:
+              exercise.configureHint ?? 'Live AI practice is not configured.',
         );
       }
       if (exercise.questions.isEmpty) {
@@ -133,8 +132,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     } catch (error) {
       throw FirebaseFunctionsException(
         code: 'unavailable',
-        message:
-            'Could not reach the live generatePractice callable. $error',
+        message: 'Could not reach the live generatePractice callable. $error',
       );
     }
   }
@@ -149,19 +147,31 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   @override
   Future<void> rememberExercise(PracticeExercise exercise) async {
     final previous = await loadSavedExercises();
+    await _writeLibrary([
+      exercise,
+      ...previous.where((e) => e.sessionId != exercise.sessionId).take(19),
+    ]);
+  }
+
+  Future<void> _writeLibrary(List<PracticeExercise> exercises) async {
     await _sessions.saveUnfinished(SessionSnapshot(
       kind: _savedKind,
       savedAt: DateTime.now(),
       payload: {
-        'exercises': [
-          exercise.toJson(),
-          for (final item in previous
-              .where((e) => e.sessionId != exercise.sessionId)
-              .take(19))
-            item.toJson(),
-        ],
+        'exercises': exercises.map((exercise) => exercise.toJson()).toList(),
       },
     ));
+  }
+
+  Future<void> _markLibraryCompleted(String sessionId) async {
+    final previous = await loadSavedExercises();
+    final index = previous.indexWhere((e) => e.sessionId == sessionId);
+    if (index < 0 || previous[index].completedAt != null) return;
+    previous[index] = PracticeExercise.fromJson({
+      ...previous[index].toJson(),
+      'completedAt': DateTime.now().toIso8601String(),
+    });
+    await _writeLibrary(previous);
   }
 
   @override
@@ -362,6 +372,10 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       next = next.copyWith(masteryRecorded: true);
       await saveSession(next);
     }
+    // Library decoration should never prevent completing the session.
+    try {
+      await _markLibraryCompleted(next.sessionId);
+    } catch (_) {}
     await discardSession();
     return next;
   }

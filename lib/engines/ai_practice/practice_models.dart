@@ -27,6 +27,7 @@ class PracticeExercise {
     this.corrections = const [],
     this.relatedAfter = const [],
     this.expansionEnabled = false,
+    this.completedAt,
   });
 
   final String sessionId;
@@ -45,6 +46,19 @@ class PracticeExercise {
   final List<PracticeCorrection> corrections;
   final List<PracticeIntroducedItem> relatedAfter;
   final bool expansionEnabled;
+
+  /// Stored in the local library, not part of the generation contract.
+  final DateTime? completedAt;
+
+  /// Live and offline generators both embed creation time in the attempt ID.
+  DateTime? get createdAt {
+    final stamp = RegExp(r'^practice_(?:local_)?(\d{13})(?:_|$)')
+        .firstMatch(sessionId)
+        ?.group(1);
+    return stamp == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(int.parse(stamp), isUtc: true);
+  }
 
   bool get needsApiKeyConfig =>
       configureHint != null && configureHint!.trim().isNotEmpty;
@@ -88,6 +102,7 @@ class PracticeExercise {
           .map((e) => PracticeIntroducedItem.fromJson(practiceJsonMap(e)))
           .toList(),
       expansionEnabled: expansion['expansionEnabled'] == true,
+      completedAt: DateTime.tryParse(json['completedAt'] as String? ?? ''),
     );
   }
 
@@ -106,6 +121,7 @@ class PracticeExercise {
         'corrections': corrections.map((item) => item.toJson()).toList(),
         'relatedAfter': relatedAfter.map((item) => item.toJson()).toList(),
         'expansion': {'expansionEnabled': expansionEnabled},
+        if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
       };
 }
 

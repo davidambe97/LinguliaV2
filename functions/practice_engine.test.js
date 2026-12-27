@@ -125,6 +125,28 @@ test("plus expansion teaches new vocabulary before asking", () => {
   assert.equal(introduced.correctAnswer, "The bill, please.");
 });
 
+test("fallback ignores a conflicting scenario when forming a question", () => {
+  const scenario = "Ask for a table for two.";
+  const exercise = buildVocabularyFirstExercise({
+    selected: [mesa, hola],
+    promptHint: scenario,
+  });
+  assert.equal(exercise.scenario, scenario);
+  assert.match(exercise.questions[0].prompt, /for three/);
+  assert.doesNotMatch(exercise.questions[0].prompt, /for two/);
+  assert.doesNotMatch(exercise.sentences[0].text, /for two/);
+  assert.equal(exercise.questions[0].correctAnswer, mesa.surfaceForm);
+});
+
+test("fallback uses the saved text when no translation exists", () => {
+  const exercise = buildVocabularyFirstExercise({
+    selected: [{...mesa, gloss: null}],
+  });
+  assert.ok(exercise.sentences[0].text.includes(mesa.surfaceForm));
+  assert.equal(exercise.questions[0].type, "produce_entry");
+  assert.equal(exercise.questions[0].correctAnswer, mesa.surfaceForm);
+});
+
 test("validation rejects unsaved answers for free users", () => {
   const exercise = buildVocabularyFirstExercise({
     selected: [hola],

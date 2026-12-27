@@ -250,6 +250,8 @@ void main() {
       expect(await engine.hasUnfinishedSession(), isFalse);
       final saved = (await engine.loadSavedExercises()).single;
       expect(saved.scenario, 'Shopping');
+      expect(saved.createdAt, isNotNull);
+      expect(saved.completedAt, isNotNull);
       final replayed = await engine.checkAnswer(
         state: PracticeSessionState(exercise: saved, replay: true),
         response: saved.questions.first.correctAnswer,
@@ -258,6 +260,10 @@ void main() {
       expect((await engine.advance(replayed)).completed, isTrue);
       expect(progress.mastery['a']?.repetitions, 1);
       expect(progress.events, hasLength(1));
+      expect(
+        (await engine.loadSavedExercises()).single.completedAt,
+        saved.completedAt,
+      );
     });
   });
 
@@ -291,7 +297,8 @@ void main() {
       expect(restored.masteryAwardedQuestionIds, ['q']);
     });
 
-    test('parses vocabulary-first teaching and keeps dictionary writes off', () {
+    test('parses vocabulary-first teaching and keeps dictionary writes off',
+        () {
       final exercise = PracticeExercise.fromJson({
         'sessionId': 's1',
         'provider': 'openai',

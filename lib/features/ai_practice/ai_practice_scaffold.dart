@@ -8,10 +8,12 @@ class AiPracticeScaffold extends StatelessWidget {
     super.key,
     required this.appBar,
     required this.body,
+    this.footer,
   });
 
   final PreferredSizeWidget appBar;
   final Widget body;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) => GradientShell(
@@ -19,6 +21,7 @@ class AiPracticeScaffold extends StatelessWidget {
           backgroundColor: Colors.transparent,
           appBar: appBar,
           body: body,
+          bottomNavigationBar: footer,
         ),
       );
 }
