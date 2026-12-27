@@ -620,12 +620,16 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           Expanded(
             child: Text(
               display,
+              key: const Key('add_phrase_translation'),
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: hasTranslation ? FontWeight.w700 : FontWeight.w500,
                 height: 1.35,
-                color:
-                    hasTranslation ? LinguliaTokens.brandInk : colors.mutedText,
+                color: hasTranslation
+                    ? (Theme.of(context).brightness == Brightness.dark
+                        ? scheme.onSurface
+                        : LinguliaTokens.brandInk)
+                    : colors.mutedText,
               ),
             ),
           ),
