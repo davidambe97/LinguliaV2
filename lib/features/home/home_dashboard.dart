@@ -16,6 +16,7 @@ import 'package:LingoMate/features/home/home_profile_controller.dart';
 import 'package:LingoMate/features/home/home_profile_menu.dart';
 import 'package:LingoMate/features/home/home_profile_preferences.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/change_phrase_category_dialog.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
@@ -295,6 +296,23 @@ class _HomeDashboardState extends State<HomeDashboard> {
     } finally {
       if (mounted) setState(() => _savingQuickAdd = false);
     }
+  }
+
+  Future<void> _changePhraseCategory(VocabularyItem item) async {
+    if (!_signedIn) return;
+    final moved = await showChangePhraseCategoryDialog(
+      context,
+      vocabulary: _vocabulary,
+      item: item,
+      filterCodes: _itemsByLanguage['General']
+          ?.map((phrase) => phrase.languageCode)
+          .toList(),
+    );
+    if (!mounted || moved == null) return;
+    if (!_collectionCodes.contains(moved)) {
+      setState(() => _collectionCodes = [..._collectionCodes, moved]);
+    }
+    _watchCollection(moved);
   }
 
   Future<void> _deletePhrase(VocabularyItem item) async {
@@ -918,6 +936,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         statusLabel: _statusLabel(item),
                         onSpeak: () => _speak(item),
                         onDelete: () => unawaited(_deletePhrase(item)),
+                        onChangeCategory: () =>
+                            unawaited(_changePhraseCategory(item)),
                       );
                     },
                   ),
@@ -1143,6 +1163,7 @@ class _DictionaryPhraseCard extends StatelessWidget {
     required this.statusLabel,
     required this.onSpeak,
     required this.onDelete,
+    required this.onChangeCategory,
   });
 
   final VocabularyItem item;
@@ -1150,6 +1171,7 @@ class _DictionaryPhraseCard extends StatelessWidget {
   final String statusLabel;
   final VoidCallback onSpeak;
   final VoidCallback onDelete;
+  final VoidCallback onChangeCategory;
 
   @override
   Widget build(BuildContext context) {
@@ -1165,23 +1187,33 @@ class _DictionaryPhraseCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.12),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('home_phrase_category_${item.id}'),
+                    onTap: onChangeCategory,
                     borderRadius: BorderRadius.circular(
                       LinguliaTokens.radiusPill,
                     ),
-                  ),
-                  child: Text(
-                    dictionaryCardLabel(item),
-                    style: TextStyle(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(
+                          LinguliaTokens.radiusPill,
+                        ),
+                      ),
+                      child: Text(
+                        dictionaryCardLabel(item),
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                   ),
                 ),

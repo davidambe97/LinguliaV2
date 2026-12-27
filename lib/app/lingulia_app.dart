@@ -27,6 +27,7 @@ import 'package:LingoMate/features/shell/main_shell.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/app/app_globals.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/features/billing/monetization_bootstrap.dart';
 import 'package:LingoMate/theme/theme_controller.dart';
@@ -121,7 +122,9 @@ class LinguliaApp extends StatelessWidget {
           themeMode: themeController.mode,
           builder: (context, child) {
             return LinguliaStatusChrome(
-              child: child ?? const SizedBox.shrink(),
+              child: GradientShell(
+                child: child ?? const SizedBox.shrink(),
+              ),
             );
           },
           home: MonetizationBootstrap(child: home),

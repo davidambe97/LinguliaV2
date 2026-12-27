@@ -40,6 +40,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final lingulia = linguliaColorsOf(context);
 
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         centerTitle: true,
         title: const Text('Lingulia'),

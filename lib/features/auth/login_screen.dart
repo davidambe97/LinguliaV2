@@ -105,7 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: linguliaColorsOf(context).gradientBottom,
         body: Center(
           child: SingleChildScrollView(
             child: Padding(

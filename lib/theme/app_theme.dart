@@ -193,7 +193,8 @@ class LinguliaThemes {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: scaffold,
+      // Transparent so the curved AppBar corners reveal the page behind them.
+      scaffoldBackgroundColor: Colors.transparent,
       appBarTheme: AppBarTheme(
         backgroundColor: primary,
         foregroundColor: Colors.white,
