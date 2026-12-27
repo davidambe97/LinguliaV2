@@ -762,54 +762,63 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           ],
                         ),
                         const SizedBox(height: LinguliaTokens.spaceSm),
-                        TextField(
-                          key: const Key('home_dictionary_search'),
-                          controller: _searchController,
-                          onChanged: (value) {
-                            setState(() {
-                              _searchQuery = value;
-                              _clampDictionaryPage();
-                            });
-                          },
-                          decoration: InputDecoration(
-                            hintText: 'Search your phrases',
-                            prefixIcon: const Icon(
-                              Icons.search,
+                        Container(
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(
+                              LinguliaTokens.radiusPill,
+                            ),
+                            border: Border.all(
                               color: Colors.white,
-                            ),
-                            hintStyle: const TextStyle(
-                              color: Colors.white70,
-                            ),
-                            filled: true,
-                            fillColor: scheme.primary,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: LinguliaTokens.spaceMd,
-                              vertical: 12,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                LinguliaTokens.radiusPill,
-                              ),
-                              borderSide: const BorderSide(color: Colors.white),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                LinguliaTokens.radiusPill,
-                              ),
-                              borderSide: const BorderSide(color: Colors.white),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(
-                                LinguliaTokens.radiusPill,
-                              ),
-                              borderSide: const BorderSide(
-                                color: Colors.white,
-                                width: 1.6,
-                              ),
+                              width: 2,
                             ),
                           ),
-                          style: const TextStyle(color: Colors.white),
-                          cursorColor: Colors.white,
+                          child: TextField(
+                            key: const Key('home_dictionary_search'),
+                            controller: _searchController,
+                            onChanged: (value) {
+                              setState(() {
+                                _searchQuery = value;
+                                _clampDictionaryPage();
+                              });
+                            },
+                            decoration: InputDecoration(
+                              hintText: 'Search your phrases',
+                              prefixIcon: const Icon(
+                                Icons.search,
+                                color: Colors.white,
+                              ),
+                              hintStyle: const TextStyle(
+                                color: Colors.white,
+                              ),
+                              filled: true,
+                              fillColor: scheme.primary,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: LinguliaTokens.spaceMd,
+                                vertical: 12,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusPill,
+                                ),
+                                borderSide: BorderSide.none,
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusPill,
+                                ),
+                                borderSide: BorderSide.none,
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(
+                                  LinguliaTokens.radiusPill,
+                                ),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            style: const TextStyle(color: Colors.white),
+                            cursorColor: Colors.white,
+                          ),
                         ),
                         const SizedBox(height: LinguliaTokens.spaceSm),
                         SizedBox(

@@ -51,9 +51,16 @@ void main() {
     final field = tester.widget<TextField>(
       find.byKey(const Key('home_dictionary_search')),
     );
-    expect(field.decoration?.enabledBorder, isA<OutlineInputBorder>());
-    final border = field.decoration!.enabledBorder! as OutlineInputBorder;
-    expect(border.borderSide.color, Colors.white);
+    expect(field.decoration?.hintStyle?.color, Colors.white);
+    final outline = tester.widget<Container>(
+      find.ancestor(
+        of: find.byKey(const Key('home_dictionary_search')),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final decoration = outline.decoration as BoxDecoration;
+    expect(decoration.border?.top.color, Colors.white);
+    expect(decoration.border?.top.width, 2);
     expect(find.byType(LinguliaBannerAd), findsNothing);
   });
 
