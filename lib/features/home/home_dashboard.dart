@@ -9,6 +9,7 @@ import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
@@ -219,27 +220,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     MainShellScope.of(context).openFeature(feature);
   }
 
-  /// Collection a saved phrase actually lives in.
-  ///
-  /// Display language can differ from the storage list after phrase-text
-  /// detection, so delete must use the original collection.
-  String _storageLanguage(VocabularyItem item) {
-    final legacy = item.legacyCollection?.trim() ?? '';
-    if (legacy.isEmpty || legacy == 'phrases') return 'General';
-    if (legacy.endsWith('phrases') && legacy.length > 'phrases'.length) {
-      return legacy.substring(0, legacy.length - 'phrases'.length);
-    }
-    return 'General';
-  }
-
   Future<void> _quickAdd() async {
     final phrase = _quickAddController.text.trim();
     if (phrase.isEmpty || _savingQuickAdd) return;
 
     setState(() => _savingQuickAdd = true);
     try {
-      final hasCompleteFilters = _collectionCodes.isNotEmpty &&
-          _collectionCodes.every(_itemsByLanguage.containsKey);
+      final hasCompleteFilters = _itemsByLanguage.containsKey('General');
       final collection = await savePhraseToCollection(
         context,
         vocabulary: () => _vocabulary,
@@ -287,7 +274,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     try {
       await _vocabulary.delete(
         item.id,
-        languageCode: _storageLanguage(item),
+        languageCode: storedCollectionCode(item),
       );
     } catch (_) {
       if (!mounted) return;
@@ -299,7 +286,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   List<String> get _phraseLanguageCodes => dictionaryFilterCodes(
         collectionCodes: _collectionCodes,
-        phraseCodes: _allItems.map((item) => item.languageCode),
+        phraseCodes: (_itemsByLanguage['General'] ?? [])
+            .map((item) => item.languageCode),
         removedCodes: _removedCodes,
       );
 
@@ -336,11 +324,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final needle = _searchQuery.trim().toLowerCase();
     return _allItems.where((item) {
       if (_languageFilter != _allFilter &&
-          !matchesDictionaryFilter(
-            filter: _languageFilter,
-            language: item.languageCode,
-            collection: _storageLanguage(item),
-          )) {
+          !matchesDictionaryCollection(item, _languageFilter)) {
         return false;
       }
       if (needle.isEmpty) return true;
@@ -1117,7 +1101,7 @@ class _DictionaryPhraseCard extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    languageDisplayName(item.languageCode),
+                    dictionaryCardLabel(item),
                     style: TextStyle(
                       color: scheme.primary,
                       fontWeight: FontWeight.w700,

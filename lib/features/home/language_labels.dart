@@ -85,7 +85,7 @@ List<String> languageFilterCodesFromPhrases(
   return codes;
 }
 
-/// Keep detected phrase languages and add empty, active collections. Removed
+/// Combine languages inferred from General with active collections. Removed
 /// collections still contribute words to All, but no longer appear as choices.
 List<String> dictionaryFilterCodes({
   required Iterable<String> collectionCodes,
@@ -99,11 +99,3 @@ List<String> dictionaryFilterCodes({
         .map(LanguageCollectionStore.normalizeCode)
         .whereType<String>()
         .where((code) => !removedCodes.contains(code)));
-
-bool matchesDictionaryFilter({
-  required String filter,
-  required String language,
-  required String collection,
-}) =>
-    languageCodesMatch(filter, language) ||
-    languageCodesMatch(filter, collection);

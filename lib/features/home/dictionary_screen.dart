@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'package:LingoMate/core/config/firestore_paths.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -157,7 +157,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
         if (widget.initialCollection == 'General') 'General',
         ...dictionaryFilterCodes(
           collectionCodes: _collectionCodes,
-          phraseCodes: _allItems.map((item) => item.languageCode),
+          phraseCodes: (_itemsByLanguage['General'] ?? [])
+              .map((item) => item.languageCode),
           removedCodes: _removedCodes,
         ),
       ];
@@ -175,12 +176,9 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   List<VocabularyItem> get _visibleItems {
     final needle = _search.text.trim().toLowerCase();
     return _allItems.where((item) {
-      if (_languageFilter != _allFilter) {
-        final sameCollection = item.legacyCollection ==
-            FirestorePaths.legacyCollectionName(_languageFilter);
-        final sameLanguage = _languageFilter != 'General' &&
-            languageCodesMatch(item.languageCode, _languageFilter);
-        if (!sameCollection && !sameLanguage) return false;
+      if (_languageFilter != _allFilter &&
+          !matchesDictionaryCollection(item, _languageFilter)) {
+        return false;
       }
       return needle.isEmpty ||
           [
@@ -309,7 +307,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                       message: _search.text.trim().isNotEmpty
                                           ? 'No phrases match your search.'
                                           : _languageFilter != _allFilter
-                                              ? 'No phrases in this language yet.'
+                                              ? 'No phrases in this collection yet.'
                                               : 'No saved phrases yet.',
                                       color: tableText,
                                     )

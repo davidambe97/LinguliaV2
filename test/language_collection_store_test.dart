@@ -54,7 +54,7 @@ void main() {
     expect(await LanguageCollectionStore.removeLanguageCode('JA'), isNotNull);
   });
 
-  test('dictionary filters combine empty collections with phrase languages',
+  test('dictionary filters combine empty collections with General languages',
       () {
     expect(
       dictionaryFilterCodes(
@@ -63,10 +63,6 @@ void main() {
         removedCodes: {'FR'},
       ).map(languageDisplayName),
       ['Chinese', 'English', 'Spanish'],
-    );
-    expect(
-      matchesDictionaryFilter(filter: 'ZH', language: 'EN', collection: 'ZH'),
-      isTrue,
     );
   });
 }

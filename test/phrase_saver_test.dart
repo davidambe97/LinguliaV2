@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
-import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
@@ -84,8 +83,7 @@ void main() {
       'picker offers empty collections and detected languages, not removed lists',
       () async {
     expect(await saver.collectionChoices(), ['General', 'ZH', 'EN', 'ES']);
-    expect(
-        vocabulary.repository.reads, unorderedEquals(['General', 'ZH', 'FR']));
+    expect(vocabulary.repository.reads, ['General']);
 
     vocabulary.repository.reads.clear();
     expect(
@@ -119,10 +117,6 @@ void main() {
     );
     expect(requests, [('Muchas gracias', 'de', null)]);
     expect(vocabulary.repository.lists['EN']!.single.gloss, 'Vielen Dank');
-    expect(
-      matchesDictionaryFilter(filter: 'EN', language: 'ES', collection: 'EN'),
-      isTrue,
-    );
     expect(await LanguageCollectionStore.readCodes(), contains('EN'));
   });
 

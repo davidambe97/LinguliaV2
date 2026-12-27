@@ -62,11 +62,11 @@ class PhraseSaver {
   Future<List<String>> collectionChoices(
       {Iterable<String>? filterCodes}) async {
     _requireSameUser();
-    final codes = await LanguageCollectionStore.readCodes(includeRemoved: true);
+    final codes = await LanguageCollectionStore.readCodes();
     final removed = await LanguageCollectionStore.readRemovedCodes();
     final visible = filterCodes ??
-        (await Future.wait(codes.map(_vocabulary.repository.listForLanguage)))
-            .expand((items) => items.map((item) => item.languageCode));
+        (await _vocabulary.repository.listForLanguage('General'))
+            .map((item) => item.languageCode);
     _requireSameUser();
     return [
       'General',
