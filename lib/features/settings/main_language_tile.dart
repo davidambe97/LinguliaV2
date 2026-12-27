@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/home/language_labels.dart';
-import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
+import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
 
 class MainLanguageTile extends StatefulWidget {

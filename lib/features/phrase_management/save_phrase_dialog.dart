@@ -1,26 +1,18 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
-import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
-import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
-import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
 
-String? signedInVocabularyUserId() {
-  try {
-    return FirebaseAuth.instance.currentUser?.uid;
-  } catch (_) {
-    return null;
-  }
-}
-
-/// Returns the saved collection's name, or null if nothing was saved.
-Future<String?> showSavePhraseDialog(
+/// Saves directly when [collectionCode] is already chosen. Otherwise asks for
+/// a collection and optional meaning. Returns the storage code on success.
+Future<String?> savePhraseToCollection(
   BuildContext context, {
   required VocabularyEngine Function() vocabulary,
   required String phrase,
+  String? collectionCode,
+  List<String>? filterCodes,
   String? sourceLanguage,
   VocabularySource source = VocabularySource.manual,
 }) async {
@@ -31,14 +23,22 @@ Future<String?> showSavePhraseDialog(
     );
     return null;
   }
-  final engine = vocabulary();
+  final saver = PhraseSaver(uid: uid, vocabulary: vocabulary());
+  if (collectionCode != null) {
+    return saver.save(
+      phrase: phrase,
+      collectionCode: collectionCode,
+      sourceLanguage: sourceLanguage,
+      source: source,
+    );
+  }
   return showDialog<String>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _SavePhraseDialog(
-      vocabulary: engine,
+      saver: saver,
       phrase: phrase,
-      uid: uid,
+      filterCodes: filterCodes,
       sourceLanguage: sourceLanguage,
       source: source,
     ),
@@ -47,16 +47,16 @@ Future<String?> showSavePhraseDialog(
 
 class _SavePhraseDialog extends StatefulWidget {
   const _SavePhraseDialog({
-    required this.vocabulary,
+    required this.saver,
     required this.phrase,
-    required this.uid,
+    required this.filterCodes,
     required this.sourceLanguage,
     required this.source,
   });
 
-  final VocabularyEngine vocabulary;
+  final PhraseSaver saver;
   final String phrase;
-  final String uid;
+  final List<String>? filterCodes;
   final String? sourceLanguage;
   final VocabularySource source;
 
@@ -66,7 +66,7 @@ class _SavePhraseDialog extends StatefulWidget {
 
 class _SavePhraseDialogState extends State<_SavePhraseDialog> {
   final _meaning = TextEditingController();
-  late Future<List<VocabCollection>> _collections;
+  late Future<List<String>> _collections;
   String _selected = 'General';
   bool _saving = false;
   String? _error;
@@ -74,7 +74,8 @@ class _SavePhraseDialogState extends State<_SavePhraseDialog> {
   @override
   void initState() {
     super.initState();
-    _collections = widget.vocabulary.listCollections();
+    _collections =
+        widget.saver.collectionChoices(filterCodes: widget.filterCodes);
   }
 
   @override
@@ -85,50 +86,26 @@ class _SavePhraseDialogState extends State<_SavePhraseDialog> {
 
   Future<void> _save(String code) async {
     if (_saving) return;
-    if (signedInVocabularyUserId() != widget.uid) {
-      setState(() => _error = 'Please sign in to add phrases.');
-      return;
-    }
-
     setState(() {
       _saving = true;
       _error = null;
     });
 
-    var meaning = _meaning.text.trim();
     try {
-      if (meaning.isEmpty) {
-        try {
-          final target = await FirestoreUserSettingsRepository()
-              .getMainLanguage(widget.uid);
-          meaning = widget.sourceLanguage == target
-              ? widget.phrase
-              : await translatePhrase(
-                  widget.phrase,
-                  target,
-                  sourceLanguage: widget.sourceLanguage,
-                );
-        } catch (_) {
-          if (mounted) {
-            setState(() => _error =
-                'Could not translate this phrase. Try again or enter a meaning.');
-          }
-          return;
-        }
-      }
-
-      if (!mounted) return;
-      if (signedInVocabularyUserId() != widget.uid) {
-        setState(() => _error = 'Please sign in to add phrases.');
-        return;
-      }
-      await widget.vocabulary.addManual(
-        surfaceForm: widget.phrase,
-        languageCode: code,
-        gloss: meaning,
+      final saved = await widget.saver.save(
+        phrase: widget.phrase,
+        collectionCode: code,
+        typedMeaning: _meaning.text,
+        sourceLanguage: widget.sourceLanguage,
         source: widget.source,
       );
-      if (mounted) Navigator.of(context).pop(languageDisplayName(code));
+      if (mounted) Navigator.of(context).pop(saved);
+    } on PhraseSaveException catch (error) {
+      if (mounted) {
+        setState(() => _error = error.translationFailed
+            ? '${error.message} Try again or enter a meaning.'
+            : error.message);
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Could not save this phrase. Try again.');
@@ -141,13 +118,10 @@ class _SavePhraseDialogState extends State<_SavePhraseDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return FutureBuilder<List<VocabCollection>>(
+    return FutureBuilder<List<String>>(
       future: _collections,
       builder: (context, snapshot) {
-        final choices = {
-          for (final collection in snapshot.data ?? const <VocabCollection>[])
-            collection.languageCode ?? collection.name,
-        };
+        final choices = snapshot.data ?? const [];
         final selected =
             choices.contains(_selected) ? _selected : choices.firstOrNull;
         return PopScope(
@@ -203,7 +177,9 @@ class _SavePhraseDialogState extends State<_SavePhraseDialog> {
                 else
                   TextButton(
                     onPressed: () => setState(
-                      () => _collections = widget.vocabulary.listCollections(),
+                      () => _collections = widget.saver.collectionChoices(
+                        filterCodes: widget.filterCodes,
+                      ),
                     ),
                     child: const Text('Could not load collections. Retry'),
                   ),

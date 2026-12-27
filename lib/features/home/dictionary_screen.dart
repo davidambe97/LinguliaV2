@@ -16,7 +16,9 @@ import 'package:LingoMate/theme/app_theme.dart';
 
 /// Menu Dictionary: every saved phrase in a table, with language filters.
 class DictionaryScreen extends StatefulWidget {
-  const DictionaryScreen({super.key});
+  const DictionaryScreen({super.key, this.initialCollection});
+
+  final String? initialCollection;
 
   @override
   State<DictionaryScreen> createState() => _DictionaryScreenState();
@@ -48,6 +50,11 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initialCollection;
+    if (initial != null) {
+      _languageFilter =
+          LanguageCollectionStore.normalizeCode(initial) ?? _allFilter;
+    }
     unawaited(_bindDictionary());
   }
 
@@ -146,11 +153,14 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     return items;
   }
 
-  List<String> get _phraseLanguageCodes => dictionaryFilterCodes(
-        collectionCodes: _collectionCodes,
-        phraseCodes: _allItems.map((item) => item.languageCode),
-        removedCodes: _removedCodes,
-      );
+  List<String> get _phraseLanguageCodes => [
+        if (widget.initialCollection == 'General') 'General',
+        ...dictionaryFilterCodes(
+          collectionCodes: _collectionCodes,
+          phraseCodes: _allItems.map((item) => item.languageCode),
+          removedCodes: _removedCodes,
+        ),
+      ];
 
   void _resetLanguageFilterIfMissing() {
     if (_languageFilter == _allFilter) return;
@@ -165,13 +175,12 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   List<VocabularyItem> get _visibleItems {
     final needle = _search.text.trim().toLowerCase();
     return _allItems.where((item) {
-      if (_languageFilter != _allFilter &&
-          !languageCodesMatch(item.languageCode, _languageFilter) &&
-          item.legacyCollection !=
-              FirestorePaths.legacyCollectionName(
-                _languageFilter.toUpperCase(),
-              )) {
-        return false;
+      if (_languageFilter != _allFilter) {
+        final sameCollection = item.legacyCollection ==
+            FirestorePaths.legacyCollectionName(_languageFilter);
+        final sameLanguage = _languageFilter != 'General' &&
+            languageCodesMatch(item.languageCode, _languageFilter);
+        if (!sameCollection && !sameLanguage) return false;
       }
       return needle.isEmpty ||
           [

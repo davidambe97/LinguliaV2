@@ -6,7 +6,6 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
-import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -184,10 +183,10 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                     ),
                   for (final collection in _collections) ...[
                     LinguliaSurface(
-                      onTap: () {
-                        MainShellScope.of(context)
-                            .openFeature(ShellFeature.dictionary);
-                      },
+                      onTap: () =>
+                          MainShellScope.of(context).openDictionaryCollection(
+                        collection.languageCode ?? collection.name,
+                      ),
                       child: Row(
                         children: [
                           Container(

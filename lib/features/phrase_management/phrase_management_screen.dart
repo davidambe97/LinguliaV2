@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/home_screen.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
@@ -277,7 +278,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     if (_isSubmitting || phrase.isEmpty) return;
     setState(() => _isSubmitting = true);
     try {
-      final collection = await showSavePhraseDialog(
+      final collection = await savePhraseToCollection(
         context,
         vocabulary: () => _engine,
         phrase: phrase,
@@ -288,7 +289,9 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
 
       if (!mounted || collection == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Phrase added to $collection.')),
+        SnackBar(
+          content: Text('Phrase added to ${languageDisplayName(collection)}.'),
+        ),
       );
       if (_inputController.text.trim() == input) _clearInput();
     } finally {

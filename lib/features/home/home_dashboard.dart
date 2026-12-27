@@ -11,6 +11,7 @@ import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
@@ -33,7 +34,7 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
-  static const _allFilter = 'All';
+  static const _allFilter = '__all__';
 
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _quickAddController = TextEditingController();
@@ -45,7 +46,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   VocabularyEngine? _vocabularyEngine;
   DefaultProgressEngine? _progressEngine;
-  final List<StreamSubscription<List<VocabularyItem>>> _vocabSubs = [];
+  final Map<String, StreamSubscription<List<VocabularyItem>>> _vocabSubs = {};
   StreamSubscription<List<Mastery>>? _masterySub;
 
   final Map<String, List<VocabularyItem>> _itemsByLanguage = {};
@@ -60,6 +61,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   VocabularyEngine get _vocabulary =>
       _vocabularyEngine ??= DefaultVocabularyEngine();
+
+  String get _quickAddLabel => _languageFilter == _allFilter
+      ? 'Add'
+      : 'Add to ${languageDisplayName(_languageFilter)}';
 
   DefaultProgressEngine get _progress =>
       _progressEngine ??= DefaultProgressEngine();
@@ -76,7 +81,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     _searchController.dispose();
     _quickAddController.dispose();
     _scrollController.dispose();
-    for (final sub in _vocabSubs) {
+    for (final sub in _vocabSubs.values) {
       unawaited(sub.cancel());
     }
     unawaited(_masterySub?.cancel());
@@ -146,37 +151,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
       final removed = await LanguageCollectionStore.readRemovedCodes();
       if (!mounted) return;
 
-      for (final sub in _vocabSubs) {
+      for (final sub in _vocabSubs.values) {
         unawaited(sub.cancel());
       }
       _vocabSubs.clear();
       _itemsByLanguage.clear();
-      _collectionCodes = codes;
+      _collectionCodes = {...codes, ..._collectionCodes}.toList();
       _removedCodes = removed;
 
       _resetLanguageFilterIfMissing();
 
-      for (final code in codes) {
-        _vocabSubs.add(
-          _vocabulary.watchLanguage(code).listen(
-            (items) {
-              if (!mounted) return;
-              setState(() {
-                _itemsByLanguage[code] = items;
-                _loadingDictionary = false;
-                _resetLanguageFilterIfMissing();
-                _clampDictionaryPage();
-              });
-            },
-            onError: (_) {
-              if (!mounted) return;
-              setState(() {
-                _dictionaryError = 'Could not load saved phrases.';
-                _loadingDictionary = false;
-              });
-            },
-          ),
-        );
+      for (final code in _collectionCodes) {
+        _watchCollection(code);
       }
 
       await _masterySub?.cancel();
@@ -205,6 +191,30 @@ class _HomeDashboardState extends State<HomeDashboard> {
     }
   }
 
+  void _watchCollection(String code) {
+    _vocabSubs.putIfAbsent(
+      code,
+      () => _vocabulary.watchLanguage(code).listen(
+        (items) {
+          if (!mounted) return;
+          setState(() {
+            _itemsByLanguage[code] = items;
+            _loadingDictionary = false;
+            _resetLanguageFilterIfMissing();
+            _clampDictionaryPage();
+          });
+        },
+        onError: (_) {
+          if (!mounted) return;
+          setState(() {
+            _dictionaryError = 'Could not load saved phrases.';
+            _loadingDictionary = false;
+          });
+        },
+      ),
+    );
+  }
+
   void _open(ShellFeature feature) {
     MainShellScope.of(context).openFeature(feature);
   }
@@ -228,16 +238,39 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
     setState(() => _savingQuickAdd = true);
     try {
-      final collection = await showSavePhraseDialog(
+      final hasCompleteFilters = _collectionCodes.isNotEmpty &&
+          _collectionCodes.every(_itemsByLanguage.containsKey);
+      final collection = await savePhraseToCollection(
         context,
         vocabulary: () => _vocabulary,
         phrase: phrase,
+        collectionCode: _languageFilter == _allFilter ? null : _languageFilter,
+        filterCodes: hasCompleteFilters ? _phraseLanguageCodes : null,
       );
       if (!mounted || collection == null) return;
-      if (_quickAddController.text.trim() == phrase)
+      if (_quickAddController.text.trim() == phrase) {
         _quickAddController.clear();
+      }
+      setState(() {
+        if (!_collectionCodes.contains(collection)) {
+          _collectionCodes = [..._collectionCodes, collection];
+        }
+        _dictionaryPage = 0;
+      });
+      _watchCollection(collection);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Phrase added to $collection.')),
+        SnackBar(
+          content: Text('Phrase added to ${languageDisplayName(collection)}.'),
+        ),
+      );
+    } on PhraseSaveException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.translationFailed
+              ? '${error.message} Try again.'
+              : error.message),
+        ),
       );
     } catch (_) {
       if (!mounted) return;
@@ -661,9 +694,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
                               ),
                               child: Semantics(
                                 button: true,
-                                label: 'Add',
+                                label: _quickAddLabel,
                                 child: Tooltip(
-                                  message: 'Add',
+                                  message: _quickAddLabel,
                                   child: InkWell(
                                     key: const Key('home_quick_add_button'),
                                     onTap: _savingQuickAdd

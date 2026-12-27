@@ -1,3 +1,5 @@
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
+
 /// Display names and speech locales for saved language codes.
 ///
 /// These labels only pretty-print codes from the catalogue or vocabulary.
@@ -93,7 +95,10 @@ List<String> dictionaryFilterCodes({
     languageFilterCodesFromPhrases([
       ...collectionCodes,
       ...phraseCodes,
-    ].where((code) => !removedCodes.contains(code.trim().toUpperCase())));
+    ]
+        .map(LanguageCollectionStore.normalizeCode)
+        .whereType<String>()
+        .where((code) => !removedCodes.contains(code)));
 
 bool matchesDictionaryFilter({
   required String filter,
