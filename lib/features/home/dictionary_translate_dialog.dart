@@ -89,6 +89,17 @@ class _DictionaryTranslateDialogState extends State<DictionaryTranslateDialog> {
     return (_mainLanguage ?? 'en').trim().toLowerCase();
   }
 
+  List<String> get _scopeChoices => [
+        dictionaryTranslateAllScope,
+        ..._collections,
+      ];
+
+  String _scopeLabel(String code) {
+    if (code == dictionaryTranslateAllScope) return 'All collections';
+    if (isCollectionOnlyLanguage(code)) return 'General';
+    return languageDisplayName(code);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -219,41 +230,29 @@ class _DictionaryTranslateDialogState extends State<DictionaryTranslateDialog> {
               style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.78)),
             ),
             const SizedBox(height: LinguliaTokens.spaceMd),
-            Text(
-              'Collections',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            RadioGroup<String>(
-              groupValue: _scope,
-              onChanged: _running
-                  ? (_) {}
-                  : (value) {
-                      if (value != null) setState(() => _scope = value);
-                    },
-              child: Column(
-                children: [
-                  RadioListTile<String>(
-                    key: const Key('dictionary_translate_scope_all'),
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('All collections'),
-                    value: dictionaryTranslateAllScope,
-                  ),
-                  for (final code in _collections)
-                    RadioListTile<String>(
-                      key: Key('dictionary_translate_scope_$code'),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        isCollectionOnlyLanguage(code)
-                            ? 'General'
-                            : languageDisplayName(code),
+            InputDecorator(
+              decoration: const InputDecoration(labelText: 'Collection'),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  key: const Key('dictionary_translate_scope_dropdown'),
+                  isExpanded: true,
+                  value: _scopeChoices.contains(_scope)
+                      ? _scope
+                      : dictionaryTranslateAllScope,
+                  items: [
+                    for (final code in _scopeChoices)
+                      DropdownMenuItem(
+                        key: Key('dictionary_translate_scope_$code'),
+                        value: code,
+                        child: Text(_scopeLabel(code)),
                       ),
-                      value: code,
-                    ),
-                ],
+                  ],
+                  onChanged: _running
+                      ? null
+                      : (value) {
+                          if (value != null) setState(() => _scope = value);
+                        },
+                ),
               ),
             ),
             const SizedBox(height: LinguliaTokens.spaceSm),

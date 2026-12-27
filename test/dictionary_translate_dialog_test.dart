@@ -66,9 +66,14 @@ void main() {
     await pumpDialog(tester);
 
     expect(find.byKey(const Key('dictionary_translate_dialog')), findsOneWidget);
+    expect(find.byKey(const Key('dictionary_translate_scope_dropdown')), findsOneWidget);
     expect(find.text('All collections'), findsOneWidget);
-    expect(find.text('General'), findsOneWidget);
-    expect(find.text('Spanish'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dictionary_translate_scope_dropdown')));
+    await tester.pumpAndSettle();
+    expect(find.text('General'), findsWidgets);
+    expect(find.text('Spanish'), findsWidgets);
+    await tester.tap(find.text('All collections').last);
+    await tester.pumpAndSettle();
     expect(
       tester
           .widget<SwitchListTile>(
@@ -160,14 +165,17 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
+    expect(find.byKey(const Key('dictionary_translate_scope_dropdown')), findsOneWidget);
     expect(find.text('All collections'), findsOneWidget);
-    expect(find.text('General'), findsOneWidget);
-    expect(find.text('Spanish'), findsOneWidget);
-    expect(find.text('French'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('dictionary_translate_scope_FR')));
+    await tester.tap(find.byKey(const Key('dictionary_translate_scope_dropdown')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('dictionary_translate_scope_FR')), findsOneWidget);
+    expect(find.text('General'), findsWidgets);
+    expect(find.text('Spanish'), findsWidgets);
+    expect(find.text('French'), findsWidgets);
+
+    await tester.tap(find.text('French').last);
+    await tester.pumpAndSettle();
     expect(find.text('French'), findsOneWidget);
   });
 }
