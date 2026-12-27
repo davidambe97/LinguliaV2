@@ -5,12 +5,12 @@ import 'package:LingoMate/engines/ai_practice/default_ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
-import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Active AI Practice session — linked sentences + answer flow.
@@ -210,62 +210,59 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
     final exercise = _state.exercise;
 
     if (_state.completed) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      return AiPracticeScaffold(
         appBar: AppBar(title: const Text('Practice complete')),
-        body: GradientShell(
-          child: Padding(
-            padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Nice work',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: LinguliaTokens.spaceMd),
-                Text(
-                  '${_state.correctCount} / ${exercise.questions.length} correct. '
-                  '${_state.replay ? 'Replay complete.' : 'Your exercise is saved for replay.'}',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colors.mutedText,
-                      ),
-                ),
-                if (exercise.relatedAfter.isNotEmpty) ...[
-                  const SizedBox(height: LinguliaTokens.spaceLg),
-                  Text('Related vocabulary',
-                      style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: LinguliaTokens.spaceSm),
-                  for (final item in exercise.relatedAfter)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(item.surfaceForm),
-                      subtitle: Text(item.gloss ?? item.example),
-                      trailing: TextButton(
-                        onPressed: () => _addIntroduced(item),
-                        child: const Text('Add to Dictionary'),
-                      ),
+        body: Padding(
+          padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Nice work',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: LinguliaTokens.spaceMd),
+              Text(
+                '${_state.correctCount} / ${exercise.questions.length} correct. '
+                '${_state.replay ? 'Replay complete.' : 'Your exercise is saved for replay.'}',
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: colors.mutedText,
                     ),
-                ],
+              ),
+              if (exercise.relatedAfter.isNotEmpty) ...[
                 const SizedBox(height: LinguliaTokens.spaceLg),
-                FilledButton(
-                  onPressed: () {
-                    if (Navigator.of(context).canPop()) {
-                      Navigator.of(context).pop();
-                    } else {
-                      goToLearnHome(context);
-                    }
-                  },
-                  child: const Text('Done'),
-                ),
+                Text('Related vocabulary',
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: LinguliaTokens.spaceSm),
-                OutlinedButton.icon(
-                  onPressed: () => goToLearnHome(context),
-                  icon: const Icon(Icons.home_outlined),
-                  label: const Text('Learn home'),
-                ),
+                for (final item in exercise.relatedAfter)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(item.surfaceForm),
+                    subtitle: Text(item.gloss ?? item.example),
+                    trailing: TextButton(
+                      onPressed: () => _addIntroduced(item),
+                      child: const Text('Add to Dictionary'),
+                    ),
+                  ),
               ],
-            ),
+              const SizedBox(height: LinguliaTokens.spaceLg),
+              FilledButton(
+                onPressed: () {
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    goToLearnHome(context);
+                  }
+                },
+                child: const Text('Done'),
+              ),
+              const SizedBox(height: LinguliaTokens.spaceSm),
+              OutlinedButton.icon(
+                onPressed: () => goToLearnHome(context),
+                icon: const Icon(Icons.home_outlined),
+                label: const Text('Learn home'),
+              ),
+            ],
           ),
         ),
       );
@@ -276,8 +273,7 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
     final progressLabel =
         '${_state.currentIndex + 1} / ${exercise.questions.length}';
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return AiPracticeScaffold(
       appBar: AppBar(
         title: Text('AI Practice · $progressLabel'),
         leading: const BackOrLearnHomeLeading(),
@@ -301,152 +297,150 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
           ),
         ],
       ),
-      body: GradientShell(
-        child: ListView(
-          padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
-          children: [
-            if (exercise.needsApiKeyConfig)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
-                padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
-                decoration: BoxDecoration(
-                  color: scheme.tertiaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
-                ),
-                child: Text(
-                  exercise.configureHint!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onTertiaryContainer,
-                      ),
-                ),
+      body: ListView(
+        padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
+        children: [
+          if (exercise.needsApiKeyConfig)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
+              padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+              decoration: BoxDecoration(
+                color: scheme.tertiaryContainer.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
               ),
-            if (exercise.scenario != null) ...[
-              Text(exercise.scenario!,
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: LinguliaTokens.spaceSm),
-            ],
-            for (final correction in exercise.corrections)
-              Card(
-                child: ListTile(
-                  title: Text('Suggested correction: ${correction.suggestion}'),
-                  subtitle: Text(
-                    correction.reason.isEmpty
-                        ? 'Saved as “${correction.original}”. The dictionary is unchanged until you apply this.'
-                        : correction.reason,
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => _applyCorrection(correction),
-                    child: const Text('Apply'),
-                  ),
-                ),
-              ),
-            if (_needsTeaching) ...[
-              _TeachingCard(
-                card: exercise.teachingFor(_current!.vocabularyId),
-                fallbackSurface: _current!.correctAnswer,
-              ),
-              const SizedBox(height: LinguliaTokens.spaceMd),
-              FilledButton(
-                onPressed: _busy ? null : _markTaught,
-                child: const Text('I understand — practise this'),
-              ),
-            ] else ...[
-            if (sentence != null)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
-                padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
-                  border:
-                      Border.all(color: scheme.primary.withValues(alpha: 0.5)),
-                ),
-                child: Text(
-                  sentence.text,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ),
-            const SizedBox(height: LinguliaTokens.spaceLg),
-            if (question != null) ...[
-              Text(
-                question.prompt,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: LinguliaTokens.spaceMd),
-              if (question.type == PracticeQuestionType.multipleChoice)
-                ...question.options.map((option) {
-                  final selected = _selectedOption == option;
-                  return Padding(
-                    padding:
-                        const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
-                    child: OutlinedButton(
-                      onPressed: _lastResult != null || _busy
-                          ? null
-                          : () => setState(() => _selectedOption = option),
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: selected
-                            ? scheme.primary.withValues(alpha: 0.15)
-                            : null,
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
-                      ),
-                      child: Text(option),
+              child: Text(
+                exercise.configureHint!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onTertiaryContainer,
                     ),
-                  );
-                })
-              else
-                TextField(
-                  controller: _typedController,
-                  enabled: _lastResult == null && !_busy,
-                  decoration: const InputDecoration(
-                    labelText: 'Your answer',
-                    border: OutlineInputBorder(),
-                  ),
-                  onSubmitted: (_) => _check(),
-                ),
-              const SizedBox(height: LinguliaTokens.spaceMd),
-              if (_lastResult != null)
-                Text(
-                  _lastResult!.correct
-                      ? 'Correct!'
-                      : 'Not quite. Correct answer: ${question.correctAnswer}',
-                  style: TextStyle(
-                    color: _lastResult!.correct
-                        ? Colors.green.shade400
-                        : scheme.error,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              const SizedBox(height: LinguliaTokens.spaceMd),
-              if (_lastResult == null)
-                FilledButton(
-                  onPressed: _busy ? null : _check,
-                  child: const Text('Check'),
-                )
-              else
-                FilledButton(
-                  onPressed: _busy ? null : _next,
-                  child: Text(
-                    _state.currentIndex >= exercise.questions.length - 1
-                        ? 'Finish'
-                        : 'Next',
-                  ),
-                ),
-            ],
-            ],
-            const SizedBox(height: LinguliaTokens.spaceLg),
-            Text(
-              '${exercise.isSample ? 'Offline sample (mock)' : 'Generated by ${exercise.provider}'}'
-              '${exercise.cached ? ' · cached' : ''}',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colors.mutedText,
-                  ),
+              ),
             ),
+          if (exercise.scenario != null) ...[
+            Text(exercise.scenario!,
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: LinguliaTokens.spaceSm),
           ],
-        ),
+          for (final correction in exercise.corrections)
+            Card(
+              child: ListTile(
+                title: Text('Suggested correction: ${correction.suggestion}'),
+                subtitle: Text(
+                  correction.reason.isEmpty
+                      ? 'Saved as “${correction.original}”. The dictionary is unchanged until you apply this.'
+                      : correction.reason,
+                ),
+                trailing: TextButton(
+                  onPressed: () => _applyCorrection(correction),
+                  child: const Text('Apply'),
+                ),
+              ),
+            ),
+          if (_needsTeaching) ...[
+            _TeachingCard(
+              card: exercise.teachingFor(_current!.vocabularyId),
+              fallbackSurface: _current!.correctAnswer,
+            ),
+            const SizedBox(height: LinguliaTokens.spaceMd),
+            FilledButton(
+              onPressed: _busy ? null : _markTaught,
+              child: const Text('I understand — practise this'),
+            ),
+          ] else ...[
+          if (sentence != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
+              padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+                border:
+                    Border.all(color: scheme.primary.withValues(alpha: 0.5)),
+              ),
+              child: Text(
+                sentence.text,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+          const SizedBox(height: LinguliaTokens.spaceLg),
+          if (question != null) ...[
+            Text(
+              question.prompt,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: LinguliaTokens.spaceMd),
+            if (question.type == PracticeQuestionType.multipleChoice)
+              ...question.options.map((option) {
+                final selected = _selectedOption == option;
+                return Padding(
+                  padding:
+                      const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
+                  child: OutlinedButton(
+                    onPressed: _lastResult != null || _busy
+                        ? null
+                        : () => setState(() => _selectedOption = option),
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: selected
+                          ? scheme.primary.withValues(alpha: 0.15)
+                          : null,
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+                    ),
+                    child: Text(option),
+                  ),
+                );
+              })
+            else
+              TextField(
+                controller: _typedController,
+                enabled: _lastResult == null && !_busy,
+                decoration: const InputDecoration(
+                  labelText: 'Your answer',
+                  border: OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _check(),
+              ),
+            const SizedBox(height: LinguliaTokens.spaceMd),
+            if (_lastResult != null)
+              Text(
+                _lastResult!.correct
+                    ? 'Correct!'
+                    : 'Not quite. Correct answer: ${question.correctAnswer}',
+                style: TextStyle(
+                  color: _lastResult!.correct
+                      ? Colors.green.shade400
+                      : scheme.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            const SizedBox(height: LinguliaTokens.spaceMd),
+            if (_lastResult == null)
+              FilledButton(
+                onPressed: _busy ? null : _check,
+                child: const Text('Check'),
+              )
+            else
+              FilledButton(
+                onPressed: _busy ? null : _next,
+                child: Text(
+                  _state.currentIndex >= exercise.questions.length - 1
+                      ? 'Finish'
+                      : 'Next',
+                ),
+              ),
+          ],
+          ],
+          const SizedBox(height: LinguliaTokens.spaceLg),
+          Text(
+            '${exercise.isSample ? 'Offline sample (mock)' : 'Generated by ${exercise.provider}'}'
+            '${exercise.cached ? ' · cached' : ''}',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.mutedText,
+                ),
+          ),
+        ],
       ),
     );
   }

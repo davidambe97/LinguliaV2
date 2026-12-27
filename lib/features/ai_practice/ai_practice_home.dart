@@ -7,6 +7,7 @@ import 'package:LingoMate/engines/ai_practice/default_ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
 import 'package:LingoMate/features/billing/billing_controller.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
@@ -16,7 +17,6 @@ import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
-import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -369,8 +369,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return AiPracticeScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: widget.embedded
@@ -390,210 +389,208 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
           ),
         ],
       ),
-      body: GradientShell(
-        child: ListView(
-          padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
-          children: [
-            Text(
-              'Practise saved dictionary words and phrases. The question follows your vocabulary.',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: colors.mutedText,
-                  ),
-            ),
-            if (_plus) ...[
-              const SizedBox(height: LinguliaTokens.spaceMd),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Adaptive Vocabulary Expansion'),
-                subtitle: const Text(
-                  'Plus can introduce related new words after teaching them. Turn off to practise only saved entries.',
+      body: ListView(
+        padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
+        children: [
+          Text(
+            'Practise saved dictionary words and phrases. The question follows your vocabulary.',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: colors.mutedText,
                 ),
-                value: _expansionEnabled,
-                onChanged: _generating
-                    ? null
-                    : (value) async {
-                        setState(() => _expansionEnabled = value);
-                        final prefs = await SharedPreferences.getInstance();
-                        await prefs.setBool(
-                            'ai_practice_expansion_enabled', value);
-                      },
-              ),
-            ],
+          ),
+          if (_plus) ...[
             const SizedBox(height: LinguliaTokens.spaceMd),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: scheme.error),
-                ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Adaptive Vocabulary Expansion'),
+              subtitle: const Text(
+                'Plus can introduce related new words after teaching them. Turn off to practise only saved entries.',
               ),
-            if (_hasResume) ...[
-              FilledButton.tonalIcon(
-                onPressed: _generating ? null : _resume,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Resume unfinished practice'),
+              value: _expansionEnabled,
+              onChanged: _generating
+                  ? null
+                  : (value) async {
+                      setState(() => _expansionEnabled = value);
+                      final prefs = await SharedPreferences.getInstance();
+                      await prefs.setBool(
+                          'ai_practice_expansion_enabled', value);
+                    },
+            ),
+          ],
+          const SizedBox(height: LinguliaTokens.spaceMd),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: LinguliaTokens.spaceMd),
+              child: Text(
+                _error!,
+                style: TextStyle(color: scheme.error),
               ),
-              const SizedBox(height: LinguliaTokens.spaceMd),
-            ],
-            if (_saved.isNotEmpty)
-              ExpansionTile(
-                title: const Text('Saved practice'),
-                subtitle: const Text('Replay without another AI request'),
-                children: [
-                  for (final exercise in _saved)
-                    ListTile(
-                      title: Text(exercise.scenario ??
-                          exercise.vocabulary
-                              .map((v) => v.surfaceForm)
-                              .join(', ')),
-                      subtitle: Text(
-                          '${exercise.questions.length} questions${exercise.isSample ? ' · Offline sample' : ''}'),
-                      trailing: const Icon(Icons.replay),
-                      enabled: !_generating,
-                      onTap: () => _replay(exercise),
-                    ),
-                ],
-              ),
-            InputDecorator(
-              decoration: const InputDecoration(
-                labelText: 'Collection',
-                border: OutlineInputBorder(),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  value: _collectionKey,
-                  items: [
-                    const DropdownMenuItem(
-                      value: _allKey,
-                      child: Text('All dictionary words'),
-                    ),
-                    for (final code in _collections)
-                      DropdownMenuItem(
-                        value: code,
-                        child: Text(languageDisplayName(code)),
-                      ),
-                  ],
-                  onChanged:
-                      _loading || _generating ? null : _onCollectionChanged,
-                ),
-              ),
+            ),
+          if (_hasResume) ...[
+            FilledButton.tonalIcon(
+              onPressed: _generating ? null : _resume,
+              icon: const Icon(Icons.play_arrow),
+              label: const Text('Resume unfinished practice'),
             ),
             const SizedBox(height: LinguliaTokens.spaceMd),
-            InputDecorator(
-              decoration: const InputDecoration(
-                labelText: 'Scenario (optional)',
-                border: OutlineInputBorder(),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  isExpanded: true,
-                  value: _scenario,
-                  items: [
-                    const DropdownMenuItem(
-                        value: '', child: Text('No scenario')),
-                    for (final scenario in _scenarios)
-                      DropdownMenuItem(value: scenario, child: Text(scenario)),
-                  ],
-                  onChanged: _generating
-                      ? null
-                      : (value) => setState(() => _scenario = value!),
-                ),
-              ),
-            ),
-            if (_scenario == _scenarios.last) ...[
-              const SizedBox(height: LinguliaTokens.spaceSm),
-              TextField(
-                controller: _customScenario,
-                enabled: !_generating,
-                maxLength: 240,
-                decoration: const InputDecoration(
-                  labelText: 'Describe your scenario',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-            const SizedBox(height: LinguliaTokens.spaceLg),
-            Row(
+          ],
+          if (_saved.isNotEmpty)
+            ExpansionTile(
+              title: const Text('Saved practice'),
+              subtitle: const Text('Replay without another AI request'),
               children: [
-                Text(
-                  'Vocabulary (${_selected.length}/8 selected)',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: _loading || _generating || _items.isEmpty
-                      ? null
-                      : () => setState(() {
-                            _selected
-                              ..clear()
-                              ..addAll(_items.take(8).map((e) => e.id));
-                          }),
-                  child: const Text('Pick first 8'),
-                ),
+                for (final exercise in _saved)
+                  ListTile(
+                    title: Text(exercise.scenario ??
+                        exercise.vocabulary
+                            .map((v) => v.surfaceForm)
+                            .join(', ')),
+                    subtitle: Text(
+                        '${exercise.questions.length} questions${exercise.isSample ? ' · Offline sample' : ''}'),
+                    trailing: const Icon(Icons.replay),
+                    enabled: !_generating,
+                    onTap: () => _replay(exercise),
+                  ),
               ],
             ),
-            const SizedBox(height: LinguliaTokens.spaceSm),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(LinguliaTokens.spaceLg),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_items.isEmpty)
-              Text(
-                'No vocabulary yet. Add phrases on Learn first.',
-                style: TextStyle(color: colors.mutedText),
-              )
-            else
-              ..._items.map((item) {
-                final selected = _selected.contains(item.id);
-                return CheckboxListTile(
-                  value: selected,
-                  onChanged: _generating || (!selected && _selected.length >= 8)
-                      ? null
-                      : (_) => _toggle(item.id),
-                  title: Text(item.surfaceForm),
-                  subtitle: Text(
-                    [
-                      languageDisplayName(item.languageCode),
-                      if (item.gloss != null && item.gloss!.trim().isNotEmpty)
-                        item.gloss!.trim(),
-                    ].join(' · '),
+          InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'Collection',
+              border: OutlineInputBorder(),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: _collectionKey,
+                items: [
+                  const DropdownMenuItem(
+                    value: _allKey,
+                    child: Text('All dictionary words'),
                   ),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  contentPadding: EdgeInsets.zero,
-                );
-              }),
-            const SizedBox(height: LinguliaTokens.spaceLg),
-            FilledButton.icon(
-              onPressed: _generating || _selected.isEmpty ? null : _generate,
-              icon: _generating
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.auto_awesome),
-              label: Text(
-                _generating ? 'Working…' : 'Generate practice',
+                  for (final code in _collections)
+                    DropdownMenuItem(
+                      value: code,
+                      child: Text(languageDisplayName(code)),
+                    ),
+                ],
+                onChanged:
+                    _loading || _generating ? null : _onCollectionChanged,
               ),
             ),
-            if (_generationError != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 12),
-                child: Text(_generationError!,
-                    style: TextStyle(color: scheme.error)),
-              ),
-            if (_offerSample)
-              OutlinedButton(
-                onPressed: _generating || _selected.isEmpty
+          ),
+          const SizedBox(height: LinguliaTokens.spaceMd),
+          InputDecorator(
+            decoration: const InputDecoration(
+              labelText: 'Scenario (optional)',
+              border: OutlineInputBorder(),
+            ),
+            child: DropdownButtonHideUnderline(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: _scenario,
+                items: [
+                  const DropdownMenuItem(
+                      value: '', child: Text('No scenario')),
+                  for (final scenario in _scenarios)
+                    DropdownMenuItem(value: scenario, child: Text(scenario)),
+                ],
+                onChanged: _generating
                     ? null
-                    : () => _generate(sample: true),
-                child: const Text('Try offline sample (mock)'),
+                    : (value) => setState(() => _scenario = value!),
               ),
+            ),
+          ),
+          if (_scenario == _scenarios.last) ...[
+            const SizedBox(height: LinguliaTokens.spaceSm),
+            TextField(
+              controller: _customScenario,
+              enabled: !_generating,
+              maxLength: 240,
+              decoration: const InputDecoration(
+                labelText: 'Describe your scenario',
+                border: OutlineInputBorder(),
+              ),
+            ),
           ],
-        ),
+          const SizedBox(height: LinguliaTokens.spaceLg),
+          Row(
+            children: [
+              Text(
+                'Vocabulary (${_selected.length}/8 selected)',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: _loading || _generating || _items.isEmpty
+                    ? null
+                    : () => setState(() {
+                          _selected
+                            ..clear()
+                            ..addAll(_items.take(8).map((e) => e.id));
+                        }),
+                child: const Text('Pick first 8'),
+              ),
+            ],
+          ),
+          const SizedBox(height: LinguliaTokens.spaceSm),
+          if (_loading)
+            const Padding(
+              padding: EdgeInsets.all(LinguliaTokens.spaceLg),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (_items.isEmpty)
+            Text(
+              'No vocabulary yet. Add phrases on Learn first.',
+              style: TextStyle(color: colors.mutedText),
+            )
+          else
+            ..._items.map((item) {
+              final selected = _selected.contains(item.id);
+              return CheckboxListTile(
+                value: selected,
+                onChanged: _generating || (!selected && _selected.length >= 8)
+                    ? null
+                    : (_) => _toggle(item.id),
+                title: Text(item.surfaceForm),
+                subtitle: Text(
+                  [
+                    languageDisplayName(item.languageCode),
+                    if (item.gloss != null && item.gloss!.trim().isNotEmpty)
+                      item.gloss!.trim(),
+                  ].join(' · '),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              );
+            }),
+          const SizedBox(height: LinguliaTokens.spaceLg),
+          FilledButton.icon(
+            onPressed: _generating || _selected.isEmpty ? null : _generate,
+            icon: _generating
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_awesome),
+            label: Text(
+              _generating ? 'Working…' : 'Generate practice',
+            ),
+          ),
+          if (_generationError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(_generationError!,
+                  style: TextStyle(color: scheme.error)),
+            ),
+          if (_offerSample)
+            OutlinedButton(
+              onPressed: _generating || _selected.isEmpty
+                  ? null
+                  : () => _generate(sample: true),
+              child: const Text('Try offline sample (mock)'),
+            ),
+        ],
       ),
     );
   }
