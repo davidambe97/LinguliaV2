@@ -119,14 +119,13 @@ class _WaveBottomNavState extends State<WaveBottomNav>
               children: [
                 Positioned.fill(
                   child: CustomPaint(
-                    painter: WaveNavPainter(
+                    painter: _WaveNavPainter(
                       selectedT: waveIndex,
                       itemCount: widget.destinations.length,
                       fill: dark ? colors.cardFill : LinguliaTokens.brandWhite,
                       shadowColor: LinguliaTokens.brandInk.withValues(
                         alpha: dark ? 0.45 : 0.12,
                       ),
-                      outlineColor: dark ? Colors.white : null,
                     ),
                   ),
                 ),
@@ -238,48 +237,31 @@ class _NavLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fill = TextStyle(
-      fontSize: 11,
-      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-      color: color,
-    );
-    if (Theme.of(context).brightness != Brightness.dark) {
-      return Text(label, style: fill);
-    }
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Text(
-          label,
-          style: fill.copyWith(
-            foreground: Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2
-              ..color = Colors.white,
-          ),
-        ),
-        Text(label, style: fill),
-      ],
+    return Text(
+      label,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: color,
+      ),
     );
   }
 }
 
 /// Solid bar whose **top edge** carries a smooth concave wave notch under the
 /// active destination. No secondary purple fill, glow, arc, or pill.
-class WaveNavPainter extends CustomPainter {
-  WaveNavPainter({
+class _WaveNavPainter extends CustomPainter {
+  _WaveNavPainter({
     required this.selectedT,
     required this.itemCount,
     required this.fill,
     required this.shadowColor,
-    this.outlineColor,
   });
 
   final double selectedT;
   final int itemCount;
   final Color fill;
   final Color shadowColor;
-  final Color? outlineColor;
 
   /// Smooth U-notch along y=0 (down into the bar). Circular-ish trough — not
   /// a flat trapezoid.
@@ -338,30 +320,13 @@ class WaveNavPainter extends CustomPainter {
     canvas.drawPath(path.shift(const Offset(0, -1)), shadowPaint);
 
     canvas.drawPath(path, Paint()..color = fill);
-
-    final outline = outlineColor;
-    if (outline != null) {
-      // Clip so the 2px outline stays inside the bar, matching card borders.
-      canvas.save();
-      canvas.clipPath(path);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = outline
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 4
-          ..strokeJoin = StrokeJoin.round,
-      );
-      canvas.restore();
-    }
   }
 
   @override
-  bool shouldRepaint(covariant WaveNavPainter oldDelegate) {
+  bool shouldRepaint(covariant _WaveNavPainter oldDelegate) {
     return oldDelegate.selectedT != selectedT ||
         oldDelegate.fill != fill ||
         oldDelegate.shadowColor != shadowColor ||
-        oldDelegate.outlineColor != outlineColor ||
         oldDelegate.itemCount != itemCount;
   }
 }

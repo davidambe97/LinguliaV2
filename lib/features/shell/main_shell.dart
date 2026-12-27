@@ -199,16 +199,10 @@ class _DesktopSidebar extends StatelessWidget {
       );
     }
 
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: 248,
       child: Material(
         color: colors.cardFill,
-        shape: dark
-            ? const Border.fromBorderSide(
-                BorderSide(color: Colors.white, width: 2),
-              )
-            : null,
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
@@ -319,26 +313,12 @@ class _SidebarNavLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fill = TextStyle(
-      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-      color: selected ? primary : null,
-    );
-    if (Theme.of(context).brightness != Brightness.dark) {
-      return Text(label, style: fill);
-    }
-    return Stack(
-      children: [
-        Text(
-          label,
-          style: fill.copyWith(
-            foreground: Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 2
-              ..color = Colors.white,
-          ),
-        ),
-        Text(label, style: fill),
-      ],
+    return Text(
+      label,
+      style: TextStyle(
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: selected ? primary : null,
+      ),
     );
   }
 }
