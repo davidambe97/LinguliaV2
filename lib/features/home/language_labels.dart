@@ -1,7 +1,9 @@
+import 'package:LingoMate/features/home/iso_language_names.dart';
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
+
 /// Display names and speech locales for saved language codes.
 ///
-/// Filters on Home use the user's real collections; these labels only
-/// pretty-print codes that already exist in vocabulary data.
+/// These labels only pretty-print codes from the catalogue or vocabulary.
 const Map<String, String> kLanguageDisplayNames = {
   'GENERAL': 'General',
   'ES': 'Spanish',
@@ -45,7 +47,10 @@ const Map<String, String> kSpeechLocales = {
 String languageDisplayName(String code) {
   final trimmed = code.trim();
   if (trimmed.isEmpty) return 'General';
-  return kLanguageDisplayNames[trimmed.toUpperCase()] ?? trimmed;
+  final normalized = trimmed.toUpperCase();
+  return kLanguageDisplayNames[normalized] ??
+      isoLanguageNames[normalized] ??
+      trimmed;
 }
 
 String speechLocaleFor(String code) {
@@ -63,8 +68,7 @@ bool isCollectionOnlyLanguage(String code) {
   return trimmed.isEmpty || languageCodesMatch(trimmed, 'General');
 }
 
-/// Unique language codes taken from saved phrases, excluding collection-only
-/// buckets such as General. Order follows first appearance, then display name.
+/// Unique language codes, excluding buckets such as General, sorted by name.
 List<String> languageFilterCodesFromPhrases(
   Iterable<String> languageCodes,
 ) {
@@ -84,3 +88,18 @@ List<String> languageFilterCodesFromPhrases(
   );
   return codes;
 }
+
+/// Combine languages inferred from General with active collections. Removed
+/// collections still contribute words to All, but no longer appear as choices.
+List<String> dictionaryFilterCodes({
+  required Iterable<String> collectionCodes,
+  required Iterable<String> phraseCodes,
+  required Set<String> removedCodes,
+}) =>
+    languageFilterCodesFromPhrases([
+      ...collectionCodes,
+      ...phraseCodes,
+    ]
+        .map(LanguageCollectionStore.normalizeCode)
+        .whereType<String>()
+        .where((code) => !removedCodes.contains(code)));

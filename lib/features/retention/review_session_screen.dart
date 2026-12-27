@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/retention/default_retention_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/retention/review_results_screen.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -243,7 +244,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            question.languageCode,
+                            languageDisplayName(question.languageCode),
                             style: Theme.of(context)
                                 .textTheme
                                 .labelLarge
@@ -280,9 +281,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
                               Color? border;
                               if (revealed && isCorrect) {
                                 border = Colors.greenAccent;
-                              } else if (revealed &&
-                                  selected &&
-                                  !isCorrect) {
+                              } else if (revealed && selected && !isCorrect) {
                                 border = scheme.error;
                               } else if (selected) {
                                 border = scheme.primary;

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:LingoMate/engines/game/game_config.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 
 enum HangmanStatus { playing, won, lost }
@@ -65,8 +66,7 @@ class HangmanSessionState {
       HangmanDifficultyDefaults.forDifficulty(difficulty);
 
   /// True when optional powers (or a legacy hint reveal) assisted the round.
-  bool get powerAssisted =>
-      letterRevealUsed || contextRevealed || hintRevealed;
+  bool get powerAssisted => letterRevealUsed || contextRevealed || hintRevealed;
 
   Set<String> get secretLetters => secretWord.split('').toSet();
 
@@ -79,8 +79,7 @@ class HangmanSessionState {
   int get remainingLives => (maxWrong - wrongCount).clamp(0, maxWrong).toInt();
 
   bool get isWon =>
-      secretLetters.isNotEmpty &&
-      secretLetters.every(guessedLetters.contains);
+      secretLetters.isNotEmpty && secretLetters.every(guessedLetters.contains);
 
   bool get isLost => wrongCount >= maxWrong;
 
@@ -117,9 +116,7 @@ class HangmanSessionState {
     if (lemma != null && lemma.isNotEmpty) {
       return 'Related form: $lemma';
     }
-    final lang = item.languageCode.trim().isEmpty
-        ? 'General'
-        : item.languageCode.trim();
+    final lang = languageDisplayName(item.languageCode);
     final n = secret.isEmpty ? item.surfaceForm.trim().length : secret.length;
     return '$lang word · $n letters (no gloss saved)';
   }
@@ -130,9 +127,8 @@ class HangmanSessionState {
     GameLaunchConfig config,
   ) {
     final lines = <String>[];
-    final lang = item.languageCode.trim().isEmpty
-        ? 'General'
-        : item.languageCode.trim();
+    final lang =
+        item.languageCode.trim().isEmpty ? 'General' : item.languageCode.trim();
     lines.add('Language: $lang');
 
     final listLabel = () {
@@ -243,8 +239,8 @@ class HangmanSessionState {
       letterRevealUsed: json['letterRevealUsed'] as bool? ?? false,
       contextRevealed: json['contextRevealed'] as bool? ?? false,
       difficulty: GameDifficultyX.fromStorage(json['difficulty'] as String?),
-      collectionKey:
-          json['collectionKey'] as String? ?? GameLaunchConfig.allCollectionsKey,
+      collectionKey: json['collectionKey'] as String? ??
+          GameLaunchConfig.allCollectionsKey,
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
       completed: json['completed'] as bool? ?? false,
       masteryRecorded: json['masteryRecorded'] as bool? ?? false,

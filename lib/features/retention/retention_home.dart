@@ -6,12 +6,12 @@ import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/progress/progress_dashboard_section.dart';
 import 'package:LingoMate/features/retention/retention_config_section.dart';
 import 'package:LingoMate/features/retention/review_session_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
-import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -40,7 +40,7 @@ class _RetentionHomeState extends State<RetentionHome> {
   late final RetentionConfigStore _configStore;
 
   RetentionConfig _config = const RetentionConfig();
-  List<VocabCollection> _collections = const [];
+  List<String> _collections = const [];
   int _dueCount = 0;
   bool _loading = true;
   bool _starting = false;
@@ -60,16 +60,12 @@ class _RetentionHomeState extends State<RetentionHome> {
 
   RetentionConfig _normalizeConfig(
     RetentionConfig config,
-    List<VocabCollection> collections,
+    List<String> collections,
   ) {
     if (config.collectionKey == RetentionConfig.allCollectionsKey) {
       return config;
     }
-    final codes = collections
-        .map((c) => c.languageCode ?? c.name)
-        .where((c) => c.isNotEmpty)
-        .toSet();
-    if (codes.contains(config.collectionKey)) return config;
+    if (collections.contains(config.collectionKey)) return config;
     return config.copyWith(collectionKey: RetentionConfig.allCollectionsKey);
   }
 
@@ -80,7 +76,7 @@ class _RetentionHomeState extends State<RetentionHome> {
     });
 
     RetentionConfig config = const RetentionConfig();
-    List<VocabCollection> collections = const [];
+    List<String> collections = const [];
     var dueCount = 0;
     var hasUnfinished = false;
     String? error;
@@ -88,7 +84,7 @@ class _RetentionHomeState extends State<RetentionHome> {
     try {
       config = await _configStore.load();
       if (FirebaseAuth.instance.currentUser != null) {
-        collections = await _vocabulary.listCollections();
+        collections = await loadCollectionChoices(_vocabulary.repository);
         final normalized = _normalizeConfig(config, collections);
         if (normalized.collectionKey != config.collectionKey) {
           await _configStore.save(normalized);

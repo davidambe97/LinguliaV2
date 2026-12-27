@@ -3,12 +3,11 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:LingoMate/core/config/firestore_paths.dart';
 import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
+import 'package:LingoMate/shared/storage/language_collection_store.dart';
 
 /// Adapts legacy `phrases` / `{CODE}phrases` collections to [VocabularyRepository].
 ///
@@ -299,9 +298,7 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
 
     final codes = languageCode != null
         ? <String>[languageCode]
-        : (await listCollections())
-            .map((c) => c.languageCode ?? c.name)
-            .toList();
+        : await LanguageCollectionStore.readCodes(includeRemoved: true);
 
     final results = <VocabularyItem>[];
     for (final code in codes) {
@@ -335,14 +332,8 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
 
   @override
   Future<List<VocabCollection>> listCollections() async {
-    final prefs = await SharedPreferences.getInstance();
-    final saved = prefs.getStringList('languageList');
-    final codes = (saved == null || saved.isEmpty)
-        ? <String>['General']
-        : List<String>.from(saved);
-    if (!codes.contains('General')) {
-      codes.insert(0, 'General');
-    }
+    _requireUid();
+    final codes = await LanguageCollectionStore.readCodes();
     return Future.wait(codes.map(getCollection));
   }
 

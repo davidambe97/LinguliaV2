@@ -7,6 +7,8 @@ import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
+import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/progress/collection_progress.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
@@ -94,22 +96,28 @@ class ProgressDashboardSectionState extends State<ProgressDashboardSection>
   }
 
   Future<List<CollectionProgress>> _loadCollectionProgress() async {
-    final collections = await _vocabulary.listCollections();
+    final repository = _vocabulary.repository;
+    final general = await repository.listForLanguage('General');
+    final collections = await loadCollectionChoices(
+      repository,
+      generalPhraseCodes: general.map((item) => item.languageCode),
+    );
     final masteryList = await _engine.watchMastery().first;
     final masteryById = <String, Mastery>{
       for (final record in masteryList) record.vocabularyId: record,
     };
 
     final rows = <CollectionProgress>[];
-    for (final collection in collections) {
-      final code = collection.languageCode ?? collection.name;
-      final items = await _vocabulary.repository.listForLanguage(code);
+    for (final code in collections) {
+      final items = await readCollectionVocabulary(
+        repository,
+        code,
+        generalItems: general,
+      );
       rows.add(
         collectionProgressFor(
           code: code,
-          name: collection.isDefault
-              ? 'General'
-              : languageDisplayName(code),
+          name: languageDisplayName(code),
           items: items,
           masteryById: masteryById,
         ),

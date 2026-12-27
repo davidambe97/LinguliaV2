@@ -9,6 +9,7 @@ import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/session/session_store.dart';
@@ -47,7 +48,8 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
       throw StateError('Sign in to play Hangman.');
     }
     if (userId.isNotEmpty && userId != uid) {
-      throw StateError('Hangman session user does not match signed-in account.');
+      throw StateError(
+          'Hangman session user does not match signed-in account.');
     }
     return uid;
   }
@@ -113,10 +115,10 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
 
   Future<List<VocabularyItem>> _loadVocabulary(GameLaunchConfig config) async {
     _requireUid(_auth.currentUser?.uid ?? '');
-    final collections = await _vocabulary.listCollections();
+    final all = config.collectionKey == GameLaunchConfig.allCollectionsKey;
     final codes = <String>[];
-    if (config.collectionKey == GameLaunchConfig.allCollectionsKey) {
-      for (final c in collections) {
+    if (all) {
+      for (final c in await _vocabulary.listCollections()) {
         codes.add(c.languageCode ?? c.name);
       }
       if (codes.isEmpty) codes.add('General');
@@ -130,7 +132,9 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     var successCount = 0;
     for (final code in codes) {
       try {
-        final list = await _vocabulary.repository.listForLanguage(code);
+        final list = all
+            ? await _vocabulary.repository.listForLanguage(code)
+            : await readCollectionVocabulary(_vocabulary.repository, code);
         successCount++;
         for (final item in list) {
           if (item.surfaceForm.trim().isEmpty) continue;
@@ -312,10 +316,7 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
   @override
   Future<HangmanSessionState?> resumeSession({String? userId}) async {
     final uid = _auth.currentUser?.uid;
-    if (userId != null &&
-        userId.isNotEmpty &&
-        uid != null &&
-        userId != uid) {
+    if (userId != null && userId.isNotEmpty && uid != null && userId != uid) {
       return null;
     }
     final snap = await _sessions.loadUnfinished(_sessionKind);

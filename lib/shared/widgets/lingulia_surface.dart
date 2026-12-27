@@ -11,6 +11,7 @@ class LinguliaSurface extends StatelessWidget {
     this.onTap,
     this.gradient,
     this.borderRadius,
+    this.clipBehavior = Clip.none,
   });
 
   final Widget child;
@@ -18,6 +19,7 @@ class LinguliaSurface extends StatelessWidget {
   final VoidCallback? onTap;
   final Gradient? gradient;
   final BorderRadius? borderRadius;
+  final Clip clipBehavior;
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +31,7 @@ class LinguliaSurface extends StatelessWidget {
     final content = Container(
       width: double.infinity,
       padding: padding ?? const EdgeInsets.all(LinguliaTokens.spaceMd),
+      clipBehavior: clipBehavior,
       decoration: BoxDecoration(
         color: gradient == null ? colors.cardFill : null,
         gradient: gradient,

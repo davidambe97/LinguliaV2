@@ -11,6 +11,7 @@ class MainShellScope extends InheritedWidget {
     required this.selectTab,
     required this.openFeature,
     required this.clearFeature,
+    this.onOpenDictionaryCollection,
     this.activeFeature,
     required super.child,
   });
@@ -20,7 +21,17 @@ class MainShellScope extends InheritedWidget {
   final ValueChanged<int> selectTab;
   final ValueChanged<ShellFeature> openFeature;
   final VoidCallback clearFeature;
+  final ValueChanged<String>? onOpenDictionaryCollection;
   final ShellFeature? activeFeature;
+
+  void openDictionaryCollection(String code) {
+    final openCollection = onOpenDictionaryCollection;
+    if (openCollection == null) {
+      openFeature(ShellFeature.dictionary);
+    } else {
+      openCollection(code);
+    }
+  }
 
   static MainShellScope? maybeOf(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<MainShellScope>();
@@ -38,6 +49,7 @@ class MainShellScope extends InheritedWidget {
         activeFeature != oldWidget.activeFeature ||
         selectTab != oldWidget.selectTab ||
         openFeature != oldWidget.openFeature ||
+        onOpenDictionaryCollection != oldWidget.onOpenDictionaryCollection ||
         clearFeature != oldWidget.clearFeature;
   }
 }

@@ -40,6 +40,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   late int _index;
   ShellFeature? _feature;
+  String? _dictionaryCollection;
 
   @override
   void initState() {
@@ -52,21 +53,35 @@ class _MainShellState extends State<MainShell> {
     setState(() {
       _index = i.clamp(0, 2);
       _feature = null;
+      _dictionaryCollection = null;
     });
   }
 
   void _openFeature(ShellFeature feature) {
-    setState(() => _feature = feature);
+    setState(() {
+      _feature = feature;
+      _dictionaryCollection = null;
+    });
+  }
+
+  void _openDictionaryCollection(String code) {
+    setState(() {
+      _feature = ShellFeature.dictionary;
+      _dictionaryCollection = code;
+    });
   }
 
   void _clearFeature() {
-    setState(() => _feature = null);
+    setState(() {
+      _feature = null;
+      _dictionaryCollection = null;
+    });
   }
 
   Widget _featurePage(ShellFeature feature) {
     switch (feature) {
       case ShellFeature.dictionary:
-        return const DictionaryScreen();
+        return DictionaryScreen(initialCollection: _dictionaryCollection);
       case ShellFeature.collections:
         return const CollectionsScreen();
       case ShellFeature.remember:
@@ -92,7 +107,7 @@ class _MainShellState extends State<MainShell> {
     final Widget body;
     if (_feature != null) {
       body = KeyedSubtree(
-        key: ValueKey(_feature),
+        key: ValueKey((_feature, _dictionaryCollection)),
         child: _featurePage(_feature!),
       );
     } else {
@@ -135,6 +150,7 @@ class _MainShellState extends State<MainShell> {
       currentIndex: _index,
       selectTab: _selectTab,
       openFeature: _openFeature,
+      onOpenDictionaryCollection: _openDictionaryCollection,
       clearFeature: _clearFeature,
       activeFeature: _feature,
       child: LinguliaDismissFocus(child: shellBody),
@@ -216,10 +232,11 @@ class _DesktopSidebar extends StatelessWidget {
                       const SizedBox(width: 10),
                       Text(
                         'Lingulia',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              color: primary,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  color: primary,
+                                  fontWeight: FontWeight.w800,
+                                ),
                       ),
                     ],
                   ),

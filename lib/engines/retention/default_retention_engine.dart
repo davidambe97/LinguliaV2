@@ -6,6 +6,7 @@ import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/retention/retention_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
+import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -114,13 +115,12 @@ class DefaultRetentionEngine implements RetentionEngine {
   }
 
   Future<List<VocabularyItem>> _loadVocabulary(RetentionConfig config) async {
-    final collections = await _vocabulary.listCollections();
     final codes = <String>[];
     final singleCollection =
         config.collectionKey != RetentionConfig.allCollectionsKey;
 
     if (!singleCollection) {
-      for (final c in collections) {
+      for (final c in await _vocabulary.listCollections()) {
         codes.add(c.languageCode ?? c.name);
       }
       if (codes.isEmpty) codes.add('General');
@@ -135,7 +135,9 @@ class DefaultRetentionEngine implements RetentionEngine {
 
     for (final code in codes) {
       try {
-        final list = await _vocabulary.repository.listForLanguage(code);
+        final list = singleCollection
+            ? await readCollectionVocabulary(_vocabulary.repository, code)
+            : await _vocabulary.repository.listForLanguage(code);
         for (final item in list) {
           if (seen.add(item.id)) items.add(item);
         }

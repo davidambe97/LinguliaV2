@@ -8,9 +8,11 @@ import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
+import 'package:LingoMate/features/home/collection_choices.dart';
+import 'package:LingoMate/features/home/collection_vocabulary.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
-import 'package:LingoMate/shared/models/collection.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -40,7 +42,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   late final VocabularyEngine _vocabulary;
   late final AiPracticeEngine _practice;
 
-  List<VocabCollection> _collections = const [];
+  List<String> _collections = const [];
   String _collectionKey = '__all__';
   List<VocabularyItem> _items = const [];
   final Set<String> _selected = {};
@@ -66,15 +68,18 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       _error = null;
     });
 
-    List<VocabCollection> collections = const [];
+    List<String> collections = const [];
+    var collectionKey = _allKey;
     List<VocabularyItem> items = const [];
     var hasResume = false;
     String? error;
 
     try {
       if (FirebaseAuth.instance.currentUser != null) {
-        collections = await _vocabulary.listCollections();
-        items = await _loadItems(_collectionKey, collections);
+        collections = await loadCollectionChoices(_vocabulary.repository);
+        if (collections.contains(_collectionKey))
+          collectionKey = _collectionKey;
+        items = await _loadItems(collectionKey, collections);
         hasResume = await _practice.hasUnfinishedSession();
       }
     } catch (_) {
@@ -84,6 +89,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     if (!mounted) return;
     setState(() {
       _collections = collections;
+      _collectionKey = collectionKey;
       _items = items;
       _hasResume = hasResume;
       _error = error;
@@ -94,24 +100,19 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 
   Future<List<VocabularyItem>> _loadItems(
     String collectionKey,
-    List<VocabCollection> collections,
+    List<String> collections,
   ) async {
-    final codes = <String>[];
-    if (collectionKey == _allKey) {
-      for (final c in collections) {
-        codes.add(c.languageCode ?? c.name);
-      }
-      if (codes.isEmpty) codes.add('General');
-    } else {
-      codes.add(collectionKey);
-    }
+    final all = collectionKey == _allKey;
+    final codes = all ? collections : [collectionKey];
 
     final seen = <String>{};
     final items = <VocabularyItem>[];
     var failures = 0;
     for (final code in codes) {
       try {
-        final list = await _vocabulary.repository.listForLanguage(code);
+        final list = all
+            ? await _vocabulary.repository.listForLanguage(code)
+            : await readCollectionVocabulary(_vocabulary.repository, code);
         for (final item in list) {
           if (item.surfaceForm.trim().isEmpty) continue;
           if (seen.add(item.id)) items.add(item);
@@ -124,7 +125,8 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       throw StateError('Could not load vocabulary collections.');
     }
     items.sort(
-      (a, b) => a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase()),
+      (a, b) =>
+          a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase()),
     );
     return items;
   }
@@ -134,14 +136,22 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     setState(() {
       _collectionKey = key;
       _loading = true;
+      _error = null;
       _selected.clear();
     });
-    final items = await _loadItems(key, _collections);
-    if (!mounted) return;
-    setState(() {
-      _items = items;
-      _loading = false;
-    });
+    try {
+      final items = await _loadItems(key, _collections);
+      if (!mounted) return;
+      setState(() => _items = items);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _items = [];
+        _error = 'Could not load vocabulary for AI Practice.';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   void _toggle(String id) {
@@ -298,17 +308,14 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                       value: _allKey,
                       child: Text('All collections'),
                     ),
-                    ..._collections.map(
-                      (c) {
-                        final code = c.languageCode ?? c.name;
-                        return DropdownMenuItem(
-                          value: code,
-                          child: Text(code),
-                        );
-                      },
-                    ),
+                    for (final code in _collections)
+                      DropdownMenuItem(
+                        value: code,
+                        child: Text(languageDisplayName(code)),
+                      ),
                   ],
-                  onChanged: _loading || _generating ? null : _onCollectionChanged,
+                  onChanged:
+                      _loading || _generating ? null : _onCollectionChanged,
                 ),
               ),
             ),
@@ -358,13 +365,11 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                 final selected = _selected.contains(item.id);
                 return CheckboxListTile(
                   value: selected,
-                  onChanged: _generating
-                      ? null
-                      : (_) => _toggle(item.id),
+                  onChanged: _generating ? null : (_) => _toggle(item.id),
                   title: Text(item.surfaceForm),
                   subtitle: Text(
                     [
-                      item.languageCode,
+                      languageDisplayName(item.languageCode),
                       if (item.gloss != null && item.gloss!.trim().isNotEmpty)
                         item.gloss!.trim(),
                     ].join(' · '),

@@ -101,7 +101,7 @@ void main() {
       );
       expect(
         HangmanSessionState.meaningHintFor(item, secret: 'GATO'),
-        'ES word · 4 letters (no gloss saved)',
+        'Spanish word · 4 letters (no gloss saved)',
       );
 
       const withLemma = VocabularyItem(
@@ -186,7 +186,8 @@ void main() {
 
       final powered = hit.applyRevealLetter(Random(1));
       expect(powered.letterRevealUsed, isTrue);
-      expect(powered.guessedLetters.length, greaterThan(hit.guessedLetters.length));
+      expect(powered.guessedLetters.length,
+          greaterThan(hit.guessedLetters.length));
 
       final ctx = powered.applyRevealContext();
       expect(ctx.contextRevealed, isTrue);
@@ -229,7 +230,8 @@ void main() {
         secretWord: 'PERRO',
         languageCode: 'General',
         hint: 'dog',
-        contextBlurb: 'Language: General\nList: phrases\nGloss direction: English ≈ “dog”',
+        contextBlurb:
+            'Language: General\nList: phrases\nGloss direction: English ≈ “dog”',
         maxWrong: 8,
         difficulty: GameDifficulty.beginner,
       );
@@ -244,8 +246,10 @@ void main() {
       expect(find.byKey(const Key('hangman_meaning_hint')), findsOneWidget);
       expect(find.text('dog'), findsOneWidget);
       expect(find.text('Meaning'), findsOneWidget);
-      expect(find.byKey(const Key('hangman_power_reveal_letter')), findsOneWidget);
-      expect(find.byKey(const Key('hangman_power_word_context')), findsOneWidget);
+      expect(
+          find.byKey(const Key('hangman_power_reveal_letter')), findsOneWidget);
+      expect(
+          find.byKey(const Key('hangman_power_word_context')), findsOneWidget);
       expect(find.text('Reveal 1 letter'), findsOneWidget);
       expect(find.text('Word context'), findsOneWidget);
       // Blanks visible; secret not leaked.
@@ -278,7 +282,7 @@ void main() {
       );
 
       expect(
-        find.text('ES word · 4 letters (no gloss saved)'),
+        find.text('Spanish word · 4 letters (no gloss saved)'),
         findsOneWidget,
       );
     });

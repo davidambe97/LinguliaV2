@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_engine.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
+import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -145,7 +146,7 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  '${_state.languageCode} · ${_state.difficulty.label} · $size×$size',
+                  '${languageDisplayName(_state.languageCode)} · ${_state.difficulty.label} · $size×$size',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: colors.mutedText,
@@ -189,10 +190,11 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
                                       child: _SudokuCell(
                                         value: _state.board[r][c],
                                         given: _state.givenMask[r][c],
-                                        selected:
-                                            _selectedRow == r && _selectedCol == c,
-                                        thickRight: (c + 1) % _state.boxCols == 0 &&
-                                            c != size - 1,
+                                        selected: _selectedRow == r &&
+                                            _selectedCol == c,
+                                        thickRight:
+                                            (c + 1) % _state.boxCols == 0 &&
+                                                c != size - 1,
                                         thickBottom:
                                             (r + 1) % _state.boxRows == 0 &&
                                                 r != size - 1,
@@ -259,7 +261,8 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
                     const SizedBox(width: LinguliaTokens.spaceSm),
                     Expanded(
                       child: ElevatedButton(
-                        onPressed: canExit ? _backToHub : () => goToLearnHome(context),
+                        onPressed:
+                            canExit ? _backToHub : () => goToLearnHome(context),
                         child: Text(
                           _state.status == WordSudokuStatus.solved
                               ? 'Back to Games Hub'
