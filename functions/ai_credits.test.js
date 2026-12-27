@@ -42,36 +42,54 @@ function fixture(initial = {}) {
   };
 }
 
-test("Free starts at fifty; concurrent requests cannot overspend", async () => {
-  const {ledger} = fixture();
-  assert.deepEqual(await ledger.status(), {
-    plan: "free",
-    plus: false,
-    adFree: false,
-    monthlyAllowance: 50,
-    used: 0,
-    remaining: 50,
-    purchasedCredits: 0,
-    resetDate: "2027-01-01",
-  });
+test("Free signup starts at fifty; concurrent requests cannot overspend",
+    async () => {
+      const {ledger} = fixture();
+      assert.deepEqual(await ledger.status(), {
+        plan: "free",
+        plus: false,
+        adFree: false,
+        monthlyAllowance: 50,
+        used: 0,
+        remaining: 50,
+        purchasedCredits: 0,
+        resetDate: "2027-01-01",
+      });
+      const results = await Promise.allSettled(
+          Array.from({length: 53}, () => ledger.reserve()),
+      );
+      const holds = results.filter((r) => r.status === "fulfilled");
+      assert.equal(holds.length, 50);
+      assert(results.filter((r) => r.status === "rejected")
+          .every((r) => r.reason.code === "resource-exhausted"));
+      assert.equal((await ledger.status()).remaining, 0);
+      await ledger.settle(holds[0].value, false);
+      await ledger.settle(holds[0].value, false);
+      assert.equal((await ledger.status()).remaining, 1);
+      await ledger.settle(holds[1].value, true);
+      assert.equal((await ledger.status()).remaining, 1);
+    });
+
+test("After signup month, Free receives 10 credits each month", async () => {
+  const {ledger, setTime} = fixture();
+  assert.equal((await ledger.status()).monthlyAllowance, 50);
+  setTime(Date.UTC(2027, 0, 1));
+  const status = await ledger.status();
+  assert.equal(status.plan, "free");
+  assert.equal(status.monthlyAllowance, 10);
+  assert.equal(status.remaining, 10);
+  assert.equal(status.used, 0);
   const results = await Promise.allSettled(
-      Array.from({length: 53}, () => ledger.reserve()),
+      Array.from({length: 13}, () => ledger.reserve()),
   );
-  const holds = results.filter((r) => r.status === "fulfilled");
-  assert.equal(holds.length, 50);
-  assert(results.filter((r) => r.status === "rejected")
-      .every((r) => r.reason.code === "resource-exhausted"));
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 10);
   assert.equal((await ledger.status()).remaining, 0);
-  await ledger.settle(holds[0].value, false);
-  await ledger.settle(holds[0].value, false);
-  assert.equal((await ledger.status()).remaining, 1);
-  await ledger.settle(holds[1].value, true);
-  assert.equal((await ledger.status()).remaining, 1);
 });
 
 test("Plus keeps 100 monthly credits before top-ups", async () => {
   const {ledger, setTime} = fixture({
     plan: "plus", topUpCredits: 50, month: "2026-12", used: 99,
+    signupMonth: "2026-12",
   });
   assert.equal((await ledger.status()).monthlyAllowance, 100);
   const monthly = await ledger.reserve();
@@ -83,6 +101,7 @@ test("Plus keeps 100 monthly credits before top-ups", async () => {
   assert.equal((await ledger.status()).remaining, 50);
   assert.equal((await ledger.status()).adFree, true);
   setTime(Date.UTC(2027, 0, 1));
+  assert.equal((await ledger.status()).monthlyAllowance, 100);
   assert.equal((await ledger.status()).remaining, 149);
 });
 
@@ -95,20 +114,22 @@ test("An interrupted call expires without a permanent charge", async () => {
   await assert.rejects(ledger.settle(id, true), {code: "aborted"});
 });
 
-test("Purchased top-ups still spend after the free 50 are used", async () => {
-  const {ledger} = fixture({
-    plan: "free", topUpCredits: 50, month: "2026-12", used: 50,
-  });
-  assert.equal((await ledger.status()).remaining, 50);
-  assert.equal((await ledger.status()).purchasedCredits, 50);
-  const id = await ledger.reserve();
-  await ledger.settle(id, true);
-  const status = await ledger.status();
-  assert.equal(status.monthlyAllowance, 50);
-  assert.equal(status.used, 50);
-  assert.equal(status.purchasedCredits, 49);
-  assert.equal(status.remaining, 49);
-});
+test("Purchased top-ups still spend after the free signup 50 are used",
+    async () => {
+      const {ledger} = fixture({
+        plan: "free", topUpCredits: 50, month: "2026-12", used: 50,
+        signupMonth: "2026-12",
+      });
+      assert.equal((await ledger.status()).remaining, 50);
+      assert.equal((await ledger.status()).purchasedCredits, 50);
+      const id = await ledger.reserve();
+      await ledger.settle(id, true);
+      const status = await ledger.status();
+      assert.equal(status.monthlyAllowance, 50);
+      assert.equal(status.used, 50);
+      assert.equal(status.purchasedCredits, 49);
+      assert.equal(status.remaining, 49);
+    });
 
 test("A store credit grant is applied once", async () => {
   const {ledger} = fixture();
@@ -132,11 +153,12 @@ test("A store credit grant is applied once", async () => {
 test("Top-up holds remain reserved across the monthly boundary", async () => {
   const {ledger, setTime} = fixture({
     plan: "free", topUpCredits: 1, month: "2026-12", used: 50,
+    signupMonth: "2026-12",
   });
   setTime(Date.UTC(2026, 11, 31, 23, 59));
   const topUp = await ledger.reserve();
   setTime(Date.UTC(2027, 0, 1));
-  assert.equal((await ledger.status()).remaining, 50);
+  assert.equal((await ledger.status()).remaining, 10);
   await ledger.settle(topUp, false);
-  assert.equal((await ledger.status()).remaining, 51);
+  assert.equal((await ledger.status()).remaining, 11);
 });

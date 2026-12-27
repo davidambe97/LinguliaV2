@@ -80,7 +80,7 @@ class _BillingScreenState extends State<BillingScreen> {
                               ),
                             ),
                             Text(
-                              '${data.allowance} included per month · Resets ${data.resetDate} (UTC)',
+                              '${data.allowance} included this month · Resets ${data.resetDate} (UTC)',
                             ),
                             Text(
                               'Purchased credits: ${data.purchasedCredits}',
@@ -101,7 +101,8 @@ class _BillingScreenState extends State<BillingScreen> {
                         features: const [
                           'All core learning features',
                           'Standard translations and pronunciation',
-                          '50 AI credits per month',
+                          '50 AI credits after sign up',
+                          'Then 10 AI credits each month',
                           'Ads on Translate and Games Hub only',
                         ],
                       ),

@@ -4,7 +4,12 @@ const {HttpsError} = require("firebase-functions/v2/https");
 // Longer than the callable timeout. A terminated invocation cannot hold a
 // credit indefinitely, even if its catch/finally never got to run.
 const HOLD_MS = 5 * 60 * 1000;
-const MONTHLY = {free: 50, plus: 100};
+const FREE_SIGNUP = 50;
+const FREE_MONTHLY = 10;
+const PLUS_MONTHLY = 100;
+const LEDGER_FIELDS = [
+  "month", "used", "topUpCredits", "holds", "plan", "adFree", "signupMonth",
+];
 
 /**
  * @param {number} now Current time in milliseconds.
@@ -12,6 +17,15 @@ const MONTHLY = {free: 50, plus: 100};
  */
 function monthOf(now) {
   return new Date(now).toISOString().slice(0, 7);
+}
+
+/**
+ * @param {object} ledger Active ledger.
+ * @return {number} Included credits for the current plan and month.
+ */
+function includedAllowance(ledger) {
+  if (ledger.plan === "plus") return PLUS_MONTHLY;
+  return ledger.signupMonth === ledger.month ? FREE_SIGNUP : FREE_MONTHLY;
 }
 
 /**
@@ -30,6 +44,7 @@ function activeLedger(data, now) {
     holds,
     used,
     plan,
+    signupMonth: data.signupMonth || month,
     topUpCredits: data.topUpCredits || 0,
     adFree: data.adFree === true,
     processedPurchases: data.processedPurchases || {},
@@ -42,7 +57,7 @@ function activeLedger(data, now) {
  */
 function balance(ledger) {
   const holds = Object.values(ledger.holds);
-  const included = MONTHLY[ledger.plan];
+  const included = includedAllowance(ledger);
   const monthlyRemaining = Math.max(0, included - ledger.used -
     holds.filter((h) => h.bucket === "monthly" && h.month === ledger.month)
         .length);
@@ -69,8 +84,10 @@ function balance(ledger) {
 
 /**
  * Transactional, per-user ledger under the existing server-only rules.
- * The monthly allowance resets on the first of each UTC month; any future
- * server-granted top-ups carry over and are consumed after the allowance.
+ * Free users receive 50 included credits in their signup UTC month, then 10
+ * included credits each later UTC month. Plus stays at 100 included credits
+ * each UTC month. Included credits reset on the first of each UTC month;
+ * purchased top-ups carry over and are consumed after the included credits.
  * @param {object} db Firestore Admin SDK.
  * @param {string} uid Authenticated user's ID.
  * @param {function(): number} clock Clock, injectable in tests.
@@ -79,8 +96,26 @@ function balance(ledger) {
 function aiCredits(db, uid, clock = Date.now) {
   const ref = db.collection("users").doc(uid).collection("_server")
       .doc("ai_billing");
+
+  /**
+   * @param {object} tx Firestore transaction.
+   * @param {number} now Current time in milliseconds.
+   * @return {Promise<object>} Active ledger, creating signupMonth if needed.
+   */
+  async function loadLedger(tx, now) {
+    const data = (await tx.get(ref)).data() || {};
+    const ledger = activeLedger(data, now);
+    if (!data.signupMonth) {
+      tx.set(ref, ledger, {mergeFields: LEDGER_FIELDS});
+    }
+    return ledger;
+  }
+
   return {
     async status() {
+      await db.runTransaction(async (tx) => {
+        await loadLedger(tx, clock());
+      });
       const snap = await ref.get();
       return balance(activeLedger(snap.data() || {}, clock()));
     },
@@ -88,7 +123,7 @@ function aiCredits(db, uid, clock = Date.now) {
       const id = randomUUID();
       await db.runTransaction(async (tx) => {
         const now = clock();
-        const ledger = activeLedger((await tx.get(ref)).data() || {}, now);
+        const ledger = await loadLedger(tx, now);
         const {remaining} = balance(ledger);
         if (remaining < 1) {
           throw new HttpsError(
@@ -101,15 +136,13 @@ function aiCredits(db, uid, clock = Date.now) {
           month: ledger.month,
           expiresAt: now + HOLD_MS,
         };
-        tx.set(ref, ledger, {mergeFields: [
-          "month", "used", "topUpCredits", "holds", "plan", "adFree",
-        ]});
+        tx.set(ref, ledger, {mergeFields: LEDGER_FIELDS});
       });
       return id;
     },
     async settle(id, success) {
       await db.runTransaction(async (tx) => {
-        const ledger = activeLedger((await tx.get(ref)).data() || {}, clock());
+        const ledger = await loadLedger(tx, clock());
         const hold = ledger.holds[id];
         if (!hold) {
           if (success) {
@@ -121,14 +154,12 @@ function aiCredits(db, uid, clock = Date.now) {
         if (success && hold.bucket === "topUp") ledger.topUpCredits--;
         if (success && hold.bucket === "monthly" &&
             hold.month === ledger.month) ledger.used++;
-        tx.set(ref, ledger, {mergeFields: [
-          "month", "used", "topUpCredits", "holds", "plan", "adFree",
-        ]});
+        tx.set(ref, ledger, {mergeFields: LEDGER_FIELDS});
       });
     },
     async applyStoreState({plus, adFree, creditGrants}) {
       await db.runTransaction(async (tx) => {
-        const ledger = activeLedger((await tx.get(ref)).data() || {}, clock());
+        const ledger = await loadLedger(tx, clock());
         ledger.plan = plus ? "plus" : "free";
         if (adFree) ledger.adFree = true;
         const processed = {...ledger.processedPurchases};
@@ -139,8 +170,7 @@ function aiCredits(db, uid, clock = Date.now) {
         }
         ledger.processedPurchases = processed;
         tx.set(ref, ledger, {mergeFields: [
-          "month", "used", "topUpCredits", "holds", "plan", "adFree",
-          "processedPurchases",
+          ...LEDGER_FIELDS, "processedPurchases",
         ]});
       });
       return this.status();

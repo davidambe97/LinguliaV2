@@ -28,7 +28,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('Billing shows 50 free credits and keeps Plus at 100',
+  testWidgets('Billing shows 50 signup credits, then 10 monthly, Plus 100',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(402, 874);
@@ -46,8 +46,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('50 AI credits per month'), findsOneWidget);
+    expect(find.text('50 AI credits after sign up'), findsOneWidget);
+    expect(find.text('Then 10 AI credits each month'), findsOneWidget);
     expect(find.text('100 AI credits per month'), findsOneWidget);
-    expect(find.text('5 AI credits per month'), findsNothing);
+    expect(find.text('50 AI credits per month'), findsNothing);
   });
 }
