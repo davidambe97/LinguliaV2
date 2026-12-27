@@ -373,6 +373,7 @@ void main() {
     expect(find.byKey(const Key('dictionary_filter_all')), findsOneWidget);
     expect(find.byKey(const Key('dictionary_table_header')), findsOneWidget);
     expect(find.byKey(const Key('dictionary_search')), findsOneWidget);
+    expect(find.byKey(const Key('dictionary_translate_button')), findsOneWidget);
     expect(find.text('Phrase'), findsOneWidget);
     expect(find.text('Language'), findsOneWidget);
     expect(find.text('Meaning'), findsOneWidget);

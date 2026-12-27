@@ -7,8 +7,10 @@ import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
+import 'package:LingoMate/features/home/dictionary_translate_dialog.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
+import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -202,6 +204,23 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     return gloss;
   }
 
+  Future<void> _openTranslate() async {
+    if (!_signedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please sign in to translate phrases.')),
+      );
+      return;
+    }
+    final uid = signedInVocabularyUserId();
+    await showDictionaryTranslateDialog(
+      context: context,
+      items: _allItems,
+      collectionCodes: _collectionCodes,
+      meanings: uid == null ? null : CollectionMeanings(uid),
+    );
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -216,7 +235,21 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
+        centerTitle: true,
         title: const Text('Dictionary'),
+        actions: [
+          TextButton(
+            key: const Key('dictionary_translate_button'),
+            onPressed: _loading ? null : _openTranslate,
+            child: const Text(
+              'Translate',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
       ),
       body: GradientShell(
         child: Center(

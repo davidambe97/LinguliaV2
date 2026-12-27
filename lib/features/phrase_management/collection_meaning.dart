@@ -20,19 +20,35 @@ class CollectionMeanings {
   Future<String> resolve(VocabularyItem item, String target) async {
     final saved = item.meaningIn(target);
     if (saved != null) return saved;
+    return (await fillMissing(item, target)).meaning;
+  }
+
+  /// Writes a meaning only when the saved phrase still has none for [target].
+  /// Existing translations and unlabelled manual glosses are left unchanged.
+  Future<({String meaning, bool wrote})> fillMissing(
+    VocabularyItem item,
+    String target,
+  ) async {
     final collection = item.legacyCollection ??
         FirestorePaths.legacyCollectionName(item.languageCode);
     final key = (collection, item.id, item.surfaceForm, target);
-    return _pending.putIfAbsent(key, () async {
-      try {
-        return await _fill(item, collection, target);
-      } finally {
-        _pending.remove(key);
-      }
-    });
+    final pending = _pending[key];
+    if (pending != null) {
+      final meaning = await pending;
+      return (meaning: meaning, wrote: false);
+    }
+    final future = _fill(item, collection, target);
+    final meaningFuture = future.then((result) => result.meaning);
+    _pending[key] = meaningFuture;
+    try {
+      return await future;
+    } finally {
+      meaningFuture.ignore();
+      _pending.remove(key);
+    }
   }
 
-  Future<String> _fill(
+  Future<({String meaning, bool wrote})> _fill(
     VocabularyItem item,
     String collection,
     String target,
@@ -61,7 +77,7 @@ class CollectionMeanings {
     // A card may have mounted from an older snapshot, or another view may have
     // already filled the same meaning. Check the original document first.
     final saved = read(await ref.get()).meaningIn(target);
-    if (saved != null) return saved;
+    if (saved != null) return (meaning: saved, wrote: false);
     final source = item.languageCode.trim().toLowerCase();
     final translated = source == target
         ? item.surfaceForm
@@ -73,7 +89,7 @@ class CollectionMeanings {
     return firestore.runTransaction((transaction) async {
       final current = read(await transaction.get(ref));
       final existing = current.meaningIn(target);
-      if (existing != null) return existing;
+      if (existing != null) return (meaning: existing, wrote: false);
       transaction.update(ref, {
         // Keep a primary gloss for readers of the legacy phrase format.
         if (current.gloss == null) ...{
@@ -82,7 +98,7 @@ class CollectionMeanings {
         },
         'translatedMeanings.$target': translated,
       });
-      return translated;
+      return (meaning: translated, wrote: true);
     });
   }
 }
