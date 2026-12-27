@@ -21,8 +21,8 @@ class _DeviceVoice {
 Future<void> speakPhrase(String text, String languageCode) async {
   final phrase = text.trim();
   if (phrase.isEmpty) return;
-  final locale = normalizeSpeechLocale(languageCode);
-  if (locale.isEmpty) throw StateError('No language voice.');
+  var locale = normalizeSpeechLocale(languageCode);
+  if (locale.isEmpty) locale = 'en-US';
   final request = ++_request;
   await _tts.stop();
   if (request != _request) return;
@@ -34,7 +34,7 @@ Future<void> speakPhrase(String text, String languageCode) async {
 
   final voices = await _deviceVoices();
   if (request != _request) return;
-  final match = bestSpeechVoice(
+  final match = resolveSpeechVoice(
     voices,
     locale,
     localeOf: (voice) => voice.locale,
@@ -46,8 +46,11 @@ Future<void> speakPhrase(String text, String languageCode) async {
   } else {
     final available = await _tts.isLanguageAvailable(locale);
     if (request != _request) return;
-    if (available != true) throw StateError('No voice for $locale.');
-    await _tts.setLanguage(locale);
+    if (available == true) {
+      await _tts.setLanguage(locale);
+    } else {
+      await _tts.setLanguage('en-US');
+    }
     if (request != _request) return;
   }
 

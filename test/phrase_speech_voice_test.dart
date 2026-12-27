@@ -40,6 +40,31 @@ void main() {
     );
   });
 
+  test('falls back to another language voice when the match is missing', () {
+    const voices = [_Voice('en', 'en-US', true)];
+    final match = resolveSpeechVoice(
+      voices,
+      'es-ES',
+      localeOf: (voice) => voice.locale,
+      isLocal: (voice) => voice.local,
+    );
+    expect(match?.name, 'en');
+  });
+
+  test('uses a remote voice of the same language before another language', () {
+    const voices = [
+      _Voice('remote-es', 'es-ES', false),
+      _Voice('local-en', 'en-US', true),
+    ];
+    final match = resolveSpeechVoice(
+      voices,
+      'es-ES',
+      localeOf: (voice) => voice.locale,
+      isLocal: (voice) => voice.local,
+    );
+    expect(match?.name, 'remote-es');
+  });
+
   test('uses the saved word language, then the phrase text', () {
     expect(speechLocaleFor('ES'), 'es-ES');
     expect(speechLocaleFor('FR'), 'fr-FR');
@@ -49,7 +74,9 @@ void main() {
     expect(speechLocaleFor('General', text: 'Bonjour'), 'fr-FR');
     expect(speechLocaleFor('General', text: 'Danke'), 'de-DE');
     expect(speechLocaleFor('General', text: 'Hello'), 'en-US');
+    expect(speechLocaleFor('General', text: 'Sol'), 'en-US');
     expect(detectPhraseLanguage('Tres'), 'ES');
+    expect(detectPhraseLanguage('Sol'), isNull);
   });
 
   test('maps pronunciation speeds for web and native speech', () {
