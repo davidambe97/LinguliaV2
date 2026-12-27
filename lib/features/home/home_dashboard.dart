@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
@@ -13,6 +12,7 @@ import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/dictionary_pagination.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
@@ -371,12 +371,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   void _speak(VocabularyItem item) {
-    speakPhrase(item.surfaceForm, speechLocaleFor(item.languageCode));
-    if (!kIsWeb && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Speech playback is available on web.')),
-      );
-    }
+    playPhrase(context, item.surfaceForm, speechLocaleFor(item.languageCode));
   }
 
   @override
@@ -391,7 +386,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final pageCount = dictionaryPageCount(items.length);
     final safePage = clampDictionaryPage(_dictionaryPage, items.length);
 
-    return Scaffold(
+    return CollectionMeaningScope(
+        child: Scaffold(
       backgroundColor: Colors.transparent,
       body: GradientShell(
         child: SafeArea(
@@ -878,7 +874,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -909,8 +905,9 @@ class _PinnedHeaderDelegate extends SliverPersistentHeaderDelegate {
   ) {
     final fill =
         overlapsContent ? (overlapBackground ?? background) : background;
-    return ColoredBox(
-      color: fill,
+    return DecoratedBox(
+      decoration:
+          BoxDecoration(color: fill, borderRadius: linguliaHeaderCorners),
       child: child,
     );
   }
@@ -1082,8 +1079,6 @@ class _DictionaryPhraseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
-    final meaning = (item.gloss ?? '').trim();
-
     return LinguliaSurface(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
@@ -1141,8 +1136,8 @@ class _DictionaryPhraseCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Padding(
                   padding: const EdgeInsets.only(left: 18),
-                  child: Text(
-                    meaning.isEmpty ? 'No meaning saved' : meaning,
+                  child: CollectionMeaningText(
+                    item,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           color: colors.mutedText,
                         ),

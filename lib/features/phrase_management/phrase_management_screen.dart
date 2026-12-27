@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
@@ -10,8 +9,10 @@ import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/phrase_translation.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
+import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -81,6 +82,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   bool _isSubmitting = false;
   bool _isTranslating = false;
   bool _previewFailed = false;
+  bool _sourceChosen = false;
   Timer? _debounce;
   int _previewRequest = 0;
 
@@ -124,7 +126,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       }
       return;
     }
-    if (_sourceLanguage == _targetLanguage) {
+    if (_sourceChosen && _sourceLanguage == _targetLanguage) {
       if (mounted) {
         setState(() {
           _translatedText = inputText;
@@ -143,7 +145,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       final translated = await translatePhrase(
         inputText,
         _targetLanguage,
-        sourceLanguage: _sourceLanguage,
+        sourceLanguage: _sourceChosen ? _sourceLanguage : null,
       );
       if (!mounted || request != _previewRequest) return;
       setState(() {
@@ -179,6 +181,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     setState(() {
       _sourceLanguage = previousTarget;
       _targetLanguage = previousSource;
+      _sourceChosen = true;
       if (previousTranslation.isNotEmpty &&
           !previousTranslation.startsWith('Error:')) {
         _inputController.text = previousTranslation;
@@ -193,8 +196,9 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   void _selectQuickLanguage(String code) {
     if (code == _targetLanguage) return;
     setState(() {
-      if (code == _sourceLanguage) {
+      if (_sourceChosen && code == _sourceLanguage) {
         _sourceLanguage = _targetLanguage;
+        _sourceChosen = true;
       }
       _targetLanguage = code;
     });
@@ -223,6 +227,13 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                       ),
                 ),
               ),
+              if (source)
+                ListTile(
+                  leading: const Icon(Icons.language),
+                  title: const Text('Auto-detect'),
+                  trailing: !_sourceChosen ? const Icon(Icons.check) : null,
+                  onTap: () => Navigator.pop(context, 'auto'),
+                ),
               for (final lang in _langs)
                 ListTile(
                   leading: ClipOval(
@@ -234,12 +245,12 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                     ),
                   ),
                   title: Text(lang.label),
-                  trailing: lang.code == current
+                  trailing: lang.code == current && (!source || _sourceChosen)
                       ? Icon(Icons.check,
                           color: Theme.of(context).colorScheme.primary)
                       : null,
-                  enabled: lang.code != other,
-                  onTap: lang.code == other
+                  enabled: lang.code != other || (!source && !_sourceChosen),
+                  onTap: lang.code == other && (source || _sourceChosen)
                       ? null
                       : () => Navigator.pop(context, lang.code),
                 ),
@@ -251,7 +262,8 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     if (chosen == null || !mounted) return;
     setState(() {
       if (source) {
-        _sourceLanguage = chosen;
+        _sourceChosen = chosen != 'auto';
+        _sourceLanguage = _sourceChosen ? chosen : 'en';
       } else {
         _targetLanguage = chosen;
       }
@@ -264,12 +276,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   void _speakTranslation() {
     final text = _translatedText.trim();
     if (text.isEmpty || text.startsWith('Error:')) return;
-    speakPhrase(text, _targetLanguage);
-    if (!kIsWeb && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Speech playback is available on web.')),
-      );
-    }
+    playPhrase(context, text, speechLocaleFor(_targetLanguage));
   }
 
   Future<void> _savePhrase({bool translation = false}) async {
@@ -282,7 +289,18 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
         context,
         vocabulary: () => _engine,
         phrase: phrase,
-        sourceLanguage: translation ? _targetLanguage : null,
+        sourceLanguage: translation
+            ? _targetLanguage
+            : _sourceChosen
+                ? _sourceLanguage
+                : null,
+        previewMeaning: _translatedText.isEmpty || _isTranslating
+            ? null
+            : translation
+                ? _sourceChosen
+                    ? (text: input, language: _sourceLanguage)
+                    : null
+                : (text: _translatedText, language: _targetLanguage),
         source:
             translation ? VocabularySource.translate : VocabularySource.manual,
       );
@@ -345,32 +363,27 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   }
 
   Widget _buildHeader(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinguliaTokens.brandGradient,
-        boxShadow: [
-          BoxShadow(
-            color: LinguliaTokens.brandPrimary.withValues(alpha: 0.28),
-            blurRadius: 18,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        color: linguliaHeaderColor(context),
+        borderRadius: linguliaHeaderCorners,
       ),
       child: SafeArea(
         bottom: false,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            widget.embeddedInShell ? LinguliaTokens.spaceLg : 8,
-            LinguliaTokens.spaceSm,
+            4,
+            0,
             LinguliaTokens.spaceLg,
-            LinguliaTokens.spaceMd,
+            0,
           ),
           child: Row(
             children: [
               if (!widget.embeddedInShell)
                 IconButton(
-                  icon: const Icon(Icons.arrow_back, color: Colors.white),
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.chevron_left_rounded,
+                      color: Colors.white),
                   onPressed: () {
                     if (Navigator.of(context).canPop()) {
                       Navigator.of(context).pop();
@@ -380,11 +393,14 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
                   },
                 )
               else
-                const SizedBox(width: 8),
+                const IconTheme(
+                  data: IconThemeData(color: Colors.white),
+                  child: LearnHomeButton(),
+                ),
               const Expanded(
                 child: Text(
                   'Translate and Add Phrase',
-                  textAlign: TextAlign.center,
+                  textAlign: TextAlign.start,
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -433,25 +449,29 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
     required _PhraseLang lang,
     required bool isSource,
   }) {
+    final autoDetect = isSource && !_sourceChosen;
     return LinguliaSurface(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: () => _pickLanguage(source: isSource),
       borderRadius: BorderRadius.circular(16),
       child: Row(
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: Image.asset(
-              lang.flagAsset,
-              width: 28,
-              height: 20,
-              fit: BoxFit.cover,
+          if (autoDetect)
+            const SizedBox(width: 28, child: Icon(Icons.language, size: 20))
+          else
+            ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: Image.asset(
+                lang.flagAsset,
+                width: 28,
+                height: 20,
+                fit: BoxFit.cover,
+              ),
             ),
-          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              lang.label,
+              autoDetect ? 'Auto-detect' : lang.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
@@ -679,5 +699,3 @@ class _QuickFlagChip extends StatelessWidget {
     );
   }
 }
-
-/// Minimal web speech helper — no-op when dart:html is unavailable.

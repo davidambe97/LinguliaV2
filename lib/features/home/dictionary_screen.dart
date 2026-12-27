@@ -8,6 +8,7 @@ import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
@@ -208,7 +209,8 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     final tableMuted = scheme.onSurface.withValues(alpha: 0.72);
     final tableRule = tableText.withValues(alpha: 0.14);
 
-    return Scaffold(
+    return CollectionMeaningScope(
+        child: Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
         automaticallyImplyLeading: false,
@@ -275,75 +277,116 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                 Expanded(
                   child: _loading
                       ? const Center(child: CircularProgressIndicator())
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(
-                            LinguliaTokens.spaceLg,
-                            0,
-                            LinguliaTokens.spaceLg,
-                            LinguliaTokens.spaceLg,
-                          ),
-                          children: [
-                            if (_error != null)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: LinguliaTokens.spaceMd,
-                                ),
-                                child: Text(
-                                  _error!,
-                                  style: TextStyle(color: scheme.error),
-                                ),
-                              ),
-                            LinguliaSurface(
-                              padding: EdgeInsets.zero,
-                              clipBehavior: Clip.antiAlias,
-                              child: Column(
-                                children: [
-                                  _DictionaryTableHeader(color: tableMuted),
-                                  Divider(height: 1, color: tableRule),
-                                  if (!_signedIn)
-                                    _DictionaryTableMessage(
-                                      message:
-                                          'Sign in to see your saved phrases. Nothing is shown until then.',
-                                      color: tableText,
-                                    )
-                                  else if (items.isEmpty)
-                                    _DictionaryTableMessage(
-                                      message: _search.text.trim().isNotEmpty
-                                          ? 'No phrases match your search.'
-                                          : _languageFilter != _allFilter
-                                              ? 'No phrases in this collection yet.'
-                                              : 'No saved phrases yet.',
-                                      color: tableText,
-                                    )
-                                  else
-                                    for (var i = 0; i < items.length; i++) ...[
-                                      _DictionaryTableRow(
-                                        phrase: items[i].surfaceForm,
-                                        language: languageDisplayName(
-                                          items[i].languageCode,
-                                        ),
-                                        meaning: _meaning(items[i]),
-                                        meaningMuted:
-                                            items[i].gloss?.trim().isEmpty ??
-                                                true,
-                                        muted: tableMuted,
-                                        shaded: i.isOdd,
+                      : _languageFilter != _allFilter && items.isNotEmpty
+                          ? ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                              itemCount: items.length,
+                              separatorBuilder: (_, __) => const SizedBox(
+                                  height: LinguliaTokens.spaceSm),
+                              itemBuilder: (context, index) {
+                                final item = items[index];
+                                return LinguliaSurface(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        dictionaryCardLabel(item),
+                                        style: TextStyle(color: scheme.primary),
                                       ),
-                                      if (i != items.length - 1)
-                                        Divider(height: 1, color: tableRule),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.surfaceForm,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      CollectionMeaningText(
+                                        item,
+                                        style: TextStyle(color: tableMuted),
+                                      ),
                                     ],
-                                ],
+                                  ),
+                                );
+                              },
+                            )
+                          : ListView(
+                              padding: const EdgeInsets.fromLTRB(
+                                LinguliaTokens.spaceLg,
+                                0,
+                                LinguliaTokens.spaceLg,
+                                LinguliaTokens.spaceLg,
                               ),
+                              children: [
+                                if (_error != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: LinguliaTokens.spaceMd,
+                                    ),
+                                    child: Text(
+                                      _error!,
+                                      style: TextStyle(color: scheme.error),
+                                    ),
+                                  ),
+                                LinguliaSurface(
+                                  padding: EdgeInsets.zero,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Column(
+                                    children: [
+                                      _DictionaryTableHeader(color: tableMuted),
+                                      Divider(height: 1, color: tableRule),
+                                      if (!_signedIn)
+                                        _DictionaryTableMessage(
+                                          message:
+                                              'Sign in to see your saved phrases. Nothing is shown until then.',
+                                          color: tableText,
+                                        )
+                                      else if (items.isEmpty)
+                                        _DictionaryTableMessage(
+                                          message: _search.text
+                                                  .trim()
+                                                  .isNotEmpty
+                                              ? 'No phrases match your search.'
+                                              : _languageFilter != _allFilter
+                                                  ? 'No phrases in this collection yet.'
+                                                  : 'No saved phrases yet.',
+                                          color: tableText,
+                                        )
+                                      else
+                                        for (var i = 0;
+                                            i < items.length;
+                                            i++) ...[
+                                          _DictionaryTableRow(
+                                            phrase: items[i].surfaceForm,
+                                            language: languageDisplayName(
+                                              items[i].languageCode,
+                                            ),
+                                            meaning: _meaning(items[i]),
+                                            meaningMuted: items[i]
+                                                    .gloss
+                                                    ?.trim()
+                                                    .isEmpty ??
+                                                true,
+                                            muted: tableMuted,
+                                            shaded: i.isOdd,
+                                          ),
+                                          if (i != items.length - 1)
+                                            Divider(
+                                                height: 1, color: tableRule),
+                                        ],
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
                 ),
               ],
             ),
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

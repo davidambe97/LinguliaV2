@@ -10,6 +10,7 @@ class WordSudokuSessionState {
     required this.boxRows,
     required this.boxCols,
     required this.symbols,
+    this.meanings = const {},
     required this.vocabularyIds,
     required this.board,
     required this.solution,
@@ -33,6 +34,7 @@ class WordSudokuSessionState {
 
   /// Unique words used as Sudoku symbols (length == [size]).
   final List<String> symbols;
+  final Map<String, String> meanings;
 
   /// Vocabulary ids aligned with [symbols].
   final List<String> vocabularyIds;
@@ -57,8 +59,9 @@ class WordSudokuSessionState {
     return true;
   }
 
-  WordSudokuStatus get status =>
-      isSolved ? WordSudokuStatus.solved : WordSudokuStatus.playing;
+  WordSudokuStatus get status => completed && isSolved
+      ? WordSudokuStatus.solved
+      : WordSudokuStatus.playing;
 
   int get filledCount {
     var n = 0;
@@ -77,6 +80,7 @@ class WordSudokuSessionState {
     int? boxRows,
     int? boxCols,
     List<String>? symbols,
+    Map<String, String>? meanings,
     List<String>? vocabularyIds,
     List<List<String>>? board,
     List<List<String>>? solution,
@@ -95,6 +99,7 @@ class WordSudokuSessionState {
       boxRows: boxRows ?? this.boxRows,
       boxCols: boxCols ?? this.boxCols,
       symbols: symbols ?? this.symbols,
+      meanings: meanings ?? this.meanings,
       vocabularyIds: vocabularyIds ?? this.vocabularyIds,
       board: board ?? this.board,
       solution: solution ?? this.solution,
@@ -109,10 +114,14 @@ class WordSudokuSessionState {
   }
 
   WordSudokuSessionState withCell(int row, int col, String value) {
-    if (givenMask[row][col]) return this;
-    final nextBoard = board
-        .map((r) => List<String>.from(r))
-        .toList(growable: false);
+    if (row < 0 ||
+        row >= size ||
+        col < 0 ||
+        col >= size ||
+        givenMask[row][col] ||
+        (value.isNotEmpty && !symbols.contains(value))) return this;
+    final nextBoard =
+        board.map((r) => List<String>.from(r)).toList(growable: false);
     nextBoard[row][col] = value;
     return copyWith(board: nextBoard);
   }
@@ -124,6 +133,7 @@ class WordSudokuSessionState {
         'boxRows': boxRows,
         'boxCols': boxCols,
         'symbols': symbols,
+        'meanings': meanings,
         'vocabularyIds': vocabularyIds,
         'board': board,
         'solution': solution,
@@ -169,6 +179,7 @@ class WordSudokuSessionState {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      meanings: Map<String, String>.from(json['meanings'] as Map? ?? const {}),
       vocabularyIds: (json['vocabularyIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -177,8 +188,8 @@ class WordSudokuSessionState {
       solution: readGrid(json['solution']),
       givenMask: readMask(json['givenMask']),
       difficulty: GameDifficultyX.fromStorage(json['difficulty'] as String?),
-      collectionKey:
-          json['collectionKey'] as String? ?? GameLaunchConfig.allCollectionsKey,
+      collectionKey: json['collectionKey'] as String? ??
+          GameLaunchConfig.allCollectionsKey,
       languageCode: json['languageCode'] as String? ?? 'General',
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
       completed: json['completed'] as bool? ?? false,

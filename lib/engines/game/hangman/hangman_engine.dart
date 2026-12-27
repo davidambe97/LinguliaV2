@@ -1,17 +1,18 @@
 import 'dart:math';
 
+import 'package:characters/characters.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:LingoMate/engines/game/game_engine.dart';
+import 'package:LingoMate/engines/game/game_vocabulary.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/engines/notification/continuation_hooks.dart';
 import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
-import 'package:LingoMate/features/home/collection_vocabulary.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
-import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
 import 'package:LingoMate/shared/session/session_store.dart';
 
 /// Hangman Game Engine — personal vocabulary, letter autosave, mastery on win.
@@ -76,31 +77,51 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     await _configStore.save(gameId, cfg);
 
     final defaults = HangmanDifficultyDefaults.forDifficulty(cfg.difficulty);
-    final pool = await _loadVocabulary(cfg);
+    final target = await FirestoreUserSettingsRepository().getMainLanguage(uid);
+    final pool = await loadGameVocabulary(_vocabulary.repository, cfg);
     final candidates = pool.where((item) {
       final secret = HangmanSessionState.normalizeSecret(item.surfaceForm);
-      return secret.length >= defaults.minLetters &&
-          secret.length <= defaults.maxLetters;
+      final words = secret.split(' ').where(
+            (word) => word.characters.any(HangmanSessionState.isLetter),
+          );
+      final letters =
+          secret.characters.where(HangmanSessionState.isLetter).length;
+      final phrase = cfg.difficulty == GameDifficulty.advanced;
+      return (phrase ? words.length >= 2 : words.length == 1) &&
+          letters >= defaults.minLetters &&
+          letters <= defaults.maxLetters &&
+          secret.characters.length <= 60 &&
+          savedGameMeaning(item, target) != null;
     }).toList();
 
     if (candidates.isEmpty) {
       throw StateError(
-        'No vocabulary words fit ${cfg.difficulty.label} Hangman '
-        '(${defaults.minLetters}–${defaults.maxLetters} letters). '
-        'Add more phrases on Learn.',
+        '${cfg.difficulty.label} Hangman needs '
+        '${cfg.difficulty == GameDifficulty.advanced ? 'a multiword phrase' : 'a single word'} '
+        'with ${defaults.minLetters}–${defaults.maxLetters} letters and a saved translation.',
       );
     }
 
     final item = candidates[_random.nextInt(candidates.length)];
     final secret = HangmanSessionState.normalizeSecret(item.surfaceForm);
+    final extras = <String>{
+      for (final entry in pool)
+        if (entry.languageCode.toLowerCase() == item.languageCode.toLowerCase())
+          ...HangmanSessionState.normalizeSecret(entry.surfaceForm)
+              .characters
+              .where((ch) =>
+                  HangmanSessionState.isLetter(ch) &&
+                  !RegExp(r'^[A-Z]$').hasMatch(ch)),
+    }.toList()
+      ..shuffle(_random);
     final state = HangmanSessionState(
       sessionId: 'hangman_${DateTime.now().millisecondsSinceEpoch}',
       userId: uid,
       vocabularyId: item.id,
       secretWord: secret,
       languageCode: item.languageCode,
-      // Always-on meaning: gloss preferred, clear fallback otherwise.
-      hint: HangmanSessionState.meaningHintFor(item, secret: secret),
+      hint: savedGameMeaning(item, target),
+      extraLetters: extras.take(13).toList(),
       contextBlurb: HangmanSessionState.contextBlurbFor(item, cfg),
       maxWrong: defaults.maxWrong,
       difficulty: cfg.difficulty,
@@ -111,52 +132,6 @@ class HangmanEngine implements GameEngine<HangmanSessionState> {
     // One unfinished Hangman round per user — new game replaces prior snapshot.
     await saveSession(state);
     return state;
-  }
-
-  Future<List<VocabularyItem>> _loadVocabulary(GameLaunchConfig config) async {
-    _requireUid(_auth.currentUser?.uid ?? '');
-    final all = config.collectionKey == GameLaunchConfig.allCollectionsKey;
-    final codes = <String>[];
-    if (all) {
-      for (final c in await _vocabulary.listCollections()) {
-        codes.add(c.languageCode ?? c.name);
-      }
-      if (codes.isEmpty) codes.add('General');
-    } else {
-      codes.add(config.collectionKey);
-    }
-
-    final seen = <String>{};
-    final items = <VocabularyItem>[];
-    Object? firstError;
-    var successCount = 0;
-    for (final code in codes) {
-      try {
-        final list = all
-            ? await _vocabulary.repository.listForLanguage(code)
-            : await readCollectionVocabulary(_vocabulary.repository, code);
-        successCount++;
-        for (final item in list) {
-          if (item.surfaceForm.trim().isEmpty) continue;
-          if (seen.add(item.id)) items.add(item);
-        }
-      } catch (e) {
-        firstError ??= e;
-      }
-    }
-
-    // Specific collection: surface load failures instead of "add phrases".
-    if (config.collectionKey != GameLaunchConfig.allCollectionsKey &&
-        successCount == 0 &&
-        firstError != null) {
-      throw StateError('Could not load vocabulary for this collection.');
-    }
-    if (config.collectionKey == GameLaunchConfig.allCollectionsKey &&
-        successCount == 0 &&
-        firstError != null) {
-      throw StateError('Could not load vocabulary collections.');
-    }
-    return items;
   }
 
   /// Guess one letter; autosaves after each press.

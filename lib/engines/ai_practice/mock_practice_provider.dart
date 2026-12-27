@@ -3,16 +3,13 @@ import 'package:LingoMate/shared/models/vocabulary_item.dart';
 
 /// Deterministic local mock used when Cloud Functions / AI_API_KEY are unavailable.
 ///
-/// Mirrors the server mock so Flutter UI works in local/dev and unsigned web
-/// preview. Never mutates vocabulary translations. Sentences use cloze blanks
-/// so answers are not revealed upfront.
+/// A clearly labelled sample for when live generation is unavailable.
 class MockPracticeProvider {
   const MockPracticeProvider();
 
   static const configureHint =
-      'configure AI_API_KEY — set the Firebase Functions secret AI_API_KEY '
-      '(OpenAI or Anthropic), deploy generatePractice, then retry. '
-      'Until then Lingulia uses this deterministic mock provider.';
+      'Offline sample (mock). No AI service generated these questions. '
+      'Live practice requires AI_API_KEY and the generatePractice deployment.';
 
   PracticeExercise generate({
     required List<VocabularyItem> vocabulary,
@@ -28,8 +25,7 @@ class MockPracticeProvider {
       throw StateError('Select at least one vocabulary item.');
     }
 
-    final sessionId =
-        'practice_local_${DateTime.now().millisecondsSinceEpoch}';
+    final sessionId = 'practice_local_${DateTime.now().millisecondsSinceEpoch}';
     final sentences = <PracticeSentence>[];
     final questions = <PracticeQuestion>[];
     final hintText = promptHint?.trim() ?? '';
@@ -37,11 +33,10 @@ class MockPracticeProvider {
     for (var index = 0; index < items.length; index++) {
       final item = items[index];
       final word = item.surfaceForm.trim();
-      final gloss =
-          (item.gloss?.trim().isNotEmpty ?? false) ? item.gloss!.trim() : 'meaning';
-      final sentenceText =
-          'In everyday use, ____ fits naturally — think of it as relating '
-          'to $gloss.${hintText.isNotEmpty ? ' ($hintText)' : ''}';
+      final gloss = (item.gloss?.trim().isNotEmpty ?? false)
+          ? item.gloss!.trim()
+          : 'meaning';
+      final sentenceText = '____ means “$gloss”.';
       sentences.add(
         PracticeSentence(
           index: index,
@@ -50,65 +45,15 @@ class MockPracticeProvider {
         ),
       );
 
-      final distractors = items
-          .where((v) => v.id != item.id)
-          .map((v) => v.surfaceForm.trim())
-          .where((s) => s.isNotEmpty)
-          .take(3)
-          .toList();
-      while (distractors.length < 3) {
-        distractors.add('option_${distractors.length + 1}');
-      }
-      final options = _shuffle(
-        [word, ...distractors],
-        '$sessionId:${item.id}',
-      );
-
       questions.add(
         PracticeQuestion(
           id: 'q_${index}_${item.id}',
           vocabularyId: item.id,
           sentenceIndex: index,
-          type: PracticeQuestionType.multipleChoice,
-          prompt:
-              'Which vocabulary word completes the blank in sentence ${index + 1}?',
-          options: options,
+          type: PracticeQuestionType.fillBlank,
+          prompt: 'Type the vocabulary word or phrase that fills the blank.',
           correctAnswer: word,
           blankLabel: word,
-        ),
-      );
-    }
-
-    if (items.length >= 2) {
-      final a = items[0];
-      final b = items[1];
-      final bridgeIndex = sentences.length;
-      final aGloss =
-          (a.gloss?.trim().isNotEmpty ?? false) ? a.gloss!.trim() : 'the first idea';
-      final bGloss = (b.gloss?.trim().isNotEmpty ?? false)
-          ? b.gloss!.trim()
-          : 'the second idea';
-      sentences.add(
-        PracticeSentence(
-          index: bridgeIndex,
-          text:
-              'Linking your words: first think of ____ ($aGloss), then connect '
-              'it with ____ ($bGloss).',
-          linkedVocabularyIds: [a.id, b.id],
-        ),
-      );
-      questions.add(
-        PracticeQuestion(
-          id: 'q_bridge_${a.id}_${b.id}',
-          vocabularyId: a.id,
-          sentenceIndex: bridgeIndex,
-          type: PracticeQuestionType.fillBlank,
-          prompt:
-              'Type the word for the first blank in sentence ${bridgeIndex + 1} '
-              '($aGloss).',
-          options: const [],
-          correctAnswer: a.surfaceForm.trim(),
-          blankLabel: a.surfaceForm.trim(),
         ),
       );
     }
@@ -117,6 +62,7 @@ class MockPracticeProvider {
       sessionId: sessionId,
       provider: provider,
       configureHint: hint ?? configureHint,
+      scenario: hintText.isEmpty ? null : hintText,
       vocabulary: items
           .map(
             (v) => PracticeVocabularyRef(
@@ -132,21 +78,5 @@ class MockPracticeProvider {
       cached: false,
       vocabularyMutationAllowed: false,
     );
-  }
-
-  List<String> _shuffle(List<String> items, String seed) {
-    final arr = [...items];
-    var h = 0;
-    for (var i = 0; i < seed.length; i++) {
-      h = (((h << 5) - h) + seed.codeUnitAt(i)) & 0x7fffffff;
-    }
-    for (var i = arr.length - 1; i > 0; i--) {
-      h = (h * 1664525 + 1013904223) & 0x7fffffff;
-      final j = h % (i + 1);
-      final tmp = arr[i];
-      arr[i] = arr[j];
-      arr[j] = tmp;
-    }
-    return arr;
   }
 }

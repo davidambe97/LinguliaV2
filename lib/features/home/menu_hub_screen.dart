@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
@@ -34,7 +35,7 @@ class MenuHubScreen extends StatelessWidget {
     _MenuItem(
       feature: ShellFeature.aiPractice,
       icon: Icons.auto_awesome,
-      subtitle: 'Linked-sentence practice',
+      subtitle: 'Contextual vocabulary practice',
     ),
     _MenuItem(
       feature: ShellFeature.progress,
@@ -54,19 +55,16 @@ class MenuHubScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        leading: const LearnHomeButton(),
+        title: const Text('Menu'),
+      ),
       body: GradientShell(
         child: SafeArea(
           bottom: false,
           child: ListView(
             padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
             children: [
-              Text(
-                'Menu',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-              ),
-              const SizedBox(height: 4),
               Text(
                 'Jump into any Lingulia feature',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(

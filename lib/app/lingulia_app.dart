@@ -239,6 +239,12 @@ WordSudokuSessionState _previewSudokuSession() {
     boxRows: 2,
     boxCols: 2,
     symbols: symbols,
+    meanings: const {
+      'casa': 'house',
+      'perro': 'dog',
+      'gato': 'cat',
+      'sol': 'sun',
+    },
     vocabularyIds: const ['1', '2', '3', '4'],
     board: board.map((r) => List<String>.from(r)).toList(),
     solution: solution.map((r) => List<String>.from(r)).toList(),

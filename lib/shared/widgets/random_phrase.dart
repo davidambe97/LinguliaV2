@@ -189,7 +189,8 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
                 key: const Key('word_of_the_day_speaker'),
                 tooltip: 'Play phrase',
                 onPressed: _hasSavedPhrase
-                    ? () => speakPhrase(
+                    ? () => playPhrase(
+                          context,
                           _randomPhrase,
                           speechLocaleFor(_randomLanguage),
                         )

@@ -295,7 +295,8 @@ class _GamesHubHomeState extends State<GamesHubHome> {
             _GameCard(
               icon: Icons.sports_esports,
               title: 'Hangman',
-              subtitle: 'Guess the word from your vocabulary.',
+              subtitle:
+                  'Use the saved translation to spell the word or phrase.',
               config: _hangmanConfig,
               collections: _collections,
               loading: _loading || _launching,
@@ -349,7 +350,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
       case GameDifficulty.medium:
         return '6×6 grid';
       case GameDifficulty.advanced:
-        return '9×9 grid (falls back if vocabulary is thin)';
+        return '9×9 grid';
     }
   }
 }

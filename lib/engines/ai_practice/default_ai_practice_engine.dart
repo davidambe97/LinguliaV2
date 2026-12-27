@@ -51,6 +51,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   final bool preferLocalMock;
 
   static const _sessionKind = SessionKinds.practice;
+  static const _savedKind = 'practice_library';
 
   bool get _signedIn => _authOrDefault.currentUser != null;
 
@@ -87,43 +88,78 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       );
     }
 
-    if (preferLocalMock || !_signedIn) {
-      return _mock.generate(vocabulary: trimmed, promptHint: promptHint);
+    if (preferLocalMock)
+      return generateSample(items: trimmed, promptHint: promptHint);
+    if (_authOrDefault.currentUser?.uid != userId) {
+      throw StateError('Sign in to generate AI practice.');
     }
 
-    try {
-      final callable = _functions.httpsCallable(
-        'generatePractice',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
-      );
-      final result = await callable.call(<String, dynamic>{
-        'vocabularyIds': trimmed.map((e) => e.id).toList(),
-        if (promptHint != null && promptHint.trim().isNotEmpty)
-          'promptHint': promptHint.trim(),
-        'forceRefresh': forceRefresh,
-      });
-      final data = Map<String, dynamic>.from(result.data as Map);
-      return PracticeExercise.fromJson(data);
-    } on FirebaseFunctionsException catch (e) {
-      // Clear configure / rate-limit paths bubble up; otherwise mock for UX.
-      if (e.code == 'resource-exhausted' ||
-          e.code == 'permission-denied' ||
-          e.code == 'unauthenticated' ||
-          e.code == 'invalid-argument') {
-        rethrow;
-      }
-      return _mock.generate(
-        vocabulary: trimmed,
-        promptHint: promptHint,
-        hint:
-            '${MockPracticeProvider.configureHint} (callable unavailable: ${e.code})',
-      );
-    } catch (_) {
-      return _mock.generate(
-        vocabulary: trimmed,
-        promptHint: promptHint,
+    final callable = _functions.httpsCallable(
+      'generatePractice',
+      options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
+    );
+    final result = await callable.call(<String, dynamic>{
+      'vocabularyIds': trimmed.map((e) => e.id).toList(),
+      if (promptHint != null && promptHint.trim().isNotEmpty)
+        'promptHint': promptHint.trim(),
+      'forceRefresh': forceRefresh,
+    });
+    final data = Map<String, dynamic>.from(result.data as Map);
+    final exercise = PracticeExercise.fromJson(data);
+    if (exercise.isSample) {
+      // Older deployed callables silently return a mock on configuration errors.
+      throw FirebaseFunctionsException(
+        code: 'failed-precondition',
+        message:
+            exercise.configureHint ?? 'Live AI practice is not configured.',
       );
     }
+    if (exercise.questions.isEmpty)
+      throw StateError('AI returned no questions.');
+    return exercise;
+  }
+
+  @override
+  PracticeExercise generateSample({
+    required List<VocabularyItem> items,
+    String? promptHint,
+  }) =>
+      _mock.generate(vocabulary: items, promptHint: promptHint);
+
+  @override
+  Future<void> rememberExercise(PracticeExercise exercise) async {
+    final previous = await loadSavedExercises();
+    await _sessions.saveUnfinished(SessionSnapshot(
+      kind: _savedKind,
+      savedAt: DateTime.now(),
+      payload: {
+        'exercises': [
+          exercise.toJson(),
+          for (final item in previous
+              .where((e) => e.sessionId != exercise.sessionId)
+              .take(19))
+            item.toJson(),
+        ],
+      },
+    ));
+  }
+
+  @override
+  Future<List<PracticeExercise>> loadSavedExercises() async {
+    final snapshot = await _sessions.loadUnfinished(_savedKind);
+    final raw = snapshot?.payload['exercises'];
+    if (raw is! List) return [];
+    final result = <PracticeExercise>[];
+    for (final entry in raw) {
+      try {
+        final exercise =
+            PracticeExercise.fromJson(Map<String, dynamic>.from(entry as Map));
+        if (exercise.questions.isNotEmpty) result.add(exercise);
+      } catch (_) {
+        // A corrupt saved entry must not hide the rest of the library.
+      }
+    }
+    return result;
   }
 
   Future<List<VocabularyItem>> _resolveItems(List<String> ids) async {
@@ -197,7 +233,8 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     // Verified-only mastery — never touch vocabulary translations.
     // Idempotent per questionId within the session.
     var awarded = [...next.masteryAwardedQuestionIds];
-    if (evaluated.verified &&
+    if (!state.replay &&
+        evaluated.verified &&
         evaluated.vocabularyId.isNotEmpty &&
         !awarded.contains(question.id)) {
       await _progress.updateMastery(
@@ -231,19 +268,8 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
 
   @override
   Future<void> saveSession(PracticeSessionState state) async {
-    // Defense in depth: never persist a flag that would allow vocab writes.
-    final safe = state.copyWith(
-      exercise: PracticeExercise(
-        sessionId: state.exercise.sessionId,
-        provider: state.exercise.provider,
-        configureHint: state.exercise.configureHint,
-        vocabulary: state.exercise.vocabulary,
-        sentences: state.exercise.sentences,
-        questions: state.exercise.questions,
-        cached: state.exercise.cached,
-        vocabularyMutationAllowed: false,
-      ),
-    );
+    // Exercise serialization always disables vocabulary writes.
+    final safe = state;
     await _sessions.saveUnfinished(
       SessionSnapshot(
         kind: _sessionKind,
@@ -293,7 +319,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     PracticeSessionState state,
   ) async {
     var next = state.copyWith(completed: true);
-    if (!next.masteryRecorded) {
+    if (!next.replay && !next.masteryRecorded) {
       // Deterministic id so retries merge instead of duplicating events.
       final eventId = 'practice_completed_${next.sessionId}';
       await _progress.recordEvent(
@@ -306,8 +332,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
             'questionCount': next.exercise.questions.length,
             'correctCount': next.correctCount,
             'verifiedCount': next.results.where((r) => r.verified).length,
-            'vocabularyIds':
-                next.exercise.vocabulary.map((v) => v.id).toList(),
+            'vocabularyIds': next.exercise.vocabulary.map((v) => v.id).toList(),
             'vocabularyMutationAllowed': false,
           },
           createdAt: DateTime.now(),

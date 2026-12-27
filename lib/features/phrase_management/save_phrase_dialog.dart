@@ -14,6 +14,7 @@ Future<String?> savePhraseToCollection(
   String? collectionCode,
   List<String>? filterCodes,
   String? sourceLanguage,
+  ({String text, String language})? previewMeaning,
   VocabularySource source = VocabularySource.manual,
 }) async {
   final uid = signedInVocabularyUserId();
@@ -29,6 +30,7 @@ Future<String?> savePhraseToCollection(
       phrase: phrase,
       collectionCode: collectionCode,
       sourceLanguage: sourceLanguage,
+      previewMeaning: previewMeaning,
       source: source,
     );
   }
@@ -40,6 +42,7 @@ Future<String?> savePhraseToCollection(
       phrase: phrase,
       filterCodes: filterCodes,
       sourceLanguage: sourceLanguage,
+      previewMeaning: previewMeaning,
       source: source,
     ),
   );
@@ -51,6 +54,7 @@ class _SavePhraseDialog extends StatefulWidget {
     required this.phrase,
     required this.filterCodes,
     required this.sourceLanguage,
+    required this.previewMeaning,
     required this.source,
   });
 
@@ -58,6 +62,7 @@ class _SavePhraseDialog extends StatefulWidget {
   final String phrase;
   final List<String>? filterCodes;
   final String? sourceLanguage;
+  final ({String text, String language})? previewMeaning;
   final VocabularySource source;
 
   @override
@@ -97,6 +102,7 @@ class _SavePhraseDialogState extends State<_SavePhraseDialog> {
         collectionCode: code,
         typedMeaning: _meaning.text,
         sourceLanguage: widget.sourceLanguage,
+        previewMeaning: widget.previewMeaning,
         source: widget.source,
       );
       if (mounted) Navigator.of(context).pop(saved);

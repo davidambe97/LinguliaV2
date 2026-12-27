@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:characters/characters.dart';
+
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -17,6 +19,7 @@ class HangmanSessionState {
     this.hint,
     this.contextBlurb,
     this.guessedLetters = const [],
+    this.extraLetters = const [],
     this.maxWrong = 6,
     this.hintRevealed = false,
     this.letterRevealUsed = false,
@@ -34,16 +37,17 @@ class HangmanSessionState {
   final String? userId;
   final String vocabularyId;
 
-  /// Normalized uppercase letters A–Z only (spaces / punctuation stripped).
+  /// Uppercase answer with the original word breaks and punctuation.
   final String secretWord;
   final String languageCode;
 
-  /// Always-on meaning gloss (English translation when available).
+  /// Always-on saved translation into the learner's main language.
   final String? hint;
 
   /// Extra word context shown when the Word context power is used.
   final String? contextBlurb;
   final List<String> guessedLetters;
+  final List<String> extraLetters;
   final int maxWrong;
 
   /// Legacy flag: older sessions gated the gloss behind a reveal button.
@@ -68,7 +72,22 @@ class HangmanSessionState {
   /// True when optional powers (or a legacy hint reveal) assisted the round.
   bool get powerAssisted => letterRevealUsed || contextRevealed || hintRevealed;
 
-  Set<String> get secretLetters => secretWord.split('').toSet();
+  static final _letter = RegExp(r'\p{L}', unicode: true);
+  static bool isLetter(String value) => _letter.hasMatch(value);
+
+  Set<String> get secretLetters =>
+      secretWord.characters.where(isLetter).toSet();
+
+  bool get advancedPowerUsed =>
+      difficulty == GameDifficulty.advanced && powerAssisted;
+
+  bool get canRevealLetter =>
+      status == HangmanStatus.playing &&
+      !letterRevealUsed &&
+      !advancedPowerUsed;
+
+  bool get canRevealContext =>
+      status == HangmanStatus.playing && !contextRevealed && !advancedPowerUsed;
 
   List<String> get wrongLetters => guessedLetters
       .where((l) => !secretLetters.contains(l))
@@ -100,12 +119,12 @@ class HangmanSessionState {
 
   /// Display slots for the secret (underscore or revealed letter).
   List<String> get displaySlots {
-    return secretWord.split('').map((ch) {
-      return guessedLetters.contains(ch) ? ch : '_';
+    return secretWord.characters.map((ch) {
+      return !isLetter(ch) || guessedLetters.contains(ch) ? ch : '_';
     }).toList(growable: false);
   }
 
-  /// Prefer English gloss; otherwise a clear playable fallback.
+  /// Keep older previews readable; new games require a saved translation.
   static String meaningHintFor(
     VocabularyItem item, {
     required String secret,
@@ -144,16 +163,9 @@ class HangmanSessionState {
     }();
     lines.add('List: $listLabel');
 
-    final lemma = item.lemma?.trim();
-    if (lemma != null && lemma.isNotEmpty) {
-      lines.add('Lemma: $lemma');
-    }
-
-    final gloss = item.gloss?.trim();
-    if (gloss != null && gloss.isNotEmpty) {
-      lines.add('Gloss direction: English ≈ “$gloss”');
-    } else {
-      lines.add('No English gloss saved — guess from form and list.');
+    if (config.difficulty == GameDifficulty.advanced) {
+      lines.add(
+          'Words: ${item.surfaceForm.trim().split(RegExp(r'\s+')).length}');
     }
     return lines.join('\n');
   }
@@ -189,6 +201,7 @@ class HangmanSessionState {
       contextBlurb:
           clearContextBlurb ? null : (contextBlurb ?? this.contextBlurb),
       guessedLetters: guessedLetters ?? this.guessedLetters,
+      extraLetters: extraLetters,
       maxWrong: maxWrong ?? this.maxWrong,
       hintRevealed: hintRevealed ?? this.hintRevealed,
       letterRevealUsed: letterRevealUsed ?? this.letterRevealUsed,
@@ -210,6 +223,7 @@ class HangmanSessionState {
         if (hint != null) 'hint': hint,
         if (contextBlurb != null) 'contextBlurb': contextBlurb,
         'guessedLetters': guessedLetters,
+        'extraLetters': extraLetters,
         'maxWrong': maxWrong,
         'hintRevealed': hintRevealed,
         'letterRevealUsed': letterRevealUsed,
@@ -234,6 +248,10 @@ class HangmanSessionState {
               ?.map((e) => e.toString().toUpperCase())
               .toList() ??
           const [],
+      extraLetters: (json['extraLetters'] as List<dynamic>?)
+              ?.whereType<String>()
+              .toList() ??
+          const [],
       maxWrong: (json['maxWrong'] as num?)?.toInt() ?? 6,
       hintRevealed: json['hintRevealed'] as bool? ?? false,
       letterRevealUsed: json['letterRevealUsed'] as bool? ?? false,
@@ -247,27 +265,12 @@ class HangmanSessionState {
     );
   }
 
-  /// Normalize vocabulary surface into hangman letters.
-  ///
-  /// Keeps Unicode letters (accents / non-Latin scripts). Drops digits,
-  /// punctuation, and whitespace so phrases like "la casa!" → "LACASA"
-  /// and "café" → "CAFÉ".
-  static String normalizeSecret(String surface) {
-    final upper = surface.toUpperCase();
-    final letter = RegExp(r'\p{L}', unicode: true);
-    final buf = StringBuffer();
-    for (final rune in upper.runes) {
-      final ch = String.fromCharCode(rune);
-      if (letter.hasMatch(ch)) {
-        buf.write(ch);
-      }
-    }
-    return buf.toString();
-  }
+  static String normalizeSecret(String surface) =>
+      surface.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
 
   /// Extra keyboard letters beyond A–Z present in [secretWord].
   List<String> get extraKeyboardLetters {
-    final extras = <String>{};
+    final extras = <String>{...extraLetters};
     for (final ch in secretLetters) {
       if (!RegExp(r'^[A-Z]$').hasMatch(ch)) {
         extras.add(ch);
@@ -281,8 +284,7 @@ class HangmanSessionState {
   HangmanSessionState applyGuess(String letter) {
     if (status != HangmanStatus.playing) return this;
     final normalized = letter.trim().toUpperCase();
-    if (normalized.length != 1 ||
-        !RegExp(r'\p{L}', unicode: true).hasMatch(normalized)) {
+    if (normalized.characters.length != 1 || !isLetter(normalized)) {
       return this;
     }
     if (guessedLetters.contains(normalized)) return this;
@@ -297,8 +299,7 @@ class HangmanSessionState {
 
   /// Pure one-shot letter reveal power.
   HangmanSessionState applyRevealLetter(Random random) {
-    if (status != HangmanStatus.playing) return this;
-    if (letterRevealUsed) return this;
+    if (!canRevealLetter) return this;
     final pending = unrevealedLetters;
     if (pending.isEmpty) return this;
     final pick = pending[random.nextInt(pending.length)];
@@ -314,8 +315,7 @@ class HangmanSessionState {
 
   /// Pure one-shot word-context power.
   HangmanSessionState applyRevealContext() {
-    if (status != HangmanStatus.playing) return this;
-    if (contextRevealed) return this;
+    if (!canRevealContext) return this;
     if (contextBlurb == null || contextBlurb!.trim().isEmpty) {
       return copyWith(
         contextRevealed: true,

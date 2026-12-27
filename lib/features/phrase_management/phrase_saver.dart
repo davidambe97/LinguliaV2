@@ -76,6 +76,7 @@ class PhraseSaver {
     required String collectionCode,
     String? typedMeaning,
     String? sourceLanguage,
+    ({String text, String language})? previewMeaning,
     VocabularySource source = VocabularySource.manual,
   }) async {
     _requireSameUser();
@@ -89,12 +90,20 @@ class PhraseSaver {
       throw const PhraseSaveException('Enter a phrase to save.');
     }
     var meaning = typedMeaning?.trim() ?? '';
+    String? glossLanguage;
     if (meaning.isEmpty) {
       try {
         final target = await _mainLanguage(_uid);
-        meaning = sourceLanguage == target
+        final sourceCode = sourceLanguage?.trim().toLowerCase();
+        meaning = sourceCode == target
             ? text
-            : await _translate(text, target, sourceLanguage: sourceLanguage);
+            : previewMeaning?.language == target &&
+                    previewMeaning!.text.trim().isNotEmpty
+                ? previewMeaning.text.trim()
+                : (await _translate(text, target, sourceLanguage: sourceCode))
+                    .trim();
+        if (meaning.isEmpty) throw StateError('Empty meaning.');
+        glossLanguage = target;
       } catch (_) {
         throw const PhraseSaveException(
           'Could not translate this phrase.',
@@ -111,6 +120,7 @@ class PhraseSaver {
       surfaceForm: text,
       languageCode: code,
       gloss: meaning,
+      glossLanguage: glossLanguage,
       source: source,
     );
     return code;

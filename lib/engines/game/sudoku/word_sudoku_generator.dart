@@ -18,12 +18,11 @@ class WordSudokuGenerator {
     required double clueRatio,
     int maxAttempts = 12,
   }) {
-    if (symbols.length != size) return null;
-    if (boxRows * boxCols != size) return null;
+    if (!_validSymbols(symbols, size, boxRows, boxCols)) return null;
+    if (!clueRatio.isFinite || clueRatio <= 0 || clueRatio >= 1) return null;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       final solution = _generateFilled(symbols, size, boxRows, boxCols);
-      if (solution == null) continue;
 
       final puzzle = _carveUnique(
         solution: solution,
@@ -38,66 +37,40 @@ class WordSudokuGenerator {
     return null;
   }
 
-  List<List<String>>? _generateFilled(
+  List<List<String>> _generateFilled(
     List<String> symbols,
     int size,
     int boxRows,
     int boxCols,
   ) {
-    final board = List.generate(size, (_) => List.filled(size, ''));
     final order = List<String>.from(symbols)..shuffle(_random);
-    if (_fill(board, 0, 0, order, size, boxRows, boxCols)) {
-      return board.map((row) => List<String>.from(row)).toList();
-    }
-    return null;
+    List<int> shuffled(int count) =>
+        List<int>.generate(count, (i) => i)..shuffle(_random);
+
+    List<int> permuteGroups(int groupSize) => [
+          for (final group in shuffled(size ~/ groupSize))
+            for (final offset in shuffled(groupSize))
+              group * groupSize + offset,
+        ];
+
+    final rows = permuteGroups(boxRows);
+    final cols = permuteGroups(boxCols);
+    return [
+      for (final r in rows)
+        [
+          for (final c in cols)
+            order[(boxCols * (r % boxRows) + r ~/ boxRows + c) % size],
+        ],
+    ];
   }
 
-  bool _fill(
-    List<List<String>> board,
-    int row,
-    int col,
-    List<String> symbols,
-    int size,
-    int boxRows,
-    int boxCols,
-  ) {
-    if (row == size) return true;
-    final nextRow = col == size - 1 ? row + 1 : row;
-    final nextCol = col == size - 1 ? 0 : col + 1;
-
-    final candidates = List<String>.from(symbols)..shuffle(_random);
-    for (final symbol in candidates) {
-      if (_canPlace(board, row, col, symbol, size, boxRows, boxCols)) {
-        board[row][col] = symbol;
-        if (_fill(board, nextRow, nextCol, symbols, size, boxRows, boxCols)) {
-          return true;
-        }
-        board[row][col] = '';
-      }
-    }
-    return false;
-  }
-
-  bool _canPlace(
-    List<List<String>> board,
-    int row,
-    int col,
-    String symbol,
-    int size,
-    int boxRows,
-    int boxCols,
-  ) {
-    for (var c = 0; c < size; c++) {
-      if (board[row][c] == symbol) return false;
-    }
-    for (var r = 0; r < size; r++) {
-      if (board[r][col] == symbol) return false;
-    }
-    final startRow = (row ~/ boxRows) * boxRows;
-    final startCol = (col ~/ boxCols) * boxCols;
-    for (var r = startRow; r < startRow + boxRows; r++) {
-      for (var c = startCol; c < startCol + boxCols; c++) {
-        if (board[r][c] == symbol) return false;
+  bool _validSymbols(List<String> symbols, int size, int boxRows, int boxCols) {
+    if (boxRows <= 0 || boxCols <= 0 || size <= 1 || size > 9) return false;
+    if (boxRows * boxCols != size || symbols.length != size) return false;
+    final seen = <String>{};
+    for (final symbol in symbols) {
+      if (symbol.trim().isEmpty || !seen.add(symbol.trim().toLowerCase())) {
+        return false;
       }
     }
     return true;
@@ -118,7 +91,8 @@ class WordSudokuGenerator {
         for (var c = 0; c < size; c++) (r, c),
     ]..shuffle(_random);
 
-    final targetClues = (size * size * clueRatio).round().clamp(size, size * size);
+    final targetClues =
+        (size * size * clueRatio).round().clamp(size, size * size - 1);
     var filled = size * size;
 
     for (final (r, c) in cells) {
@@ -126,7 +100,7 @@ class WordSudokuGenerator {
       final backup = puzzle[r][c];
       puzzle[r][c] = '';
       final count = countSolutions(
-        board: puzzle.map((row) => List<String>.from(row)).toList(),
+        board: puzzle,
         symbols: symbols,
         size: size,
         boxRows: boxRows,
@@ -142,7 +116,7 @@ class WordSudokuGenerator {
 
     // Ensure uniqueness after carving.
     final solutions = countSolutions(
-      board: puzzle.map((row) => List<String>.from(row)).toList(),
+      board: puzzle,
       symbols: symbols,
       size: size,
       boxRows: boxRows,
@@ -173,38 +147,83 @@ class WordSudokuGenerator {
     required int boxCols,
     int limit = 2,
   }) {
-    var count = 0;
-
-    bool search() {
-      int? emptyR;
-      int? emptyC;
-      for (var r = 0; r < size; r++) {
-        for (var c = 0; c < size; c++) {
-          if (board[r][c].isEmpty) {
-            emptyR = r;
-            emptyC = c;
-            break;
+    if (!_validSymbols(symbols, size, boxRows, boxCols) ||
+        limit < 1 ||
+        board.length != size ||
+        board.any((row) => row.length != size)) {
+      return 0;
+    }
+    final bits = {for (var i = 0; i < size; i++) symbols[i]: 1 << i};
+    final rows = List.filled(size, 0);
+    final cols = List.filled(size, 0);
+    final boxes = List.filled(size, 0);
+    final empty = <(int, int, int)>[];
+    final all = (1 << size) - 1;
+    for (var r = 0; r < size; r++) {
+      for (var c = 0; c < size; c++) {
+        final b = (r ~/ boxRows) * (size ~/ boxCols) + c ~/ boxCols;
+        final value = board[r][c];
+        if (value.isEmpty) {
+          empty.add((r, c, b));
+        } else {
+          final bit = bits[value];
+          if (bit == null || ((rows[r] | cols[c] | boxes[b]) & bit) != 0) {
+            return 0;
           }
+          rows[r] |= bit;
+          cols[c] |= bit;
+          boxes[b] |= bit;
         }
-        if (emptyR != null) break;
       }
-      if (emptyR == null) {
+    }
+
+    var count = 0;
+    int options((int, int, int) cell) =>
+        all & ~(rows[cell.$1] | cols[cell.$2] | boxes[cell.$3]);
+
+    bool search(int depth) {
+      if (depth == empty.length) {
         count++;
         return count >= limit;
       }
 
-      for (final symbol in symbols) {
-        if (_canPlace(board, emptyR, emptyC!, symbol, size, boxRows, boxCols)) {
-          board[emptyR][emptyC] = symbol;
-          final stop = search();
-          board[emptyR][emptyC] = '';
-          if (stop) return true;
+      var best = depth;
+      var fewest = size + 1;
+      var candidates = 0;
+      for (var i = depth; i < empty.length; i++) {
+        final available = options(empty[i]);
+        if (available == 0) return false;
+        var choices = 0;
+        for (var mask = available; mask != 0; mask &= mask - 1) {
+          choices++;
+        }
+        if (choices < fewest) {
+          best = i;
+          fewest = choices;
+          candidates = available;
+          if (fewest == 1) break;
         }
       }
-      return false;
+      final (r, c, b) = empty[best];
+      empty[best] = empty[depth];
+      empty[depth] = (r, c, b);
+      var stop = false;
+      for (var mask = candidates; mask != 0 && !stop; mask &= mask - 1) {
+        final bit = mask & -mask;
+        rows[r] |= bit;
+        cols[c] |= bit;
+        boxes[b] |= bit;
+        stop = search(depth + 1);
+        rows[r] ^= bit;
+        cols[c] ^= bit;
+        boxes[b] ^= bit;
+      }
+      empty[depth] = empty[best];
+      empty[best] = (r, c, b);
+      return stop;
     }
 
-    search();
+    search(0);
     return count;
   }
 }

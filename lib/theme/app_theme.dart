@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+const linguliaHeaderCorners =
+    BorderRadius.vertical(bottom: Radius.circular(18));
+
 /// Visual family: Cosmic (dark-purple board) vs Aurora (soft mountain board).
 enum LinguliaThemeFamily { cosmic, aurora }
 
@@ -196,6 +199,9 @@ class LinguliaThemes {
         foregroundColor: Colors.white,
         elevation: 0,
         scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
+        shape:
+            const RoundedRectangleBorder(borderRadius: linguliaHeaderCorners),
         centerTitle: false,
         titleTextStyle: const TextStyle(
           color: Colors.white,
