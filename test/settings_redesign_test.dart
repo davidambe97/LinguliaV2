@@ -54,6 +54,7 @@ void main() {
 
     expect(find.text('Settings'), findsOneWidget);
     expect(find.byKey(const Key('settings_billing_hero')), findsOneWidget);
+    expect(find.text('Billing & AI credits'), findsOneWidget);
     expect(find.text('Preferences'), findsOneWidget);
     expect(find.text('Main language'), findsOneWidget);
     expect(find.text('Pronunciation speed'), findsOneWidget);

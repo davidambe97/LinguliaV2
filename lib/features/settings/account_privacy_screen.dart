@@ -96,7 +96,7 @@ class AccountPrivacyScreen extends StatelessWidget {
                 key: const Key('settings_ad_privacy'),
                 icon: Icons.privacy_tip_outlined,
                 label: 'Ad privacy choices',
-                subtitle: 'Manage consent for Translate and Games Hub.',
+                subtitle: 'Consent for Translate and Games Hub',
                 onTap: () => _openAdPrivacy(context),
               ),
             ],

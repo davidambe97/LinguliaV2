@@ -156,14 +156,15 @@ class _BillingHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = billingController.status;
     final planLabel = status == null
-        ? 'Lingulia'
-        : (status.plus ? 'Lingulia Plus' : 'Lingulia Free');
-    final detail = status == null
-        ? 'Billing & AI credits'
-        : '${status.remaining} AI credits remaining';
+        ? 'Packages and AI credit balance'
+        : (status.plus
+            ? 'Lingulia Plus · ${status.remaining} credits left'
+            : 'Lingulia Free · ${status.remaining} credits left');
 
     return Material(
       color: Colors.transparent,
+      borderRadius: BorderRadius.circular(LinguliaTokens.radiusLg),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: const Key('settings_billing_hero'),
         onTap: () => Navigator.of(context).push(
@@ -187,7 +188,7 @@ class _BillingHeroCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        planLabel,
+                        'Billing & AI credits',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
@@ -198,7 +199,7 @@ class _BillingHeroCard extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              detail,
+                              planLabel,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w600,
@@ -208,13 +209,6 @@ class _BillingHeroCard extends StatelessWidget {
                           const Icon(Icons.chevron_right, color: Colors.white),
                         ],
                       ),
-                      if (status != null) ...[
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Billing & AI credits',
-                          style: TextStyle(color: Colors.white70),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -249,12 +243,12 @@ class _PlanetPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       18,
-      Paint()..color = Colors.white.withValues(alpha: 0.92),
+      Paint()..color = const Color(0xFFEDE7FF),
     );
     canvas.drawCircle(
-      center.translate(-4, -3),
-      18,
-      Paint()..color = const Color(0xFFD9CCFF).withValues(alpha: 0.55),
+      center.translate(-5, -4),
+      16,
+      Paint()..color = const Color(0xFFB9A6FF),
     );
     final ring = Paint()
       ..color = Colors.white.withValues(alpha: 0.85)
