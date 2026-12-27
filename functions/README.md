@@ -40,9 +40,16 @@ deployed on its own with `--only functions:getBillingStatus`. All users start
 on Free (5 credits per UTC calendar month); a server-granted Plus entitlement
 uses 100.
 
-`syncStorePurchases` verifies the signed-in user against RevenueCat when
-`REVENUECAT_SECRET_KEY` is present in the Functions environment. The secret
-stays on the server. Credit packs are granted once per store transaction id.
+`syncStorePurchases` verifies the signed-in user against RevenueCat. Bind the
+Firebase secret **`REVENUECAT_SECRET_KEY`** before deploying that callable.
+The secret stays on the server. Credit packs are granted once per store
+transaction id. If the secret is unset, the callable returns the current
+Firebase ledger without contacting RevenueCat.
+
+```bash
+npx -y firebase-tools@latest functions:secrets:set REVENUECAT_SECRET_KEY --project central-octane-440120-e8
+npx -y firebase-tools@latest deploy --only functions:generatePractice,functions:getBillingStatus,functions:syncStorePurchases --project central-octane-440120-e8
+```
 
 The ledger is private under `users/{uid}/_server/ai_billing`. Generating a new
 practice session reserves one credit. Replaying a cached exercise does not
@@ -59,3 +66,5 @@ requires Flutter 3.44 / Dart 3.12, iOS 15.0, and Android compile SDK 36.
 The app's current Dart constraint starts at 3.5.4, iOS target is 14.0, and
 Android configuration uses older compile SDKs. Validate native translation
 on compatible iOS and Android devices before switching the default path.
+
+Client public keys and AdMob IDs: see repository `SETUP.md`.

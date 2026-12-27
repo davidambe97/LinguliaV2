@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 /// Store and ad identifiers. Real values come from dart-defines or
 /// `--dart-define-from-file=monetization.local.json`, never from Git.
 /// Development falls back to Google's official sample AdMob IDs.
+/// Native AdMob **app** IDs are applied separately: Android Gradle reads
+/// `monetization.local.json`, and iOS reads `AdMob.local.xcconfig` after
+/// `bash tool/apply_local_admob.sh`. See SETUP.md.
 ///
 /// RevenueCat project: https://app.revenuecat.com/projects/a4dc78bd/overview
 /// Public SDK keys only. Never put a secret `sk_` key in Flutter.

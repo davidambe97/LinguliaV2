@@ -9,6 +9,16 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
 }
 
+def admobAppId = "ca-app-pub-3940256099942544~3347511713"
+def monetizationLocal = rootProject.file("../monetization.local.json")
+if (monetizationLocal.exists()) {
+    def parsed = new groovy.json.JsonSlurper().parse(monetizationLocal)
+    def configured = parsed.ADMOB_ANDROID_APP_ID
+    if (configured instanceof String && configured.trim()) {
+        admobAppId = configured.trim()
+    }
+}
+
 android {
     namespace = "davidambe.tsp.language_learning"
     compileSdk = 21
@@ -33,6 +43,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders += [admobAppId: admobAppId]
     }
 
     buildTypes {

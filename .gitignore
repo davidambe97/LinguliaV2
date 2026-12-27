@@ -87,6 +87,7 @@ coverage/
 .env.local
 .env.production
 monetization.local.json
+ios/Flutter/AdMob.local.xcconfig
 
 # Node modules (if any)
 node_modules/

@@ -2,6 +2,8 @@
 
 phrase_memorization_app
 
+Local RevenueCat, AdMob, and Functions setup: [SETUP.md](SETUP.md).
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

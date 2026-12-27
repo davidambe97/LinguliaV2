@@ -7,6 +7,7 @@ const {aiCredits} = require("./ai_credits");
 admin.initializeApp();
 
 const aiApiKey = defineSecret("AI_API_KEY");
+const revenueCatSecret = defineSecret("REVENUECAT_SECRET_KEY");
 
 /**
  * @param {object|undefined} entitlement RevenueCat entitlement.
@@ -90,12 +91,18 @@ exports.getBillingStatus = onCall(async (request) => {
 
 // Syncs RevenueCat entitlements onto the signed-in Firebase user.
 // REVENUECAT_SECRET_KEY stays in Secret Manager and is never sent to Flutter.
-exports.syncStorePurchases = onCall(async (request) => {
+exports.syncStorePurchases = onCall({
+  secrets: [revenueCatSecret],
+}, async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in to sync purchases.");
   }
   const credits = aiCredits(admin.firestore(), request.auth.uid);
-  const secret = (process.env.REVENUECAT_SECRET_KEY || "").trim();
+  const secret = (
+    revenueCatSecret.value() ||
+    process.env.REVENUECAT_SECRET_KEY ||
+    ""
+  ).trim();
   if (!secret) {
     return credits.status();
   }
