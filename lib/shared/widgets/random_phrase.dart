@@ -14,10 +14,16 @@ import 'package:LingoMate/shared/widgets/word_of_the_day_flip.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class RandomPhraseWidget extends StatefulWidget {
-  const RandomPhraseWidget({super.key, this.compact = false});
+  const RandomPhraseWidget({
+    super.key,
+    this.compact = false,
+    this.onChanged,
+  });
 
   /// When true, omit the legacy indigo card chrome (parent supplies surface).
   final bool compact;
+  final void Function(String phrase, VocabularyItem? item, String language)?
+      onChanged;
 
   @override
   State<RandomPhraseWidget> createState() => _RandomPhraseWidgetState();
@@ -25,10 +31,8 @@ class RandomPhraseWidget extends StatefulWidget {
 
 class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
   String _randomPhrase = 'Loading...';
-  String _randomMeaning = '';
   String _randomLanguage = 'General';
   VocabularyItem? _item;
-  bool _flipOpen = false;
   Timer? _timer;
 
   static const _placeholderPhrases = {
@@ -66,12 +70,12 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
       }
       if (user == null) {
         if (mounted) {
-          _closeFlipIfOpen();
+          unawaited(closeWordOfTheDayFlip());
           setState(() {
             _randomPhrase = 'Add a phrase to get started';
-            _randomMeaning = '';
             _item = null;
           });
+          widget.onChanged?.call(_randomPhrase, null, _randomLanguage);
         }
         return;
       }
@@ -81,13 +85,13 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
       final items = await _loadWordOfDayItems(collection);
       if (!mounted) return;
       if (items.isEmpty) {
-        _closeFlipIfOpen();
+        unawaited(closeWordOfTheDayFlip());
         setState(() {
           _randomPhrase = 'No phrases available';
-          _randomMeaning = '';
           _randomLanguage = collection;
           _item = null;
         });
+        widget.onChanged?.call(_randomPhrase, null, _randomLanguage);
         return;
       }
 
@@ -95,45 +99,25 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
       final nextPhrase = item.surfaceForm.trim().isEmpty
           ? 'No phrase found'
           : item.surfaceForm;
-      if (_flipOpen && nextPhrase != _randomPhrase) {
-        _closeFlipIfOpen();
+      if (nextPhrase != _randomPhrase) {
+        unawaited(closeWordOfTheDayFlip());
       }
       setState(() {
         _randomPhrase = nextPhrase;
-        _randomMeaning = item.gloss?.trim() ?? '';
         _randomLanguage = item.languageCode;
         _item = item;
       });
+      widget.onChanged?.call(_randomPhrase, _item, _randomLanguage);
     } catch (e) {
       if (mounted) {
-        _closeFlipIfOpen();
+        unawaited(closeWordOfTheDayFlip());
         setState(() {
           _randomPhrase = 'Error fetching phrase';
-          _randomMeaning = '';
           _item = null;
         });
+        widget.onChanged?.call(_randomPhrase, null, _randomLanguage);
       }
     }
-  }
-
-  Future<void> _openFlip() async {
-    final item = _item;
-    if (!_hasSavedPhrase || item == null || _flipOpen) return;
-    _flipOpen = true;
-    try {
-      await showWordOfTheDayFlip(
-        context,
-        item: item,
-        phrase: _randomPhrase,
-      );
-    } finally {
-      _flipOpen = false;
-    }
-  }
-
-  void _closeFlipIfOpen() {
-    if (!_flipOpen || !mounted) return;
-    Navigator.of(context, rootNavigator: true).maybePop();
   }
 
   Future<List<VocabularyItem>> _loadWordOfDayItems(String collection) async {
@@ -205,21 +189,6 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              if (_randomMeaning.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  _randomMeaning,
-                  key: const Key('word_of_the_day_meaning'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: widget.compact ? 16 : 14,
-                    color: widget.compact
-                        ? linguliaColorsOf(context).mutedText
-                        : Colors.white70,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ],
             ],
           );
 
@@ -236,16 +205,7 @@ class _RandomPhraseWidgetState extends State<RandomPhraseWidget> {
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 48),
-              child: Semantics(
-                button: _hasSavedPhrase,
-                label: 'Word of the Day card',
-                child: GestureDetector(
-                  key: const Key('word_of_the_day_card'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _hasSavedPhrase ? _openFlip : null,
-                  child: body,
-                ),
-              ),
+              child: body,
             ),
             Align(
               alignment: Alignment.centerRight,

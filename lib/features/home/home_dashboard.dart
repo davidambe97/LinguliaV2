@@ -29,6 +29,7 @@ import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/shared/widgets/random_phrase.dart';
+import 'package:LingoMate/shared/widgets/word_of_the_day_flip.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Unified Home: collapsing dashboard + Dictionary as the everyday surface.
@@ -1223,51 +1224,121 @@ class _DictionaryPhraseCard extends StatelessWidget {
 }
 
 /// Styled Word of the Day card reusing [RandomPhraseWidget] data source.
-class WordOfTheDayCard extends StatelessWidget {
+class WordOfTheDayCard extends StatefulWidget {
   const WordOfTheDayCard({super.key});
 
   @override
+  State<WordOfTheDayCard> createState() => _WordOfTheDayCardState();
+}
+
+class _WordOfTheDayCardState extends State<WordOfTheDayCard> {
+  final _cardKey = GlobalKey();
+  String _phrase = 'Loading...';
+  VocabularyItem? _item;
+  bool _flipOpen = false;
+
+  static const _placeholderPhrases = {
+    'Loading...',
+    'Add a phrase to get started',
+    'No phrases available',
+    'Error fetching phrase',
+    'No phrase found',
+  };
+
+  bool get _canFlip =>
+      _item != null && !_placeholderPhrases.contains(_phrase) && !_flipOpen;
+
+  Future<void> _openFlip() async {
+    final item = _item;
+    if (!_canFlip || item == null) return;
+    final box = _cardKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final origin = box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _flipOpen = true);
+    try {
+      await showWordOfTheDayFlip(
+        context,
+        origin: origin,
+        item: item,
+        phrase: _phrase,
+      );
+    } finally {
+      if (mounted) setState(() => _flipOpen = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return LinguliaSurface(
-      padding: EdgeInsets.zero,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: LinguliaTokens.spaceMd,
-                vertical: LinguliaTokens.spaceSm,
-              ),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    LinguliaTokens.brandPrimary,
-                    LinguliaTokens.brandAccent,
+    return Opacity(
+      opacity: _flipOpen ? 0 : 1,
+      child: Semantics(
+        button: _canFlip,
+        label: 'Word of the Day card',
+        child: GestureDetector(
+          key: const Key('word_of_the_day_card'),
+          behavior: HitTestBehavior.opaque,
+          onTap: _canFlip ? _openFlip : null,
+          child: KeyedSubtree(
+            key: _cardKey,
+            child: LinguliaSurface(
+              padding: EdgeInsets.zero,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: LinguliaTokens.spaceMd,
+                        vertical: LinguliaTokens.spaceSm,
+                      ),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            LinguliaTokens.brandPrimary,
+                            LinguliaTokens.brandAccent,
+                          ],
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.auto_awesome,
+                              color: Colors.white, size: 18),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Word of the Day',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelLarge
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    RandomPhraseWidget(
+                      compact: true,
+                      onChanged: (phrase, item, _) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          setState(() {
+                            _phrase = phrase;
+                            _item = item;
+                          });
+                        });
+                      },
+                    ),
                   ],
                 ),
               ),
-              child: Row(
-                children: [
-                  const Icon(Icons.auto_awesome, color: Colors.white, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Word of the Day',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-              ),
             ),
-            const RandomPhraseWidget(compact: true),
-          ],
+          ),
         ),
       ),
     );
