@@ -2,6 +2,7 @@ const {onRequest, onCall, HttpsError} = require("firebase-functions/v2/https");
 const {defineSecret} = require("firebase-functions/params");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
+const {aiCredits} = require("./ai_credits");
 
 admin.initializeApp();
 
@@ -67,6 +68,14 @@ exports.sendUserNotification = onRequest(async (req, res) => {
   } else {
     res.status(200).send("Notifications are disabled for this user.");
   }
+});
+
+// Available without AI_API_KEY or a connected payment provider.
+exports.getBillingStatus = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError("unauthenticated", "Sign in to view billing.");
+  }
+  return aiCredits(admin.firestore(), request.auth.uid).status();
 });
 
 /**
@@ -135,40 +144,48 @@ exports.generatePractice = onCall({
   const providerMode = apiKey.startsWith("sk-ant") ? "anthropic" : "openai";
   const cacheKey = cacheKeyFor(owned, promptHint, providerMode);
 
-  if (!forceRefresh) {
-    const cached = await readCache(uid, cacheKey);
-    if (cached) {
-      const attempt = withFreshSessionId(cached);
-      await writePracticeSession(uid, attempt);
-      return {
-        ...attempt,
-        cached: true,
-      };
-    }
-  }
-
-  let validated;
+  const credits = aiCredits(admin.firestore(), uid);
+  const reservation = await credits.reserve();
   try {
-    const exercise = await generateWithLlm(apiKey, owned, promptHint);
-    validated = validateExercise(exercise, owned);
+    const cached = !forceRefresh && await readCache(uid, cacheKey);
+    let exercise = cached;
+    if (!exercise) {
+      try {
+        exercise = validateExercise(
+            await generateWithLlm(apiKey, owned, promptHint), owned,
+        );
+        exercise = {...exercise, scenario: promptHint};
+      } catch (err) {
+        console.error("AI provider generation failed:", err.message);
+        throw new HttpsError(
+            "unavailable",
+            "AI provider could not generate a usable exercise. " +
+            "Check the configured key, model access and quota, then try again.",
+        );
+      }
+    }
+
+    const attempt = withFreshSessionId(exercise);
+    await writePracticeSession(uid, attempt);
+    await credits.settle(reservation, true);
+    if (!cached) {
+      try {
+        await writeCache(uid, cacheKey, stripSessionForCache(attempt));
+      } catch (error) {
+        // The user already has a usable exercise; cache upkeep is optional.
+        console.error("Could not cache AI practice:", error.message);
+      }
+    }
+    return {...attempt, cached: Boolean(cached)};
   } catch (err) {
-    console.error("AI provider generation failed:", err.message);
-    throw new HttpsError(
-        "unavailable",
-        "AI provider could not generate a usable exercise. " +
-        "Check the configured key, model access and quota, then try again.",
-    );
+    try {
+      await credits.settle(reservation, false);
+    } catch (error) {
+      // An interrupted refund also becomes available when the hold expires.
+      console.error("Could not release AI credit:", error.message);
+    }
+    throw err;
   }
-
-  const attempt = withFreshSessionId({...validated, scenario: promptHint});
-  // Session first, then cache — cache hits also rewrite session records.
-  await writePracticeSession(uid, attempt);
-  await writeCache(uid, cacheKey, stripSessionForCache(attempt));
-
-  return {
-    ...attempt,
-    cached: false,
-  };
 });
 
 /**

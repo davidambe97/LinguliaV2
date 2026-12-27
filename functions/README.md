@@ -14,7 +14,7 @@ Use an **OpenAI API project key** (recommended; default model `gpt-4o-mini`):
 
 ```bash
 npx -y firebase-tools@latest functions:secrets:set AI_API_KEY --project central-octane-440120-e8
-npx -y firebase-tools@latest deploy --only functions:generatePractice --project central-octane-440120-e8
+npx -y firebase-tools@latest deploy --only functions:generatePractice,functions:getBillingStatus --project central-octane-440120-e8
 ```
 
 An [Anthropic Console](https://console.anthropic.com/settings/keys) API key (`sk-ant-…`) also works under the same secret name; enable Anthropic API billing first. Its default model is `claude-haiku-4-5-20251001`. `AI_MODEL` can override the default for the chosen provider.
@@ -31,3 +31,20 @@ The callable is deployed in `us-central1`. Missing configuration or provider fai
 - Fresh session ID per attempt (including cache hits)
 - Rate limit: 20 generations / user / hour in `users/{uid}/_server/ai_practice_rate` (client writes denied)
 - **Never writes vocabulary translations**
+
+## Billing and AI credits
+
+`getBillingStatus` returns the authenticated user's package and spendable
+balance, with no AI secret required. It can be deployed on its own with
+`--only functions:getBillingStatus`. All users start on Free (5 credits per
+UTC calendar month); a server-granted Plus entitlement uses 100. There is no
+checkout, and no client endpoint for changing a plan or adding credits.
+
+The ledger is private under `users/{uid}/_server/ai_billing`. Generating a
+practice session reserves one credit, including when a new session can use the
+server's exercise cache. A failed generation releases it; an interrupted
+invocation's hold expires after five minutes. The existing per-user hourly
+rate limit still applies. Standard translation, saved exercise replay and the
+offline Sentence Builder do not use AI credits.
+
+Run `node --test ai_credits.test.js` from `functions/` to verify the ledger.

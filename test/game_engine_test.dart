@@ -7,12 +7,56 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:LingoMate/engines/game/game_config.dart';
 import 'package:LingoMate/engines/game/hangman/hangman_state.dart';
 import 'package:LingoMate/engines/game/sudoku/word_sudoku_generator.dart';
+import 'package:LingoMate/engines/game/sudoku/word_sudoku_state.dart';
 import 'package:LingoMate/features/games_hub/hangman/hangman_screen.dart';
+import 'package:LingoMate/features/games_hub/sudoku/word_sudoku_screen.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Sudoku translation toggle leaves the board and tiles intact',
+      (tester) async {
+    final puzzle = WordSudokuGenerator(random: Random(5)).generate(
+      symbols: ['Perro', 'Gato', 'Agua', 'Vino'],
+      size: 4,
+      boxRows: 2,
+      boxCols: 2,
+      clueRatio: 0.6,
+    )!;
+    await tester.pumpWidget(MaterialApp(
+      home: WordSudokuScreen(
+        initialState: WordSudokuSessionState(
+          sessionId: 'toggle',
+          size: 4,
+          symbols: ['Perro', 'Gato', 'Agua', 'Vino'],
+          vocabularyIds: ['perro', 'gato', 'agua', 'vino'],
+          meanings: const {
+            'Perro': 'Dog',
+            'Gato': 'Cat',
+            'Agua': 'Water',
+            'Vino': 'Wine',
+          },
+          board: puzzle.board,
+          solution: puzzle.solution,
+          givenMask: puzzle.givenMask,
+          boxRows: 2,
+          boxCols: 2,
+          difficulty: GameDifficulty.beginner,
+        ),
+      ),
+    ));
+    await tester.ensureVisible(find.text('Show translations'));
+    expect(find.text('Dog'), findsOneWidget);
+    await tester.tap(find.text('Show translations'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dog'), findsNothing);
+    expect(find.byKey(const ValueKey('sudoku_word_Perro')), findsOneWidget);
+    await tester.tap(find.text('Show translations'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dog'), findsOneWidget);
+  });
 
   group('HangmanDifficultyDefaults', () {
     test('architecture beginner/medium/advanced bands', () {

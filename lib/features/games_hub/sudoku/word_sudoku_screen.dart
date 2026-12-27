@@ -31,6 +31,7 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
   int? _selectedRow;
   int? _selectedCol;
   bool _busy = false;
+  bool _showTranslations = true;
   String? _statusMessage;
 
   @override
@@ -299,7 +300,14 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    title: const Text('Show translations'),
+                    dense: true,
+                    value: _showTranslations,
+                    onChanged: (show) =>
+                        setState(() => _showTranslations = show),
+                  ),
                   GridView.count(
                     crossAxisCount: size == 4 ? 2 : 3,
                     shrinkWrap: true,
@@ -331,15 +339,17 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
                                   style: TextStyle(
                                       color: scheme.onSurface,
                                       fontWeight: FontWeight.w800)),
-                              Text(
-                                  _state.meanings[symbol] ?? 'No saved meaning',
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      color: colors.mutedText,
-                                      fontSize: 11,
-                                      height: 1.1)),
+                              if (_showTranslations)
+                                Text(
+                                    _state.meanings[symbol] ??
+                                        'No saved meaning',
+                                    textAlign: TextAlign.center,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        color: colors.mutedText,
+                                        fontSize: 11,
+                                        height: 1.1)),
                             ],
                           ),
                         ),

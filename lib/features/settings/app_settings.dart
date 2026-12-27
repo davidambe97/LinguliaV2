@@ -4,6 +4,7 @@ import 'package:LingoMate/core/auth/auth_service.dart';
 import 'package:LingoMate/features/auth/welcome_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_history_screen.dart';
 import 'package:LingoMate/features/settings/account_details.dart';
+import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
 import 'package:LingoMate/features/settings/main_language_tile.dart';
@@ -42,6 +43,21 @@ class _AppSettingsState extends State<AppSettings> {
         builder: (context, _) {
           return ListView(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: Icon(Icons.credit_card, color: scheme.primary),
+                    title: const Text('Billing'),
+                    subtitle: const Text('Packages and AI credit balance'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const BillingScreen(),
+                    )),
+                  ),
+                ),
+              ),
               _buildSectionHeader(context, 'Appearance'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: LinguliaTokens.spaceMd),
