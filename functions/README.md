@@ -48,3 +48,10 @@ rate limit still applies. Standard translation, saved exercise replay and the
 offline Sentence Builder do not use AI credits.
 
 Run `node --test ai_credits.test.js` from `functions/` to verify the ledger.
+
+Standard translation still uses the existing Google Translate path. Adding
+the current ML Kit plugin needs a separate platform upgrade: the plugin
+requires Flutter 3.44 / Dart 3.12, iOS 15.0, and Android compile SDK 36.
+The app's current Dart constraint starts at 3.5.4, iOS target is 14.0, and
+Android configuration uses older compile SDKs. Validate native translation
+on compatible iOS and Android devices before switching the default path.

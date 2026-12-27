@@ -146,7 +146,8 @@ class _BillingScreenState extends State<BillingScreen> {
                   const SizedBox(height: 16),
                   const Text(
                     'Checkout is not connected. No purchases are available. '
-                    'Some listed Plus features are planned.',
+                    'On-device translation and some Plus features are planned. '
+                    'Standard translation is available and uses no AI credits.',
                   ),
                   const SizedBox(height: 16),
                   _panel(context, children: [
