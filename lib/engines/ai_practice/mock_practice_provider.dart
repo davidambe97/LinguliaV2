@@ -36,11 +36,17 @@ class MockPracticeProvider {
       final gloss = (item.gloss?.trim().isNotEmpty ?? false)
           ? item.gloss!.trim()
           : 'meaning';
-      final sentenceText = '____ means “$gloss”.';
+      final wordCount = word.split(RegExp(r'\s+')).length;
+      final kind = wordCount >= 6 || RegExp(r'[.!?]$').hasMatch(word)
+          ? 'sentence'
+          : (wordCount > 1 ? 'phrase' : 'word');
+      final prompt = kind == 'word'
+          ? 'What does “$word” mean?'
+          : 'Type the saved $kind that matches “$gloss”.';
       sentences.add(
         PracticeSentence(
           index: index,
-          text: sentenceText,
+          text: prompt,
           linkedVocabularyIds: [item.id],
         ),
       );
@@ -51,9 +57,10 @@ class MockPracticeProvider {
           vocabularyId: item.id,
           sentenceIndex: index,
           type: PracticeQuestionType.fillBlank,
-          prompt: 'Type the vocabulary word or phrase that fills the blank.',
-          correctAnswer: word,
+          prompt: prompt,
+          correctAnswer: kind == 'word' ? gloss : word,
           blankLabel: word,
+          entryKind: kind,
         ),
       );
     }

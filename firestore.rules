@@ -61,6 +61,12 @@ service cloud.firestore {
       match /practice_sessions/{docId} {
         allow read, write: if isOwner(userId);
       }
+      // Introduced by Plus expansion. Readable by the owner; only the
+      // generatePractice callable writes these records.
+      match /introduced_vocabulary/{docId} {
+        allow read: if isOwner(userId);
+        allow write: if false;
+      }
       match /notifications/{docId} {
         allow read, write: if isOwner(userId);
       }

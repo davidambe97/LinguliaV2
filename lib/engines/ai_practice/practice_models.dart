@@ -1,8 +1,16 @@
-/// Linked-sentence AI practice models (Phase 8).
+Map<String, dynamic> practiceJsonMap(Object? value) {
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) {
+    return value.map((key, item) => MapEntry(key.toString(), item));
+  }
+  return <String, dynamic>{};
+}
+
+/// Vocabulary-first AI practice models.
 ///
-/// Exercises are generated server-side (or via deterministic mock). Clients
-/// must never write [PracticeVocabularyRef] gloss/surfaceForm back onto
-/// vocabulary documents — [vocabularyMutationAllowed] is always false.
+/// Exercises are generated server-side (or via an explicit labelled mock).
+/// Clients must never write [PracticeVocabularyRef] gloss/surfaceForm back
+/// onto vocabulary documents — [vocabularyMutationAllowed] is always false.
 class PracticeExercise {
   const PracticeExercise({
     required this.sessionId,
@@ -14,6 +22,11 @@ class PracticeExercise {
     this.scenario,
     this.cached = false,
     this.vocabularyMutationAllowed = false,
+    this.teaching = const [],
+    this.introduced = const [],
+    this.corrections = const [],
+    this.relatedAfter = const [],
+    this.expansionEnabled = false,
   });
 
   final String sessionId;
@@ -27,34 +40,54 @@ class PracticeExercise {
 
   /// Always false — AI must not silently overwrite vocabulary translations.
   final bool vocabularyMutationAllowed;
+  final List<PracticeTeachingCard> teaching;
+  final List<PracticeIntroducedItem> introduced;
+  final List<PracticeCorrection> corrections;
+  final List<PracticeIntroducedItem> relatedAfter;
+  final bool expansionEnabled;
 
   bool get needsApiKeyConfig =>
       configureHint != null && configureHint!.trim().isNotEmpty;
   bool get isSample => provider.startsWith('mock');
 
+  PracticeTeachingCard? teachingFor(String vocabularyId) {
+    for (final card in teaching) {
+      if (card.vocabularyId == vocabularyId) return card;
+    }
+    return null;
+  }
+
   factory PracticeExercise.fromJson(Map<String, dynamic> json) {
+    final expansion = practiceJsonMap(json['expansion']);
     return PracticeExercise(
       sessionId: json['sessionId'] as String? ?? '',
       provider: json['provider'] as String? ?? 'unknown',
       configureHint: json['configureHint'] as String?,
       scenario: json['scenario'] as String?,
       vocabulary: (json['vocabulary'] as List<dynamic>? ?? const [])
-          .map((e) => PracticeVocabularyRef.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ))
+          .map((e) => PracticeVocabularyRef.fromJson(practiceJsonMap(e)))
           .toList(),
       sentences: (json['sentences'] as List<dynamic>? ?? const [])
-          .map((e) => PracticeSentence.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ))
+          .map((e) => PracticeSentence.fromJson(practiceJsonMap(e)))
           .toList(),
       questions: (json['questions'] as List<dynamic>? ?? const [])
-          .map((e) => PracticeQuestion.fromJson(
-                Map<String, dynamic>.from(e as Map),
-              ))
+          .map((e) => PracticeQuestion.fromJson(practiceJsonMap(e)))
           .toList(),
       cached: json['cached'] == true,
       vocabularyMutationAllowed: false,
+      teaching: (json['teaching'] as List<dynamic>? ?? const [])
+          .map((e) => PracticeTeachingCard.fromJson(practiceJsonMap(e)))
+          .toList(),
+      introduced: (json['introduced'] as List<dynamic>? ?? const [])
+          .map((e) => PracticeIntroducedItem.fromJson(practiceJsonMap(e)))
+          .toList(),
+      corrections: (json['corrections'] as List<dynamic>? ?? const [])
+          .map((e) => PracticeCorrection.fromJson(practiceJsonMap(e)))
+          .toList(),
+      relatedAfter: (json['relatedAfter'] as List<dynamic>? ?? const [])
+          .map((e) => PracticeIntroducedItem.fromJson(practiceJsonMap(e)))
+          .toList(),
+      expansionEnabled: expansion['expansionEnabled'] == true,
     );
   }
 
@@ -68,6 +101,11 @@ class PracticeExercise {
         'questions': questions.map((q) => q.toJson()).toList(),
         'cached': cached,
         'vocabularyMutationAllowed': false,
+        'teaching': teaching.map((card) => card.toJson()).toList(),
+        'introduced': introduced.map((item) => item.toJson()).toList(),
+        'corrections': corrections.map((item) => item.toJson()).toList(),
+        'relatedAfter': relatedAfter.map((item) => item.toJson()).toList(),
+        'expansion': {'expansionEnabled': expansionEnabled},
       };
 }
 
@@ -132,6 +170,110 @@ class PracticeSentence {
 
 enum PracticeQuestionType { multipleChoice, fillBlank }
 
+class PracticeTeachingCard {
+  const PracticeTeachingCard({
+    required this.vocabularyId,
+    required this.surfaceForm,
+    this.gloss,
+    this.example = '',
+    this.languageCode = 'General',
+    this.pronunciation = '',
+  });
+
+  final String vocabularyId;
+  final String surfaceForm;
+  final String? gloss;
+  final String example;
+  final String languageCode;
+  final String pronunciation;
+
+  factory PracticeTeachingCard.fromJson(Map<String, dynamic> json) {
+    return PracticeTeachingCard(
+      vocabularyId: json['vocabularyId'] as String? ?? '',
+      surfaceForm: json['surfaceForm'] as String? ?? '',
+      gloss: json['gloss'] as String?,
+      example: json['example'] as String? ?? '',
+      languageCode: json['languageCode'] as String? ?? 'General',
+      pronunciation: json['pronunciation'] as String? ??
+          json['surfaceForm'] as String? ??
+          '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'vocabularyId': vocabularyId,
+        'surfaceForm': surfaceForm,
+        if (gloss != null) 'gloss': gloss,
+        'example': example,
+        'languageCode': languageCode,
+        'pronunciation': pronunciation,
+      };
+}
+
+class PracticeIntroducedItem {
+  const PracticeIntroducedItem({
+    required this.id,
+    required this.surfaceForm,
+    this.gloss,
+    this.example = '',
+    this.languageCode = 'General',
+  });
+
+  final String id;
+  final String surfaceForm;
+  final String? gloss;
+  final String example;
+  final String languageCode;
+
+  factory PracticeIntroducedItem.fromJson(Map<String, dynamic> json) {
+    return PracticeIntroducedItem(
+      id: json['id'] as String? ?? json['vocabularyId'] as String? ?? '',
+      surfaceForm: json['surfaceForm'] as String? ?? '',
+      gloss: json['gloss'] as String?,
+      example: json['example'] as String? ?? '',
+      languageCode: json['languageCode'] as String? ?? 'General',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'surfaceForm': surfaceForm,
+        if (gloss != null) 'gloss': gloss,
+        'example': example,
+        'languageCode': languageCode,
+      };
+}
+
+class PracticeCorrection {
+  const PracticeCorrection({
+    required this.vocabularyId,
+    required this.original,
+    required this.suggestion,
+    this.reason = '',
+  });
+
+  final String vocabularyId;
+  final String original;
+  final String suggestion;
+  final String reason;
+
+  factory PracticeCorrection.fromJson(Map<String, dynamic> json) {
+    return PracticeCorrection(
+      vocabularyId: json['vocabularyId'] as String? ?? '',
+      original: json['original'] as String? ?? '',
+      suggestion: json['suggestion'] as String? ?? '',
+      reason: json['reason'] as String? ?? '',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'vocabularyId': vocabularyId,
+        'original': original,
+        'suggestion': suggestion,
+        'reason': reason,
+      };
+}
+
 class PracticeQuestion {
   const PracticeQuestion({
     required this.id,
@@ -142,6 +284,9 @@ class PracticeQuestion {
     required this.correctAnswer,
     this.options = const [],
     this.blankLabel,
+    this.entryKind = 'word',
+    this.source = 'saved',
+    this.teachFirst = false,
   });
 
   final String id;
@@ -152,22 +297,36 @@ class PracticeQuestion {
   final List<String> options;
   final String correctAnswer;
   final String? blankLabel;
+  final String entryKind;
+  final String source;
+  final bool teachFirst;
 
   factory PracticeQuestion.fromJson(Map<String, dynamic> json) {
     final typeRaw = json['type'] as String?;
+    final options = (json['options'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList();
+    final choice = typeRaw != 'fill_blank' &&
+        typeRaw != 'produce_entry' &&
+        typeRaw != 'type_meaning' &&
+        (typeRaw == 'multiple_choice' ||
+            typeRaw == 'choose_meaning' ||
+            typeRaw == 'choose_entry' ||
+            options.isNotEmpty);
     return PracticeQuestion(
       id: json['id'] as String? ?? '',
       vocabularyId: json['vocabularyId'] as String? ?? '',
       sentenceIndex: (json['sentenceIndex'] as num?)?.toInt() ?? 0,
-      type: typeRaw == 'fill_blank'
-          ? PracticeQuestionType.fillBlank
-          : PracticeQuestionType.multipleChoice,
+      type: choice
+          ? PracticeQuestionType.multipleChoice
+          : PracticeQuestionType.fillBlank,
       prompt: json['prompt'] as String? ?? '',
-      options: (json['options'] as List<dynamic>? ?? const [])
-          .map((e) => e.toString())
-          .toList(),
+      options: options,
       correctAnswer: json['correctAnswer'] as String? ?? '',
       blankLabel: json['blankLabel'] as String?,
+      entryKind: json['entryKind'] as String? ?? 'word',
+      source: json['source'] as String? ?? 'saved',
+      teachFirst: json['teachFirst'] == true,
     );
   }
 
@@ -182,6 +341,9 @@ class PracticeQuestion {
         'options': options,
         'correctAnswer': correctAnswer,
         if (blankLabel != null) 'blankLabel': blankLabel,
+        'entryKind': entryKind,
+        'source': source,
+        'teachFirst': teachFirst,
       };
 }
 
@@ -235,6 +397,7 @@ class PracticeSessionState {
     this.replay = false,
     this.masteryRecorded = false,
     this.masteryAwardedQuestionIds = const [],
+    this.taughtVocabularyIds = const [],
     this.startedAt,
   });
 
@@ -247,6 +410,7 @@ class PracticeSessionState {
 
   /// Question IDs that already received a verified mastery bump (idempotent).
   final List<String> masteryAwardedQuestionIds;
+  final List<String> taughtVocabularyIds;
   final DateTime? startedAt;
 
   String get sessionId => exercise.sessionId;
@@ -267,6 +431,7 @@ class PracticeSessionState {
     bool? completed,
     bool? masteryRecorded,
     List<String>? masteryAwardedQuestionIds,
+    List<String>? taughtVocabularyIds,
     DateTime? startedAt,
   }) {
     return PracticeSessionState(
@@ -278,6 +443,7 @@ class PracticeSessionState {
       masteryRecorded: masteryRecorded ?? this.masteryRecorded,
       masteryAwardedQuestionIds:
           masteryAwardedQuestionIds ?? this.masteryAwardedQuestionIds,
+      taughtVocabularyIds: taughtVocabularyIds ?? this.taughtVocabularyIds,
       startedAt: startedAt ?? this.startedAt,
     );
   }
@@ -290,6 +456,7 @@ class PracticeSessionState {
         'replay': replay,
         'masteryRecorded': masteryRecorded,
         'masteryAwardedQuestionIds': masteryAwardedQuestionIds,
+        'taughtVocabularyIds': taughtVocabularyIds,
         if (startedAt != null) 'startedAt': startedAt!.toIso8601String(),
       };
 
@@ -309,6 +476,10 @@ class PracticeSessionState {
       masteryRecorded: json['masteryRecorded'] == true,
       masteryAwardedQuestionIds:
           (json['masteryAwardedQuestionIds'] as List<dynamic>? ?? const [])
+              .map((e) => e.toString())
+              .toList(),
+      taughtVocabularyIds:
+          (json['taughtVocabularyIds'] as List<dynamic>? ?? const [])
               .map((e) => e.toString())
               .toList(),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
