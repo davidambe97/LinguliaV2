@@ -63,6 +63,12 @@ void main() {
     await pumpShell(tester);
 
     expect(find.byType(WaveBottomNav), findsOneWidget);
+    expect(
+      tester
+          .widgetList<Scaffold>(find.byType(Scaffold))
+          .any((scaffold) => scaffold.extendBody),
+      isTrue,
+    );
     expect(find.text('Add'), findsWidgets);
     expect(find.text('Home'), findsWidgets);
     expect(find.text('Menu'), findsWidgets);

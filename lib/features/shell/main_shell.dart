@@ -14,6 +14,7 @@ import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
 import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_chrome.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
@@ -139,7 +140,16 @@ class _MainShellState extends State<MainShell> {
             ),
           )
         : Scaffold(
-            body: body,
+            extendBody: true,
+            backgroundColor: Colors.transparent,
+            body: GradientShell(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: 72 + MediaQuery.paddingOf(context).bottom,
+                ),
+                child: body,
+              ),
+            ),
             bottomNavigationBar: WaveBottomNav(
               selectedIndex: _index,
               onDestinationSelected: _selectTab,
