@@ -16,6 +16,7 @@ import 'package:LingoMate/features/home/home_profile_controller.dart';
 import 'package:LingoMate/features/home/home_profile_menu.dart';
 import 'package:LingoMate/features/home/home_profile_preferences.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
+import 'package:LingoMate/features/home/lingulia_help_card.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
@@ -441,24 +442,34 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     ),
                     child: Row(
                       children: [
-                        Container(
-                          key: const Key('lingulia_logo'),
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            gradient: LinguliaTokens.brandGradient,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: Colors.white,
-                              width: 1.5,
+                        LinguliaHelpTrigger(
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                              0,
+                              4,
+                              8,
+                              4,
+                            ),
+                            child: Container(
+                              key: const Key('lingulia_logo'),
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                gradient: LinguliaTokens.brandGradient,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.menu_book_rounded,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
-                          child: const Icon(
-                            Icons.menu_book_rounded,
-                            color: Colors.white,
-                          ),
                         ),
-                        const SizedBox(width: LinguliaTokens.spaceMd),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,

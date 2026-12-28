@@ -4,6 +4,7 @@ import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/home/collections_screen.dart';
 import 'package:LingoMate/features/home/dictionary_screen.dart';
 import 'package:LingoMate/features/home/home_dashboard.dart';
+import 'package:LingoMate/features/home/lingulia_help_card.dart';
 import 'package:LingoMate/features/home/menu_hub_screen.dart';
 import 'package:LingoMate/features/home/progress_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
@@ -220,35 +221,37 @@ class _DesktopSidebar extends StatelessWidget {
             padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
             child: ListView(
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: LinguliaTokens.spaceMd,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          gradient: LinguliaTokens.brandGradient,
-                          borderRadius: BorderRadius.circular(12),
+                LinguliaHelpTrigger(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: LinguliaTokens.spaceMd,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            gradient: LinguliaTokens.brandGradient,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.language,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.language,
-                          color: Colors.white,
-                          size: 20,
+                        const SizedBox(width: 10),
+                        Text(
+                          'Lingulia',
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: primary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Lingulia',
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  color: primary,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
                 navTile(
