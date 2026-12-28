@@ -54,13 +54,12 @@ class MenuHubScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = linguliaColorsOf(context);
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
+    return GradientScaffold(
       appBar: AppBar(
         leading: const LearnHomeButton(),
         title: const Text('Menu'),
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: SafeArea(
           bottom: false,
           child: ListView(

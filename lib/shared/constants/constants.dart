@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:LingoMate/theme/app_theme.dart';
 
 const Color primary = Color(0xFF283593);
 const Color secondary = Color(0xFF2979ff);
@@ -86,30 +85,6 @@ class GradientAppBarBackground extends StatelessWidget {
 
 
 
-
-class GradientBackground extends StatelessWidget {
-  final Widget child;
-
-  const GradientBackground({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).extension<LinguliaColors>();
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            colors?.gradientTop ?? const Color(0xFF1A0533),
-            colors?.gradientBottom ?? const Color(0xFF0B0118),
-          ],
-        ),
-      ),
-      child: child,
-    );
-  }
-}
 
 class BottomNavBarRaisedInsetFb1 extends StatefulWidget {
   const BottomNavBarRaisedInsetFb1({Key? key}) : super(key: key);

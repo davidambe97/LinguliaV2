@@ -297,8 +297,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
     final colors = linguliaColorsOf(context);
     final scheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
@@ -316,7 +315,7 @@ class _GamesHubHomeState extends State<GamesHubHome> {
           ),
         ],
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: ListView(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [

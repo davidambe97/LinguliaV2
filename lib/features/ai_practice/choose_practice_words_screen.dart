@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/ai_practice/practice_chrome.dart';
 import 'package:LingoMate/features/ai_practice/practice_vocabulary.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class ChoosePracticeWordsScreen extends StatefulWidget {
@@ -74,7 +74,7 @@ class _ChoosePracticeWordsScreenState extends State<ChoosePracticeWordsScreen> {
     final ink = practiceInk(context);
     final muted = practiceMuted(context);
     final count = _selected.length;
-    return AiPracticeScaffold(
+    return GradientScaffold(
       appBar: practiceAppBar(context, 'Choose words'),
       body: SafeArea(
         bottom: false,

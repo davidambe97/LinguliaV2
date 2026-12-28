@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
-import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/ai_practice/practice_chrome.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 
 String? practiceLanguage(PracticeExercise exercise) {
   final code = practiceLanguageCode(exercise.practiceLanguage);
@@ -78,7 +78,7 @@ class _SavedPracticeScreenState extends State<SavedPracticeScreen> {
     final unfinishedById = {
       for (final session in _library.unfinished) session.sessionId: session,
     };
-    return AiPracticeScaffold(
+    return GradientScaffold(
       appBar: practiceAppBar(context, 'Saved practice'),
       body: SafeArea(
         child: PracticeWidth(

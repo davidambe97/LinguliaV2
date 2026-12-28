@@ -21,14 +21,13 @@ class ReviewResultsScreen extends StatelessWidget {
     final correct = state.correctCount;
     final pct = total == 0 ? 0 : ((correct / total) * 100).round();
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Review results'),
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: ListView(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [

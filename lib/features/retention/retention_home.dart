@@ -182,8 +182,7 @@ class _RetentionHomeState extends State<RetentionHome> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
@@ -201,7 +200,7 @@ class _RetentionHomeState extends State<RetentionHome> {
           ),
         ],
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: ListView(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: [

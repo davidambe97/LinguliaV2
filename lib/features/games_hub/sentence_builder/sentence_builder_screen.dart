@@ -85,9 +85,9 @@ class _SentenceBuilderScreenState extends State<SentenceBuilderScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => GradientScaffold(
         appBar: AppBar(title: const Text('Sentence Builder')),
-        body: GradientShell(
+        body: SizedBox.expand(
           child: FutureBuilder<List<SentenceBuilderRound>>(
             future: _rounds,
             builder: (context, snapshot) {

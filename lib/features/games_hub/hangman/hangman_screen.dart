@@ -186,8 +186,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
     );
     final canExit = Navigator.of(context).canPop() || widget.onExit != null;
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Hangman'),
         leading: canExit
@@ -199,7 +198,7 @@ class _HangmanScreenState extends State<HangmanScreen> {
               )
             : const LearnHomeButton(),
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {

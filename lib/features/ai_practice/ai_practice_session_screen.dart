@@ -5,13 +5,13 @@ import 'package:LingoMate/engines/ai_practice/default_ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
-import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Active AI Practice session — linked sentences + answer flow.
@@ -216,7 +216,7 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
     final exercise = _state.exercise;
 
     if (_state.completed) {
-      return AiPracticeScaffold(
+      return GradientScaffold(
         appBar: AppBar(title: const Text('Practice complete')),
         body: Padding(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
@@ -279,7 +279,7 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
     final progressLabel =
         '${_state.currentIndex + 1} / ${exercise.questions.length}';
 
-    return AiPracticeScaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Text('AI Practice · $progressLabel'),
         leading: const BackOrLearnHomeLeading(),

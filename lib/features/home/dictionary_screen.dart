@@ -244,14 +244,13 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
     final tableRule = tableText.withValues(alpha: 0.14);
 
     return CollectionMeaningScope(
-        child: Scaffold(
-      backgroundColor: Colors.transparent,
+        child: GradientScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
         title: const Text('Dictionary'),
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 880),

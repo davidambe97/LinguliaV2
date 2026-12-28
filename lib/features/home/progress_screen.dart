@@ -11,14 +11,13 @@ class ProgressScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
+    return GradientScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
         title: const Text('Progress'),
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: ListView(
           padding: const EdgeInsets.all(LinguliaTokens.spaceLg),
           children: const [

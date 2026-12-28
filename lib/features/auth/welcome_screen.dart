@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/auth/login_screen.dart';
 import 'package:LingoMate/shared/constants/constants.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 class WelcomeScreen extends StatefulWidget {
@@ -39,12 +40,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final scheme = Theme.of(context).colorScheme;
     final lingulia = linguliaColorsOf(context);
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         centerTitle: true,
         title: const Text('Lingulia'),
       ),
-      body: GradientBackground(
+      body: SizedBox.expand(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[

@@ -132,8 +132,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   Widget build(BuildContext context) {
     final colors = linguliaColorsOf(context);
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
+    return GradientScaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
         leading: const LearnHomeButton(),
@@ -152,7 +151,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           ),
         ],
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : ListView(

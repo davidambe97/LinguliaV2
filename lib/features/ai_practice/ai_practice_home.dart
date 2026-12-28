@@ -12,7 +12,6 @@ import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
-import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_session_screen.dart';
 import 'package:LingoMate/features/ai_practice/choose_practice_words_screen.dart';
 import 'package:LingoMate/features/ai_practice/practice_chrome.dart';
@@ -29,6 +28,7 @@ import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
+import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 
 class AiPracticeHome extends StatefulWidget {
   static const String id = 'AiPracticeHome';
@@ -732,7 +732,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 
     return PopScope(
       canPop: !_creating,
-      child: AiPracticeScaffold(
+      child: GradientScaffold(
         appBar: practiceAppBar(
           context,
           'AI Practice',
@@ -747,7 +747,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
             ),
           ],
         ),
-        footer: _creating
+        bottomNavigationBar: _creating
             ? null
             : PracticeFooter(
                 child: Column(

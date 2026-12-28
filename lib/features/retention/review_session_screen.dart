@@ -201,8 +201,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
     final progress =
         total == 0 ? 0.0 : (index + (_lastResult != null ? 1 : 0)) / total;
 
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Retention — Review'),
         leading: IconButton(
@@ -211,7 +210,7 @@ class _ReviewSessionScreenState extends State<ReviewSessionScreen> {
           onPressed: _exit,
         ),
       ),
-      body: GradientShell(
+      body: SizedBox.expand(
         child: question == null
             ? const Center(child: Text('No questions in this session.'))
             : ListView(
