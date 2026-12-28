@@ -20,7 +20,7 @@ class LinguliaHelpTrigger extends StatelessWidget {
         borderRadius: radius,
         child: InkWell(
           borderRadius: radius,
-          onTap: () => _showHelpCard(context),
+          onTap: () => showLinguliaHelpCard(context),
           child: child,
         ),
       ),
@@ -28,7 +28,7 @@ class LinguliaHelpTrigger extends StatelessWidget {
   }
 }
 
-Future<void> _showHelpCard(BuildContext context) {
+Future<void> showLinguliaHelpCard(BuildContext context) {
   final reduceMotion = MediaQuery.disableAnimationsOf(context);
   final themes = InheritedTheme.capture(
     from: context,

@@ -27,11 +27,38 @@ class AuthService {
   Future<UserCredential> registerWithEmail({
     required String email,
     required String password,
-  }) {
-    return _auth.createUserWithEmailAndPassword(
+  }) async {
+    final credential = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+    final uid = credential.user?.uid;
+    if (uid != null) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final key = _signupHelpKey(uid);
+        // Only successful account creation queues the guide. Missing keys on
+        // older accounts are not treated as an unseen guide.
+        if (!prefs.containsKey(key)) {
+          await prefs.setBool(key, false);
+        }
+      } catch (e) {
+        debugPrint('AuthService: could not queue signup help: $e');
+      }
+    }
+    return credential;
+  }
+
+  static String _signupHelpKey(String uid) => 'signupHelpSeen.$uid';
+
+  Future<bool> hasPendingSignupHelp(String uid) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_signupHelpKey(uid)) == false;
+  }
+
+  Future<void> markSignupHelpSeen(String uid) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_signupHelpKey(uid), true);
   }
 
   Future<void> sendPasswordReset(String email) {

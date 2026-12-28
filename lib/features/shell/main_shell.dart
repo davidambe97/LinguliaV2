@@ -1,5 +1,9 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import 'package:LingoMate/core/auth/auth_service.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/home/collections_screen.dart';
 import 'package:LingoMate/features/home/dictionary_screen.dart';
@@ -44,12 +48,45 @@ class _MainShellState extends State<MainShell> {
   late int _index;
   ShellFeature? _feature;
   String? _dictionaryCollection;
+  bool _checkedSignupHelp = false;
 
   @override
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, 2);
     _feature = widget.initialFeature;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.isCurrentOf(context) == true && !_checkedSignupHelp) {
+      _checkedSignupHelp = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_maybeShowSignupHelp());
+      });
+    }
+  }
+
+  Future<void> _maybeShowSignupHelp() async {
+    if (!mounted || Firebase.apps.isEmpty) return;
+    try {
+      final uid = authService.currentUser?.uid;
+      if (uid == null || !await authService.hasPendingSignupHelp(uid)) return;
+      if (!mounted || authService.currentUser?.uid != uid) return;
+      if (ModalRoute.isCurrentOf(context) != true) {
+        // A covering route appeared during the read; retry when the shell
+        // becomes current instead of showing the guide over another screen.
+        _checkedSignupHelp = false;
+        return;
+      }
+
+      unawaited(showLinguliaHelpCard(context));
+      // Record presentation without waiting for the user to dismiss it.
+      await authService.markSignupHelpSeen(uid);
+    } catch (e) {
+      debugPrint('MainShell: could not present signup help: $e');
+    }
   }
 
   void _selectTab(int i) {

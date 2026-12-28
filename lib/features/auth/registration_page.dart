@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:LingoMate/core/auth/auth_service.dart';
 import 'package:LingoMate/features/home/home_screen.dart';
 import 'package:LingoMate/shared/constants/alert.dart';
 import 'package:LingoMate/shared/constants/constants.dart';
@@ -29,8 +30,7 @@ class _RegistrationPageState extends State<RegistrationPage> {
 
     if (_formKey.currentState!.validate()) {
       try {
-        UserCredential userCredential =
-        await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        final userCredential = await authService.registerWithEmail(
           email: _emailController.text.trim(),
           password: _passwordController.text.trim(),
         );
@@ -48,8 +48,10 @@ class _RegistrationPageState extends State<RegistrationPage> {
         }
         await _checkAndCreatePhrasesCollection(uid);
         // Navigate to the home page or dashboard
+        if (!mounted) return;
         Navigator.pushReplacementNamed(context, HomeScreen.id);
       } on FirebaseAuthException catch (e) {
+        if (!mounted) return;
         if (e.code == 'weak-password') {
           setState(() {
             _errorMessage = 'The password provided is too weak.';
@@ -60,13 +62,16 @@ class _RegistrationPageState extends State<RegistrationPage> {
           });
         }
       } catch (e) {
+        if (!mounted) return;
         setState(() {
           _errorMessage = '$e An error occurred. Please try again.';
         });
       } finally {
-        setState(() {
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
       }
     } else {
       setState(() {
