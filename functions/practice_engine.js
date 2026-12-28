@@ -37,6 +37,24 @@ function practiceLanguageCode(value) {
 }
 
 /**
+ * An independent stored phrase code wins over a tag that names the bucket.
+ * The server does not infer a practice language from text.
+ * @param {object} data
+ * @param {string} collectionCode
+ * @param {boolean} proposed
+ * @return {?string}
+ */
+function storedPracticeLanguage(data, collectionCode, proposed = false) {
+  const assigned = practiceLanguageCode(data.phraseLanguageCode);
+  const declared = practiceLanguageCode(data.language);
+  const legacyCode = practiceLanguageCode(data.languageCode);
+  const collection = practiceLanguageCode(collectionCode);
+  if (proposed) return assigned || legacyCode || declared;
+  return assigned || (declared !== collection ? declared : null) ||
+    legacyCode || declared || collection;
+}
+
+/**
  * @param {object} item
  * @param {string} language
  * @return {?string}
@@ -722,6 +740,7 @@ module.exports = {
   LLM_SYSTEM_PROMPT,
   MULTILINGUAL_PROMPT,
   practiceLanguageCode,
+  storedPracticeLanguage,
   practiceGloss,
   cacheKeyFor,
   normalizeText,

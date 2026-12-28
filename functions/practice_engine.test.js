@@ -10,6 +10,7 @@ const {
   llmUserPayload,
   practiceGloss,
   practiceLanguageCode,
+  storedPracticeLanguage,
 } = require("./practice_engine");
 
 const mesa = {
@@ -86,6 +87,22 @@ test("fallback cues use only the saved meaning in the main language", () => {
     glossLanguage: "en",
     translatedMeanings: {fr: "bonjour"},
   }, "FR"), "bonjour");
+});
+
+test("stored phrase metadata wins over a legacy collection tag", () => {
+  assert.equal(storedPracticeLanguage({
+    phrase: "Bonjour", language: "ES", languageCode: "fr",
+  }, "ES"), "FR");
+  assert.equal(storedPracticeLanguage({
+    phrase: "Bonjour", language: "General", phraseLanguageCode: "DE",
+    languageCode: "fr",
+  }, "General"), "DE");
+  assert.equal(storedPracticeLanguage({
+    phrase: "Perro", language: "FR",
+  }, "General"), "FR");
+  assert.equal(storedPracticeLanguage({
+    phrase: "Perro", language: "General",
+  }, "General"), null);
 });
 
 test("classifies words, phrases, and sentences", () => {

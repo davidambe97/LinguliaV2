@@ -729,6 +729,10 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     ];
     final unfinished = _library.latest;
     final savedCount = _library.exercises.length;
+    final showSelectionSummary = _pendingSave == null &&
+        !_loading &&
+        _error == null &&
+        _items.isNotEmpty;
 
     return PopScope(
       canPop: !_creating,
@@ -753,6 +757,15 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (showSelectionSummary)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          '${_selected.length} of $maxPracticeWords selected',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: muted),
+                        ),
+                      ),
                     PracticeButton(
                       label: _pendingSave == null
                           ? 'Generate practice'
@@ -763,7 +776,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                               ? _generate
                               : null,
                     ),
-                    if (_pendingSave == null && !_loading && _items.isNotEmpty)
+                    if (showSelectionSummary)
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: Text(
@@ -948,9 +961,6 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                             ),
                           ],
                         ),
-                        Text(
-                            '${_selected.length} of $maxPracticeWords selected',
-                            style: TextStyle(color: muted)),
                         if (_selected.length < minPracticeWords)
                           Text(
                               'Choose ${minPracticeWords - _selected.length} more word to start.'),
