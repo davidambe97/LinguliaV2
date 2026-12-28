@@ -62,16 +62,16 @@ void main() {
       (tester) async {
     await pumpShell(tester);
 
-    expect(find.byType(WaveBottomNav), findsOneWidget);
-    expect(
-      tester
-          .widgetList<Scaffold>(find.byType(Scaffold))
-          .any((scaffold) => scaffold.extendBody),
-      isTrue,
-    );
-    expect(find.text('Add'), findsWidgets);
-    expect(find.text('Home'), findsWidgets);
-    expect(find.text('Menu'), findsWidgets);
+    final nav = find.byType(WaveBottomNav);
+    expect(nav, findsOneWidget);
+    Finder destination(String label) => find.descendant(
+          of: nav,
+          matching: find.text(label),
+        );
+    final homeX = tester.getCenter(destination('Home')).dx;
+    expect(homeX, closeTo(tester.getCenter(nav).dx, 1));
+    expect(tester.getCenter(destination('Add')).dx, lessThan(homeX));
+    expect(tester.getCenter(destination('Menu')).dx, greaterThan(homeX));
     expect(find.text('Lingulia'), findsOneWidget);
     expect(find.text('Memorising Made Simple'), findsOneWidget);
     expect(find.text('Word of the Day'), findsOneWidget);

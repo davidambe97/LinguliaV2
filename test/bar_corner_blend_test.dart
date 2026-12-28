@@ -127,7 +127,8 @@ void main() {
 
         // Follow a real Menu link and return using the app bar.
         final progress = find.text('Progress');
-        await tester.ensureVisible(progress);
+        await tester.scrollUntilVisible(progress, 120);
+        await tester.pumpAndSettle();
         await tester.tap(progress);
         await tester.pumpAndSettle();
         expect(find.byType(ProgressScreen), findsOneWidget);

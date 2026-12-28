@@ -22,7 +22,9 @@ class _Vocabulary extends Fake implements VocabularyEngine {
   VocabularyItem? lastUpdate;
 
   @override
-  Future<VocabularyItem> updateItem(VocabularyItem item) async {
+  Future<VocabularyItem> updateItem(VocabularyItem item,
+      {bool preserveCollection = false}) async {
+    expect(preserveCollection, isFalse);
     lastUpdate = item;
     return item;
   }
@@ -60,7 +62,8 @@ void main() {
     });
   });
 
-  testWidgets('Welcome scaffold stays transparent so app bar corners show the page',
+  testWidgets(
+      'Welcome scaffold stays transparent so app bar corners show the page',
       (tester) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(402, 874);
@@ -76,7 +79,8 @@ void main() {
 
     final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
     expect(scaffold.backgroundColor, Colors.transparent);
-    expect(LinguliaThemes.cosmicDark.scaffoldBackgroundColor, Colors.transparent);
+    expect(
+        LinguliaThemes.cosmicDark.scaffoldBackgroundColor, Colors.transparent);
     expect(find.text('Learning Made Simple'), findsOneWidget);
   });
 
@@ -110,13 +114,12 @@ void main() {
     }
   });
 
-  testWidgets('category popup saves a new collection for the card',
+  testWidgets('category popup moves the card without relabeling its language',
       (tester) async {
     final vocabulary = _Vocabulary(_VocabularyRepository());
-    const item = VocabularyItem(
-      id: 'sol',
-      surfaceForm: 'Sol',
-      languageCode: 'General',
+    final item = VocabularyItem.fromLegacyPhrase(
+      'hello',
+      {'phrase': 'Hello', 'languageCode': 'EN'},
       legacyCollection: 'phrases',
     );
 
@@ -146,8 +149,17 @@ void main() {
     await tester.tap(find.byKey(const Key('change_category_save')));
     await tester.pumpAndSettle();
 
-    expect(vocabulary.lastUpdate?.languageCode, 'ES');
-    expect(vocabulary.lastUpdate?.legacyCollection, 'phrases');
+    final moved = vocabulary.lastUpdate!;
+    expect(moved.languageCode, 'ES');
+    expect(moved.legacyCollection, 'phrases');
+    final reloaded = VocabularyItem.fromLegacyPhrase(
+      moved.id,
+      moved.toLegacyPhraseFirestore(forUpdate: true),
+      languageCode: 'ES',
+      legacyCollection: 'ESphrases',
+    );
+    expect(reloaded.languageCode, 'EN');
+    expect(reloaded.recordedLanguageCode, 'EN');
     expect(find.text('Change category'), findsNothing);
   });
 }

@@ -76,6 +76,7 @@ class _ChangePhraseCategoryDialogState
         await widget.vocabulary.updateItem(
           widget.item.copyWith(
             languageCode: code,
+            preservePhraseLanguage: true,
             legacyCollection: widget.item.legacyCollection ??
                 FirestorePaths.legacyCollectionName(current),
           ),

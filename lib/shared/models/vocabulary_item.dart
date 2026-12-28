@@ -232,6 +232,8 @@ class VocabularyItem {
     };
   }
 
+  /// [preservePhraseLanguage] lets a legacy collection move use [languageCode]
+  /// as the destination without assigning that language to the phrase.
   VocabularyItem copyWith({
     String? id,
     String? surfaceForm,
@@ -246,6 +248,7 @@ class VocabularyItem {
     String? legacyCollection,
     bool clearGloss = false,
     bool clearLemma = false,
+    bool preservePhraseLanguage = false,
   }) {
     return VocabularyItem(
       id: id ?? this.id,
@@ -255,8 +258,12 @@ class VocabularyItem {
       glossLanguage: clearGloss ? null : (glossLanguage ?? this.glossLanguage),
       translatedMeanings: translatedMeanings,
       languageCode: languageCode ?? this.languageCode,
-      recordedLanguageCode: languageCode ?? recordedLanguageCode,
-      assignedLanguageCode: languageCode ?? assignedLanguageCode,
+      recordedLanguageCode: preservePhraseLanguage
+          ? recordedLanguageCode
+          : languageCode ?? recordedLanguageCode,
+      assignedLanguageCode: preservePhraseLanguage
+          ? assignedLanguageCode ?? practiceLanguageCode(recordedLanguageCode)
+          : languageCode ?? assignedLanguageCode,
       collectionIds: collectionIds ?? this.collectionIds,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,

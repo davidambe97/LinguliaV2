@@ -41,7 +41,8 @@ void main() {
   testWidgets('Menu opens the redesigned Settings hub', (tester) async {
     await pumpSettings(tester, const MainShell(initialIndex: 2));
     final settings = find.text('Settings');
-    await tester.ensureVisible(settings);
+    await tester.scrollUntilVisible(settings, 180);
+    await tester.pumpAndSettle();
     await tester.tap(settings);
     await tester.pumpAndSettle();
 
@@ -59,12 +60,13 @@ void main() {
     expect(find.text('Notifications'), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
     expect(find.text('Phrase history'), findsOneWidget);
+    final account = find.byKey(const Key('settings_account_privacy_row'));
+    await tester.scrollUntilVisible(account, 120);
+    await tester.pumpAndSettle();
     expect(find.text('Support & account'), findsOneWidget);
     expect(find.text('Help'), findsOneWidget);
     expect(find.text('Account & privacy'), findsOneWidget);
 
-    final account = find.byKey(const Key('settings_account_privacy_row'));
-    await tester.ensureVisible(account);
     await tester.tap(account);
     await tester.pumpAndSettle();
     expect(find.byType(AccountPrivacyScreen), findsOneWidget);
