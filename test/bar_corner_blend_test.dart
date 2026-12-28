@@ -1,8 +1,5 @@
 import 'dart:ui' as ui;
 
-import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,23 +11,7 @@ import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-class _SignedOutAuth extends FirebaseAuthPlatform {
-  @override
-  FirebaseAuthPlatform delegateFor({required FirebaseApp app}) => this;
-
-  @override
-  FirebaseAuthPlatform setInitialValues({
-    PigeonUserDetails? currentUser,
-    String? languageCode,
-  }) =>
-      this;
-
-  @override
-  UserPlatform? get currentUser => null;
-
-  @override
-  Stream<UserPlatform?> authStateChanges() => Stream.value(null);
-}
+import 'signed_out_firebase.dart';
 
 Future<List<List<int>>> _samplePixels(
   WidgetTester tester,
@@ -64,11 +45,7 @@ Future<List<List<int>>> _samplePixels(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
-    setupFirebaseCoreMocks();
-    await Firebase.initializeApp();
-    FirebaseAuthPlatform.instance = _SignedOutAuth();
-  });
+  setUpAll(setUpSignedOutFirebase);
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

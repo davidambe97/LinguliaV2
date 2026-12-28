@@ -1,8 +1,5 @@
 import 'dart:ui' as ui;
 
-import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,29 +13,12 @@ import 'package:LingoMate/features/shell/shell_feature.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
-class _SignedOutAuth extends FirebaseAuthPlatform {
-  @override
-  FirebaseAuthPlatform delegateFor({required FirebaseApp app}) => this;
-
-  @override
-  FirebaseAuthPlatform setInitialValues({
-    PigeonUserDetails? currentUser,
-    String? languageCode,
-  }) =>
-      this;
-
-  @override
-  UserPlatform? get currentUser => null;
-}
+import 'signed_out_firebase.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() async {
-    setupFirebaseCoreMocks();
-    await Firebase.initializeApp();
-    FirebaseAuthPlatform.instance = _SignedOutAuth();
-  });
+  setUpAll(setUpSignedOutFirebase);
 
   final session = PracticeSessionState(
     exercise: const MockPracticeProvider().generate(
