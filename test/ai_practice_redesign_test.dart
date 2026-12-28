@@ -474,6 +474,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final theme in [LinguliaThemes.cosmicLight, LinguliaThemes.cosmicDark]) {
+    testWidgets('scroll hint tracks remaining content in ${theme.brightness}',
+        (tester) async {
+      final practice = _Practice()
+        ..state = PracticeSessionState(exercise: _exercise());
+      await _pumpHome(tester, practice, theme: theme);
+      const tall = Size(390, 1100);
+      const short = Size(390, 640);
+      tester.view.physicalSize = tall;
+      await tester.pumpAndSettle();
+      await _pickCollection(tester, 'Spanish');
+
+      final hint = find.text('Scroll down for more').hitTestable();
+      final list = find.byType(ListView);
+      final generate = find.widgetWithText(FilledButton, 'Generate practice');
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      expect(scroll.position.extentAfter, 0);
+      expect(hint, findsNothing);
+
+      tester.view.physicalSize = short;
+      await tester.pumpAndSettle();
+      expect(scroll.position.extentAfter, greaterThan(0));
+      expect(hint, findsOneWidget);
+      expect(tester.getRect(hint).top,
+          greaterThanOrEqualTo(tester.getRect(list).bottom));
+      expect(
+          tester.getRect(hint).bottom, lessThan(tester.getRect(generate).top));
+      final viewport = tester.getRect(list);
+      final footer = tester.getRect(generate);
+
+      await tester.drag(list, const Offset(0, -450));
+      await tester.pumpAndSettle();
+      expect(scroll.position.extentAfter, 0);
+      expect(hint, findsNothing);
+      expect(find.text('Vocabulary').hitTestable(), findsOneWidget);
+      expect(tester.getRect(list), viewport);
+      expect(tester.getRect(generate), footer);
+
+      await tester.drag(list, const Offset(0, 450));
+      await tester.pumpAndSettle();
+      expect(hint, findsOneWidget);
+
+      tester.view.physicalSize = tall;
+      await tester.pumpAndSettle();
+      expect(hint, findsNothing);
+    });
+  }
+
   test('the callable receives both language codes, never a mixed word list',
       () async {
     final functions = _Functions();

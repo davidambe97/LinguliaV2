@@ -848,7 +848,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                       ),
                     ),
                   )
-                : ListView(
+                : _PracticeSetupList(
                     padding: const EdgeInsets.fromLTRB(
                         practicePadding, 12, practicePadding, 10),
                     children: [
@@ -1121,6 +1121,99 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                     child: const Text('Choose another collection'),
                   ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PracticeSetupList extends StatefulWidget {
+  const _PracticeSetupList({
+    required this.padding,
+    required this.children,
+  });
+
+  final EdgeInsetsGeometry padding;
+  final List<Widget> children;
+
+  @override
+  State<_PracticeSetupList> createState() => _PracticeSetupListState();
+}
+
+class _PracticeSetupListState extends State<_PracticeSetupList> {
+  bool _showScrollHint = false;
+
+  bool _trackScroll(Notification notification) {
+    final metrics = switch (notification) {
+      ScrollNotification(depth: 0, :final metrics) => metrics,
+      ScrollMetricsNotification(depth: 0, :final metrics) => metrics,
+      _ => null,
+    };
+    if (metrics != null) {
+      final showScrollHint = metrics.extentAfter > 0;
+      if (showScrollHint != _showScrollHint) {
+        setState(() => _showScrollHint = showScrollHint);
+      }
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+        children: [
+          Expanded(
+            child: NotificationListener<Notification>(
+              onNotification: _trackScroll,
+              child:
+                  ListView(padding: widget.padding, children: widget.children),
+            ),
+          ),
+          // Keep the viewport steady as the cue appears and disappears.
+          Visibility(
+            visible: _showScrollHint,
+            maintainState: true,
+            maintainAnimation: true,
+            maintainSize: true,
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: practicePadding),
+              child: _PracticeScrollHint(),
+            ),
+          ),
+        ],
+      );
+}
+
+class _PracticeScrollHint extends StatelessWidget {
+  const _PracticeScrollHint();
+
+  @override
+  Widget build(BuildContext context) {
+    const tint = PracticeTint.lilac;
+    final ink = tint.ink(context);
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: tint.fill(context),
+        shape:
+            StadiumBorder(side: BorderSide(color: ink.withValues(alpha: 0.3))),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.keyboard_arrow_down_rounded, color: ink, size: 18),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                'Scroll down for more',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: ink,
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
             ),
           ],
         ),
