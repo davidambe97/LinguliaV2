@@ -168,7 +168,6 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
       final code = await showLanguageCodePicker(
         context,
         title: 'Assign phrase language',
-        current: practiceLanguageCode(item.languageCode),
       );
       if (code == null ||
           !mounted ||
@@ -392,19 +391,10 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                             i++) ...[
                                           _DictionaryTableRow(
                                             item: items[i],
-                                            language: languageDisplayName(
-                                              items[i].languageCode,
-                                            ),
-                                            onAssignLanguage:
-                                                practiceLanguageCode(items[i]
-                                                                    .recordedLanguageCode ??
-                                                                items[i]
-                                                                    .languageCode) ==
-                                                            null &&
-                                                        !_assigningLanguage
-                                                    ? () => _assignLanguage(
-                                                        items[i])
-                                                    : null,
+                                            onAssignLanguage: _assigningLanguage
+                                                ? null
+                                                : () =>
+                                                    _assignLanguage(items[i]),
                                             meaning: _meaning(items[i]),
                                             meaningMuted: items[i]
                                                     .gloss
@@ -503,7 +493,6 @@ class _DictionaryTableHeader extends StatelessWidget {
 class _DictionaryTableRow extends StatelessWidget {
   const _DictionaryTableRow({
     required this.item,
-    required this.language,
     required this.meaning,
     required this.meaningMuted,
     required this.muted,
@@ -512,7 +501,6 @@ class _DictionaryTableRow extends StatelessWidget {
   });
 
   final VocabularyItem item;
-  final String language;
   final String meaning;
   final bool meaningMuted;
   final Color muted;
@@ -522,6 +510,8 @@ class _DictionaryTableRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final storedLanguage =
+        practiceLanguageCode(item.recordedLanguageCode ?? item.languageCode);
     return Container(
       constraints: const BoxConstraints(minHeight: 52),
       color: shaded ? scheme.primary.withValues(alpha: 0.045) : null,
@@ -538,14 +528,14 @@ class _DictionaryTableRow extends StatelessWidget {
             PhraseSpeakButton(
               key: Key('dictionary_phrase_speaker_${item.id}'),
               text: item.surfaceForm,
-              languageCode: item.languageCode,
+              languageCode: storedLanguage ?? item.languageCode,
               compact: true,
             ),
           ],
         ),
         language: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: onAssignLanguage != null
+          child: storedLanguage == null
               ? TextButton(
                   onPressed: onAssignLanguage,
                   style: TextButton.styleFrom(
@@ -562,7 +552,7 @@ class _DictionaryTableRow extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     child: Text(
-                      language,
+                      languageDisplayName(storedLanguage),
                       style: TextStyle(
                         fontSize: 12,
                         color: scheme.onSurface,

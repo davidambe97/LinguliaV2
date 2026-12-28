@@ -56,8 +56,8 @@ class VocabularyItem {
   /// Language id; `General` for the legacy default list.
   final String languageCode;
 
-  /// Stored phrase language (or the legacy collection code), before the
-  /// dictionary's display-only text detection. General means unassigned.
+  /// Reliable stored language for practice, not an inferred display label.
+  /// General means there is no trustworthy stored phrase language.
   final String? recordedLanguageCode;
 
   /// New writes distinguish the phrase's language from its collection.
@@ -84,16 +84,26 @@ class VocabularyItem {
     final surfaceForm = (data['phrase'] as String?)?.trim() ?? '';
     final assigned =
         practiceLanguageCode(data['phraseLanguageCode'] as String?);
-    final stored = [
-      data['language'],
-      data['languageCode'],
-      languageCode,
-    ]
-        .whereType<String>()
-        .map(practiceLanguageCode)
-        .whereType<String>()
-        .firstOrNull;
+    final declared = practiceLanguageCode(data['language'] as String?);
+    final legacyCode = practiceLanguageCode(data['languageCode'] as String?);
+    final collectionCode = practiceLanguageCode(languageCode);
+    final stored = (declared != collectionCode ? declared : null) ??
+        legacyCode ??
+        declared ??
+        collectionCode;
     final detected = detectPhraseLanguage(surfaceForm);
+    // Older `language` values can name the collection, not the phrase. Some
+    // General records also carry an old `languageCode: en` that conflicts with
+    // their text. Detection can flag these weak tags, but it never supplies a
+    // missing practice language or vetoes an independent stored language.
+    final legacyEnglish =
+        collectionCode == null && declared == null && legacyCode == 'EN';
+    final collectionOnly = collectionCode != null &&
+        stored == collectionCode &&
+        (legacyCode == null || legacyCode == collectionCode);
+    final conflictingWeakTag = (legacyEnglish || collectionOnly) &&
+        detected != null &&
+        detected != stored?.split('-').first;
     return VocabularyItem(
       id: id,
       surfaceForm: surfaceForm,
@@ -102,10 +112,8 @@ class VocabularyItem {
       glossLanguage: _savedMeaning(data['glossLanguage'])?.toLowerCase(),
       translatedMeanings: _readMeanings(data['translatedMeanings']),
       assignedLanguageCode: assigned,
-      recordedLanguageCode: assigned ??
-          (stored != null && (detected == null || detected == stored)
-              ? stored
-              : 'General'),
+      recordedLanguageCode:
+          assigned ?? (conflictingWeakTag ? null : stored) ?? 'General',
       languageCode: assigned ??
           resolveLegacyLanguage(
             storedLanguage: data['language'] as String?,

@@ -19,8 +19,10 @@ import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_home.dart';
 import 'package:LingoMate/features/ai_practice/choose_practice_words_screen.dart';
+import 'package:LingoMate/features/ai_practice/practice_chrome.dart';
 import 'package:LingoMate/features/ai_practice/practice_vocabulary.dart';
 import 'package:LingoMate/features/billing/billing_controller.dart';
+import 'package:LingoMate/features/shell/wave_bottom_nav.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
@@ -242,28 +244,38 @@ Finder _sheetText(String text) =>
     find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
 
 Future<void> _pumpHome(WidgetTester tester, _Practice practice,
-    {_Vocabulary? vocab, ThemeData? theme}) async {
+    {_Vocabulary? vocab, ThemeData? theme, bool embedded = false}) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(390, 844);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
+  final home = AiPracticeHome(
+    embedded: embedded,
+    practiceEngine: practice,
+    progressEngine: _Progress(),
+    vocabularyEngine: vocab ?? _Vocabulary(),
+    refreshBilling: () async => const BillingStatus(
+      plus: true,
+      adFree: true,
+      remaining: 0,
+      used: 100,
+      allowance: 100,
+      purchasedCredits: 0,
+      resetDate: '',
+    ),
+  );
   await tester.pumpWidget(MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: theme ?? LinguliaThemes.cosmicLight,
-    home: AiPracticeHome(
-      practiceEngine: practice,
-      progressEngine: _Progress(),
-      vocabularyEngine: vocab ?? _Vocabulary(),
-      refreshBilling: () async => const BillingStatus(
-        plus: true,
-        adFree: true,
-        remaining: 0,
-        used: 100,
-        allowance: 100,
-        purchasedCredits: 0,
-        resetDate: '',
-      ),
-    ),
+    home: embedded
+        ? Scaffold(
+            body: home,
+            bottomNavigationBar: WaveBottomNav(
+              selectedIndex: 1,
+              onDestinationSelected: (_) {},
+            ),
+          )
+        : home,
   ));
   await tester.pump(const Duration(seconds: 1));
   await tester.pump(const Duration(seconds: 1));
@@ -345,6 +357,86 @@ void main() {
     expect(catalog.languages, isEmpty);
     expect(withEnglishCollection.languages, ['FR']);
     expect(withEnglishCollection.collectionsFor('FR')['EN'], [assigned]);
+  });
+
+  test('a display inference neither guesses nor vetoes stored phrase language',
+      () async {
+    const generalRecords = [
+      ('Perro', null),
+      ('muchos', null),
+      ('la cuenta es para el', 'en'),
+      ('eso', 'en'),
+      ('Cuanto es el pollo aqui', 'en'),
+      ('Queiro mi cuenta', 'en'),
+    ];
+    final old = [
+      for (final (text, code) in generalRecords)
+        VocabularyItem.fromLegacyPhrase(
+            text,
+            {
+              'phrase': text,
+              'language': 'General',
+              if (code != null) 'languageCode': code,
+            },
+            legacyCollection: 'phrases'),
+    ];
+    expect(old.map((item) => item.languageCode), everyElement('ES'));
+    expect(old.map(practiceWordLanguage), everyElement(isNull));
+
+    final declared = VocabularyItem.fromLegacyPhrase('declared', {
+      'phrase': 'Perro',
+      'language': 'fr',
+    });
+    final secondary = VocabularyItem.fromLegacyPhrase(
+      'secondary',
+      {'phrase': 'Hola', 'language': 'ES', 'languageCode': 'pt'},
+      languageCode: 'ES',
+      legacyCollection: 'ESphrases',
+    );
+    final english = VocabularyItem.fromLegacyPhrase('english', {
+      'phrase': 'Welcome!',
+      'language': 'General',
+      'languageCode': 'en',
+    });
+    final catalogue = PracticeCatalogue(await loadPracticeCollections(
+      _Vocabulary(general: [
+        ...old,
+        declared,
+        english
+      ], collections: {
+        'ES': [secondary],
+      }),
+    ));
+    expect(practiceWordLanguage(declared), 'FR');
+    expect(declared.languageCode, 'ES');
+    expect(practiceWordLanguage(secondary), 'PT');
+    expect(catalogue.languages.toSet(), {'FR', 'PT', 'EN'});
+    expect(catalogue.count('ES'), 0);
+    expect(catalogue.hasUnassigned, isTrue);
+  });
+
+  testWidgets('selection count stays above Generate in embedded practice',
+      (tester) async {
+    final practice = _Practice()
+      ..state = PracticeSessionState(exercise: _exercise());
+    await _pumpHome(tester, practice,
+        vocab: _Vocabulary(general: [
+          ..._words.take(2),
+          VocabularyItem.fromLegacyPhrase('unassigned', {'phrase': 'Perro'}),
+        ]),
+        embedded: true);
+    final count = find.text('2 of 8 selected');
+    final footer = find.byType(PracticeFooter);
+    final generate = find.widgetWithText(FilledButton, 'Generate practice');
+    expect(find.descendant(of: footer, matching: count).hitTestable(),
+        findsOneWidget);
+    expect(tester.getBottomLeft(count).dy,
+        lessThan(tester.getTopLeft(generate).dy));
+    final position = tester.getTopLeft(count);
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(count), position);
+    expect(tester.takeException(), isNull);
   });
 
   test('the callable receives both language codes, never a mixed word list',

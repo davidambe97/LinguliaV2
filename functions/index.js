@@ -12,6 +12,7 @@ const {
   LLM_SYSTEM_PROMPT,
   MULTILINGUAL_PROMPT,
   practiceLanguageCode,
+  storedPracticeLanguage,
   practiceGloss,
   cacheKeyFor,
   mintIntroducedId,
@@ -453,7 +454,7 @@ async function loadAllOwnedVocabulary(uid) {
   const userRef = admin.firestore().collection("users").doc(uid);
   const items = [];
   const seen = new Set();
-  const pushDoc = (id, data, languageCode) => {
+  const pushDoc = (id, data, languageCode, proposed = false) => {
     const surface = String(data.surfaceForm || data.phrase || "").trim();
     if (!surface || data.archived === true || seen.has(id)) return;
     seen.add(id);
@@ -463,7 +464,7 @@ async function loadAllOwnedVocabulary(uid) {
       gloss: data.gloss != null ? String(data.gloss) :
         (data.translation != null ? String(data.translation) : null),
       languageCode: String(data.languageCode || data.language || languageCode),
-      ...readPracticeMetadata(data, languageCode),
+      ...readPracticeMetadata(data, languageCode, proposed),
     });
   };
 
@@ -479,7 +480,7 @@ async function loadAllOwnedVocabulary(uid) {
     }
   }
   const proposed = await userRef.collection("vocabulary").get();
-  proposed.forEach((doc) => pushDoc(doc.id, doc.data() || {}, "General"));
+  proposed.forEach((doc) => pushDoc(doc.id, doc.data() || {}, "General", true));
   return items;
 }
 
@@ -490,11 +491,10 @@ async function loadAllOwnedVocabulary(uid) {
  * @return {object}
  */
 function readPracticeMetadata(data, collectionCode, proposed = false) {
-  const codes = proposed ?
-    [data.languageCode, data.language] : [data.language, data.languageCode];
   return {
-    recordedLanguageCode: [data.phraseLanguageCode, ...codes, collectionCode]
-        .map(practiceLanguageCode).find(Boolean) || null,
+    recordedLanguageCode: storedPracticeLanguage(
+        data, collectionCode, proposed,
+    ),
     glossLanguage: data.glossLanguage,
     translatedMeanings: data.translatedMeanings,
   };
