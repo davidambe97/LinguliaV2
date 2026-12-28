@@ -11,10 +11,12 @@ class ChoosePracticeWordsScreen extends StatefulWidget {
     super.key,
     required this.items,
     required this.selected,
+    this.collectionSize,
   });
 
   final List<VocabularyItem> items;
   final Set<String> selected;
+  final int? collectionSize;
 
   @override
   State<ChoosePracticeWordsScreen> createState() =>
@@ -74,6 +76,7 @@ class _ChoosePracticeWordsScreenState extends State<ChoosePracticeWordsScreen> {
     final ink = practiceInk(context);
     final muted = practiceMuted(context);
     final count = _selected.length;
+    final total = widget.collectionSize ?? widget.items.length;
     return GradientScaffold(
       appBar: practiceAppBar(context, 'Choose words'),
       body: SafeArea(
@@ -115,7 +118,7 @@ class _ChoosePracticeWordsScreenState extends State<ChoosePracticeWordsScreen> {
                               Semantics(
                                 liveRegion: true,
                                 child: Text(
-                                  '$count of $maxPracticeWords selected',
+                                  '$count of $total selected',
                                   style: theme.textTheme.titleSmall
                                       ?.copyWith(fontWeight: FontWeight.w800),
                                 ),
@@ -144,6 +147,18 @@ class _ChoosePracticeWordsScreenState extends State<ChoosePracticeWordsScreen> {
                               ),
                             ],
                           ),
+                          if (widget.items.length < total)
+                            Text(
+                              '${widget.items.length} match the practice language.',
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: muted),
+                            ),
+                          if (widget.items.length > maxPracticeWords)
+                            Text(
+                              'Choose up to $maxPracticeWords per practice.',
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: muted),
+                            ),
                           if (_showLimit)
                             Semantics(
                               liveRegion: true,

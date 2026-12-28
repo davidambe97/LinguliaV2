@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/iso_language_names.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
@@ -97,7 +98,11 @@ Map<String, int> mixedPracticeLanguageOptions(List<VocabularyItem> items,
 
 /// Reuse General for its inferred Dictionary memberships. Only offer active,
 /// nonempty collections; membership does not depend on stored phrase language.
-Future<Map<String, List<VocabularyItem>>> loadPracticeCollections(
+Future<
+    ({
+      Map<String, List<VocabularyItem>> collections,
+      List<String> unavailable,
+    })> loadPracticeCollections(
   VocabularyRepository repository,
 ) async {
   final general = await repository.listForLanguage('General');
@@ -112,7 +117,7 @@ Future<Map<String, List<VocabularyItem>>> loadPracticeCollections(
       try {
         return MapEntry(code, await repository.listForLanguage(code));
       } catch (_) {
-        // Keep readable words available without displaying a false zero count.
+        // Keep readable words available without treating a failed read as empty.
         return MapEntry<String, List<VocabularyItem>?>(code, null);
       }
     })),
@@ -125,7 +130,7 @@ Future<Map<String, List<VocabularyItem>>> loadPracticeCollections(
           a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase()));
   }
 
-  return Map.fromEntries({
+  final collections = Map<String, List<VocabularyItem>>.fromEntries({
     'General': eligible(general),
     for (final code in codes.where((code) => code != 'General'))
       code: eligible([
@@ -133,6 +138,39 @@ Future<Map<String, List<VocabularyItem>>> loadPracticeCollections(
         ...general.where((item) => languageCodesMatch(item.languageCode, code)),
       ]),
   }.entries.where((entry) => entry.value.isNotEmpty));
+  return (
+    collections: collections,
+    unavailable: [
+      for (final code in codes)
+        if (byCode.containsKey(code) && byCode[code] == null) code,
+    ],
+  );
+}
+
+/// Recover a collection for older exercises that didn't save one. Require all
+/// saved word IDs, not just the answered question. General entries can also
+/// appear in their named Dictionary list; prefer that more specific match.
+String? inferPracticeCollection(
+  PracticeExercise exercise,
+  Map<String, List<VocabularyItem>> collections,
+) {
+  final ids = {
+    if (exercise.vocabulary.isNotEmpty)
+      for (final word in exercise.vocabulary) word.id
+    else
+      for (final question in exercise.questions)
+        if (question.source == 'saved') question.vocabularyId,
+  };
+  if (ids.isEmpty || ids.contains('')) return null;
+
+  final matches = [
+    for (final entry in collections.entries)
+      if (entry.value.map((item) => item.id).toSet().containsAll(ids))
+        entry.key,
+  ];
+  final named = matches.where((code) => code != 'General').toList();
+  if (named.length == 1) return named.single;
+  return matches.length == 1 ? matches.single : null;
 }
 
 Set<String> practiceMistakes(Iterable<LearningEvent> recentEvents) {

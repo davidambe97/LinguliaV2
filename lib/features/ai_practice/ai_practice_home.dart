@@ -59,6 +59,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   final _customScenario = TextEditingController();
 
   Map<String, List<VocabularyItem>> _collections = const {};
+  List<String> _unavailableCollections = const [];
   late SharedPreferences _prefs;
   String? _language;
   final _manualSelections = <(String, String), Set<String>>{};
@@ -151,14 +152,15 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         _optionalSnapshot(() => _progress.watchRecentEvents(uid: uid));
     try {
       final prefs = await SharedPreferences.getInstance();
-      final collections = await loadPracticeCollections(_vocabulary.repository);
+      final catalogue = await loadPracticeCollections(_vocabulary.repository);
       final rows = await mastery;
       final recent = await events;
       await library;
       if (!mounted || uid != _uid) return;
       setState(() {
         _prefs = prefs;
-        _collections = collections;
+        _collections = catalogue.collections;
+        _unavailableCollections = catalogue.unavailable;
         _mastery = rows;
         _events = recent;
         if (!_collections.containsKey(_collectionKey)) {
@@ -567,6 +569,11 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
             detail: _wordCount(entry.value.length),
           ),
       ],
+      hint: [
+        'Only collections with saved words are shown.',
+        if (_unavailableCollections.isNotEmpty)
+          'Could not load ${_unavailableCollections.map(languageDisplayName).join(', ')}. Refresh vocabulary to try again.',
+      ].join('\n'),
       extraAction: (context) => TextButton.icon(
         onPressed: () => Navigator.pop(context, refresh),
         icon: const Icon(Icons.refresh_rounded),
@@ -666,14 +673,20 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       );
 
   Future<void> _editWords() async {
-    if (!_canEdit || _items.isEmpty) return;
+    final items = _items;
+    if (!_canEdit || items.isEmpty) return;
     final uid = _uid;
     final collection = _collectionKey!;
+    final collectionSize = _collectionItems.length;
+    final selected = _selected;
     final language = _language;
     final selection = await Navigator.of(context).push<Set<String>>(
       MaterialPageRoute(
-        builder: (_) =>
-            ChoosePracticeWordsScreen(items: _items, selected: _selected),
+        builder: (_) => ChoosePracticeWordsScreen(
+          items: items,
+          selected: selected,
+          collectionSize: collectionSize,
+        ),
       ),
     );
     if (mounted &&
@@ -728,6 +741,14 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
     }
   }
 
+  String? _continueCollection(PracticeExercise exercise) {
+    if (exercise.collectionName case final name?) return name;
+    final collection = inferPracticeCollection(exercise, _collections);
+    return collection == null
+        ? practiceLanguage(exercise)
+        : languageDisplayName(collection);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -771,7 +792,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: Text(
-                          '${_selected.length} of $maxPracticeWords selected',
+                          '${selected.length} of ${_collectionItems.length} selected',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: muted),
                         ),
@@ -834,6 +855,8 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                       if (unfinished != null) ...[
                         _ContinueCard(
                             state: unfinished,
+                            collectionName:
+                                _continueCollection(unfinished.exercise),
                             onResume: _busy || _pendingSave != null
                                 ? null
                                 : () => _resume(unfinished.sessionId)),
@@ -875,7 +898,9 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                               value: _collectionKey == null
                                   ? 'Choose a collection'
                                   : languageDisplayName(_collectionKey!),
-                              onTap: _canEdit && _collections.isNotEmpty
+                              onTap: _canEdit &&
+                                      (_collections.isNotEmpty ||
+                                          _unavailableCollections.isNotEmpty)
                                   ? _chooseCollection
                                   : null,
                             ),
@@ -1105,17 +1130,20 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 }
 
 class _ContinueCard extends StatelessWidget {
-  const _ContinueCard({required this.state, required this.onResume});
+  const _ContinueCard({
+    required this.state,
+    required this.collectionName,
+    required this.onResume,
+  });
 
   final PracticeSessionState state;
+  final String? collectionName;
   final VoidCallback? onResume;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final collection =
-        state.exercise.collectionName ?? practiceLanguage(state.exercise);
     final total = state.exercise.questions.length;
     final answered = state.results.length.clamp(0, total);
     final progress = total == 0 ? 0.0 : answered / total;
@@ -1137,9 +1165,9 @@ class _ContinueCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        collection == null
+                        collectionName == null
                             ? 'Continue practice'
-                            : 'Continue $collection practice',
+                            : 'Continue $collectionName practice',
                         style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w900, height: 1.08),
                       ),

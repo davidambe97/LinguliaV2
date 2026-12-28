@@ -98,6 +98,7 @@ class _Vocabulary implements VocabularyEngine, VocabularyRepository {
   final List<VocabularyItem> general;
   final Map<String, List<VocabularyItem>> collections;
   final reads = <String>[];
+  final unavailable = <String>{};
 
   @override
   VocabularyRepository get repository => this;
@@ -106,6 +107,9 @@ class _Vocabulary implements VocabularyEngine, VocabularyRepository {
   Future<List<VocabularyItem>> listForLanguage(String languageCode,
       {bool includeArchived = false}) async {
     reads.add(languageCode);
+    if (unavailable.contains(languageCode)) {
+      throw StateError('Test read failure');
+    }
     return languageCode == 'General'
         ? general
         : collections[languageCode] ?? [];
@@ -341,12 +345,14 @@ void main() {
     final vocab = _Vocabulary(collections: {
       'ES': [_words.first]
     });
-    final catalogue = await loadPracticeCollections(vocab);
+    final result = await loadPracticeCollections(vocab);
+    final catalogue = result.collections;
     expect(vocab.reads.toSet(), {'General', 'ES', 'FR', 'IT'});
     expect(vocab.reads, hasLength(4));
     expect(catalogue['ES'], hasLength(9));
     expect(catalogue['IT'], isNull);
     expect(catalogue['General'], hasLength(10));
+    expect(result.unavailable, isEmpty);
   });
 
   test('assigned phrase language stays independent of its collection',
@@ -374,11 +380,12 @@ void main() {
     expect(practiceWordLanguage(assigned), 'FR');
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('languageList', ['EN']);
-    final catalog = await loadPracticeCollections(
+    final result = await loadPracticeCollections(
       _Vocabulary(general: [], collections: {
         'EN': [old, assigned]
       }),
     );
+    final catalog = result.collections;
     expect(catalog.keys, ['EN']);
     expect(catalog['EN'], [old, assigned]);
     expect(
@@ -453,7 +460,7 @@ void main() {
         ]),
         embedded: true);
     await _pickCollection(tester, 'Spanish');
-    final count = find.text('3 of 8 selected');
+    final count = find.text('3 of 3 selected');
     final footer = find.byType(PracticeFooter);
     final generate = find.widgetWithText(FilledButton, 'Generate practice');
     expect(find.descendant(of: footer, matching: count).hitTestable(),
@@ -592,7 +599,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('¿Cuánto es?'));
     await tester.pump();
-    expect(find.text('7 of 8 selected'), findsOneWidget);
+    expect(find.text('7 of 10 selected'), findsOneWidget);
     await tester.enterText(search, 'cafe\u0301');
     await tester.pumpAndSettle();
     await tester.tap(find.text('café'));
@@ -664,7 +671,7 @@ void main() {
         isNull);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('8 of 8 selected'), findsOneWidget);
+    expect(find.text('8 of 9 selected'), findsOneWidget);
     await tester.tap(find.text('Collection'));
     await tester.pumpAndSettle();
     expect(_sheetText('9 words'), findsOneWidget);
@@ -673,10 +680,10 @@ void main() {
     expect(_sheetText('Italian'), findsNothing);
     await tester.tap(_sheetText('French'));
     await tester.pumpAndSettle();
-    expect(find.text('1 of 8 selected'), findsOneWidget);
+    expect(find.text('1 of 1 selected'), findsOneWidget);
     expect(find.text('école'), findsOneWidget);
     await _pickCollection(tester, 'Spanish');
-    expect(find.text('8 of 8 selected'), findsOneWidget);
+    expect(find.text('8 of 9 selected'), findsOneWidget);
   });
 
   testWidgets(
@@ -788,6 +795,118 @@ void main() {
     expect(find.text('All dictionary words'), findsNothing);
   });
 
+  testWidgets('empty Chinese is omitted and an unavailable read is identified',
+      (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('languageList', ['ES', 'ZH']);
+    final vocab = _Vocabulary(collections: {'ZH': []});
+    await _pumpHome(tester, _Practice(), vocab: vocab);
+    await tester.tap(find.text('Collection'));
+    await tester.pumpAndSettle();
+    expect(_sheetText('Chinese'), findsNothing);
+    expect(_sheetText('Only collections with saved words are shown.'),
+        findsOneWidget);
+    expect(find.textContaining('Could not load Chinese'), findsNothing);
+
+    vocab.unavailable.add('ZH');
+    await tester.tap(_sheetText('Refresh vocabulary'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Collection'));
+    await tester.pumpAndSettle();
+    expect(_sheetText('Chinese'), findsNothing);
+    expect(find.textContaining('Could not load Chinese'), findsOneWidget);
+
+    vocab.unavailable.clear();
+    vocab.collections['ZH']!.add(const VocabularyItem(
+        id: 'legacy-zh', surfaceForm: '早上好', recordedLanguageCode: 'General'));
+    await tester.tap(_sheetText('Refresh vocabulary'));
+    await tester.pumpAndSettle();
+    await _pickCollection(tester, 'Chinese');
+    expect(find.text('早上好'), findsOneWidget);
+    expect(find.text('1 of 1 selected'), findsOneWidget);
+  });
+
+  testWidgets('legacy session uses saved vocabulary to recover its collection',
+      (tester) async {
+    final spanish = List.generate(
+      17,
+      (index) => VocabularyItem(
+        id: 'spanish-$index',
+        surfaceForm: index == 0 ? 'alquiler' : 'frase $index',
+        languageCode: 'ES',
+        recordedLanguageCode: 'General',
+      ),
+    );
+    final legacy = const MockPracticeProvider().generate(
+      vocabulary: [
+        for (final item in spanish.take(8))
+          item.copyWith(languageCode: 'General'),
+      ],
+      provider: 'test',
+    );
+    final question = legacy.questions.first;
+    final practice = _Practice()
+      ..state = PracticeSessionState.fromJson(PracticeSessionState(
+        exercise: legacy,
+        results: [
+          PracticeAnswerResult(
+            questionId: question.id,
+            vocabularyId: question.vocabularyId,
+            response: question.correctAnswer,
+            correct: true,
+            verified: true,
+          ),
+        ],
+      ).toJson());
+    await _pumpHome(
+      tester,
+      practice,
+      vocab: _Vocabulary(general: [...spanish, _words.last]),
+    );
+    expect(find.text('Continue Spanish practice'), findsOneWidget);
+    expect(find.text('1 of 8 complete'), findsOneWidget);
+    expect(find.text('Choose a collection'), findsOneWidget);
+
+    await _pickCollection(tester, 'Spanish');
+    expect(find.text('8 of 17 selected'), findsOneWidget);
+    await tester.ensureVisible(find.text('Edit'));
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    expect(find.text('8 of 17 selected'), findsOneWidget);
+    expect(find.text('Choose up to 8 per practice.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'frase 16');
+    await tester.pumpAndSettle();
+    final word = find.widgetWithText(ListTile, 'frase 16');
+    expect(word, findsOneWidget);
+    expect(find.text('8 of 17 selected'), findsOneWidget);
+    await tester.tap(find.text('Clear all'));
+    await tester.tap(word);
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 17 selected'), findsOneWidget);
+    await tester.tap(find.text('Use 1 word'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 17 selected'), findsOneWidget);
+    await tester.ensureVisible(find.text('Resume'));
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(find.text('Correct!'), findsOneWidget);
+    expect(practice.sessionWrites, 0);
+    expect(practice.generations, 0);
+  });
+
+  test('legacy collection inference requires all saved words', () {
+    final exercise = const MockPracticeProvider().generate(
+      vocabulary: [_words.first, _words.last],
+    );
+    expect(
+      inferPracticeCollection(exercise, {
+        'ES': [_words.first],
+        'FR': [_words.last],
+      }),
+      isNull,
+    );
+  });
+
   testWidgets('Spanish practices an untagged word and names its continue card',
       (tester) async {
     final legacy = VocabularyItem.fromLegacyPhrase(
@@ -849,7 +968,7 @@ void main() {
     expect(find.text('Choose a practice language'), findsOneWidget);
     await tester.tap(_sheetText('Spanish'));
     await tester.pumpAndSettle();
-    expect(find.text('2 of 8 selected'), findsOneWidget);
+    expect(find.text('2 of 3 selected'), findsOneWidget);
     expect(find.text('Hola, buenos días.'), findsOneWidget);
     expect(find.text('12345'), findsOneWidget);
     expect(find.text('école'), findsNothing);
@@ -857,7 +976,7 @@ void main() {
     await _pickCollection(tester, 'French');
     await _pickCollection(tester, 'General');
     expect(find.byType(BottomSheet), findsNothing);
-    expect(find.text('2 of 8 selected'), findsOneWidget);
+    expect(find.text('2 of 3 selected'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await _pumpHome(tester, practice, vocab: vocab);
     await _pickCollection(tester, 'General');
