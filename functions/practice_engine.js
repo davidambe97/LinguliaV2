@@ -55,6 +55,51 @@ function storedPracticeLanguage(data, collectionCode, proposed = false) {
 }
 
 /**
+ * Legacy collection path keys are intentionally more permissive than language
+ * codes (e.g. MUL for a mixed collection). Never accept a raw document path.
+ * @param {unknown} value
+ * @return {?string}
+ */
+function practiceCollectionCode(value) {
+  if (typeof value !== "string") return null;
+  return value === "General" || /^[A-Z]{2,3}(?:[-_][A-Z0-9]{2,8})*$/
+      .test(value) ? value : null;
+}
+
+/**
+ * Read the exact owned document selected in Dictionary. A language list
+ * includes matching General entries as well as its own bucket. Never fall
+ * through to a different bucket (even if it contains the same ID).
+ * @param {object} userRef
+ * @param {string[]} ids
+ * @param {string} collection
+ * @param {Set<string>} fromGeneral
+ * @return {Promise<object[]>}
+ */
+async function loadCollectionVocabulary(userRef, ids, collection, fromGeneral) {
+  const items = await Promise.all(ids.map(async (id) => {
+    const bucket = collection === "General" || fromGeneral.has(id) ?
+      "phrases" : `${collection}phrases`;
+    const doc = await userRef.collection(bucket).doc(id).get();
+    const data = doc.exists ? doc.data() || {} : {};
+    const surfaceForm = String(data.phrase || "").trim();
+    if (!surfaceForm || data.archived === true) return null;
+    return {
+      id,
+      surfaceForm,
+      gloss: data.translation != null ? String(data.translation) : null,
+      glossLanguage: data.glossLanguage,
+      translatedMeanings: data.translatedMeanings,
+      // Old collection/legacy tags may not describe the phrase. The app
+      // scopes those entries using Dictionary's display membership; an
+      // explicit assignment is authoritative regardless of that inference.
+      assignedLanguageCode: practiceLanguageCode(data.phraseLanguageCode),
+    };
+  }));
+  return items.filter(Boolean);
+}
+
+/**
  * @param {object} item
  * @param {string} language
  * @return {?string}
@@ -741,6 +786,8 @@ module.exports = {
   MULTILINGUAL_PROMPT,
   practiceLanguageCode,
   storedPracticeLanguage,
+  practiceCollectionCode,
+  loadCollectionVocabulary,
   practiceGloss,
   cacheKeyFor,
   normalizeText,

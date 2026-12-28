@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:LingoMate/features/home/collection_choices.dart';
+import 'package:LingoMate/features/home/iso_language_names.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/mastery.dart';
@@ -10,7 +11,6 @@ import 'package:LingoMate/shared/storage/language_collection_store.dart';
 import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
-const allPracticeWords = '__all__';
 const minPracticeWords = 1;
 const maxPracticeWords = 8;
 
@@ -30,72 +30,82 @@ bool isPracticeWord(VocabularyItem item) =>
 String? practiceWordLanguage(VocabularyItem item) =>
     practiceLanguageCode(item.recordedLanguageCode ?? item.languageCode);
 
-class PracticeCatalogue {
-  PracticeCatalogue(this._collections) {
-    for (final item
-        in _collections[allPracticeWords] ?? const <VocabularyItem>[]) {
-      final code = practiceWordLanguage(item);
-      if (code == null) {
-        hasUnassigned = true;
-      } else {
-        (_wordsByLanguage[code] ??= []).add(item);
-      }
-    }
-  }
-
-  final Map<String, List<VocabularyItem>> _collections;
-  final _wordsByLanguage = <String, List<VocabularyItem>>{};
-  bool hasUnassigned = false;
-
-  List<String> get languages => _wordsByLanguage.keys.toList()
-    ..sort((a, b) {
-      final byName = languageDisplayName(a).compareTo(languageDisplayName(b));
-      return byName != 0 ? byName : a.compareTo(b);
-    });
-
-  int count(String code) => _wordsByLanguage[code]?.length ?? 0;
-
-  String? chooseLanguage({String? last, String? preferred}) {
-    for (final candidate in [last, preferred]) {
-      if (candidate != null && count(candidate) > 0) return candidate;
-    }
-    String? most;
-    for (final code in languages) {
-      if (most == null || count(code) > count(most)) most = code;
-    }
-    return most;
-  }
-
-  Map<String, List<VocabularyItem>> collectionsFor(String? code) {
-    final all = _wordsByLanguage[code];
-    if (all == null) return const {};
-    final eligible = {for (final item in all) item.id: item};
-    return {
-      allPracticeWords: all,
-      for (final entry in _collections.entries)
-        if (entry.key != allPracticeWords)
-          if ([
-            for (final item in entry.value)
-              if (eligible[item.id] case final word?) word,
-          ]
-              case final words when words.isNotEmpty)
-            entry.key: words,
-    };
-  }
+String? collectionPracticeLanguage(String? collection) {
+  final code = practiceLanguageCode(collection);
+  final base = code?.split('-').first;
+  return isoLanguageNames.containsKey(base) ||
+          kLanguageDisplayNames.containsKey(base)
+      ? code
+      : null;
 }
 
-/// One read per existing dictionary path. Reuse General for its inferred
-/// language memberships and keep removed collections discoverable in All.
+bool matchesPracticeLanguage(
+  VocabularyItem item, {
+  required String collection,
+  required String language,
+}) {
+  // A named collection supplies the language for unassigned phrases.
+  // In a mixed collection, use the display language as a hint for legacy
+  // entries, and let the user's choice supply the language if still unknown.
+  final code = practiceWordLanguage(item) ??
+      (collectionPracticeLanguage(collection) == null
+          ? practiceLanguageCode(item.languageCode)
+          : null);
+  return code == null || code == language;
+}
+
+Map<String, int> mixedPracticeLanguageOptions(List<VocabularyItem> items,
+    {String? preferred}) {
+  final byLanguage = <String, int>{};
+  var unknown = 0;
+  for (final item in items) {
+    final code =
+        practiceWordLanguage(item) ?? practiceLanguageCode(item.languageCode);
+    if (code == null) {
+      unknown++;
+    } else {
+      byLanguage.update(code, (count) => count + 1, ifAbsent: () => 1);
+    }
+  }
+  final codes = {
+    if (preferred != null) preferred,
+    ...byLanguage.keys,
+    ...kLanguageDisplayNames.keys,
+    ...isoLanguageNames.keys,
+  };
+  int rank(String code) {
+    if (code == preferred) return 0;
+    if (byLanguage.containsKey(code)) return 1;
+    if (kLanguageDisplayNames.containsKey(code)) return 2;
+    return 3;
+  }
+
+  final ordered =
+      codes.where((code) => practiceLanguageCode(code) != null).toList()
+        ..sort((a, b) {
+          final byRank = rank(a).compareTo(rank(b));
+          return byRank != 0
+              ? byRank
+              : languageDisplayName(a).compareTo(languageDisplayName(b));
+        });
+  return {
+    for (final code in ordered)
+      if (unknown + (byLanguage[code] ?? 0) case final count when count > 0)
+        code: count,
+  };
+}
+
+/// Reuse General for its inferred Dictionary memberships. Only offer active,
+/// nonempty collections; membership does not depend on stored phrase language.
 Future<Map<String, List<VocabularyItem>>> loadPracticeCollections(
   VocabularyRepository repository,
 ) async {
   final general = await repository.listForLanguage('General');
   final codes = await loadCollectionChoices(
     repository,
-    generalPhraseCodes: general.map(practiceWordLanguage).whereType<String>(),
+    generalPhraseCodes: general.map((item) => item.languageCode),
   );
-  final storedCodes =
-      await LanguageCollectionStore.readCodes(includeRemoved: true);
+  final storedCodes = await LanguageCollectionStore.readCodes();
   final paths = storedCodes.where((code) => code != 'General');
   final byCode = Map.fromEntries(
     await Future.wait(paths.map((code) async {
@@ -115,21 +125,14 @@ Future<Map<String, List<VocabularyItem>>> loadPracticeCollections(
           a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase()));
   }
 
-  return {
-    allPracticeWords: eligible([
-      ...general,
-      for (final items in byCode.values)
-        if (items != null) ...items,
-    ]),
+  return Map.fromEntries({
     'General': eligible(general),
     for (final code in codes.where((code) => code != 'General'))
-      if (!byCode.containsKey(code) || byCode[code] != null)
-        code: eligible([
-          ...?byCode[code],
-          ...general.where((item) =>
-              practiceWordLanguage(item) == practiceLanguageCode(code)),
-        ]),
-  };
+      code: eligible([
+        ...?byCode[code],
+        ...general.where((item) => languageCodesMatch(item.languageCode, code)),
+      ]),
+  }.entries.where((entry) => entry.value.isNotEmpty));
 }
 
 Set<String> practiceMistakes(Iterable<LearningEvent> recentEvents) {

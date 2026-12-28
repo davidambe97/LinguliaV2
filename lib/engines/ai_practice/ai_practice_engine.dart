@@ -22,6 +22,7 @@ abstract class AiPracticeEngine {
     required List<VocabularyItem> items,
     String? promptHint,
     String? practiceLanguage,
+    String? collection,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   });
@@ -36,6 +37,7 @@ abstract class AiPracticeEngine {
     required List<VocabularyItem> items,
     required String practiceLanguage,
     String? promptHint,
+    String? collection,
   });
 
   Future<void> rememberExercise(PracticeExercise exercise);

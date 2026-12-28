@@ -59,10 +59,10 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   final _customScenario = TextEditingController();
 
   Map<String, List<VocabularyItem>> _collections = const {};
-  PracticeCatalogue _catalogue = PracticeCatalogue(const {});
+  late SharedPreferences _prefs;
   String? _language;
-  final _manualSelections = <String, Set<String>>{};
-  String _collectionKey = allPracticeWords;
+  final _manualSelections = <(String, String), Set<String>>{};
+  String? _collectionKey;
   Set<String> _selected = {};
   List<Mastery> _mastery = const [];
   List<LearningEvent> _events = const [];
@@ -71,7 +71,6 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   PracticeSessionState? _pendingSave;
   bool _loading = true;
   bool _libraryReady = false;
-  bool _selectionInitialised = false;
   bool _busy = false;
   bool _creating = false;
   bool _offerSample = false;
@@ -101,7 +100,18 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 
   String get _promptHint =>
       _scenario == _custom ? _customScenario.text.trim() : _scenario;
-  List<VocabularyItem> get _items => _collections[_collectionKey] ?? const [];
+  List<VocabularyItem> get _collectionItems =>
+      _collections[_collectionKey] ?? const [];
+  List<VocabularyItem> get _items {
+    final collection = _collectionKey;
+    final language = _language;
+    if (collection == null || language == null) return const [];
+    return _collectionItems
+        .where((item) => matchesPracticeLanguage(item,
+            collection: collection, language: language))
+        .toList();
+  }
+
   bool get _canGenerate =>
       !_loading &&
       !_busy &&
@@ -141,40 +151,31 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         _optionalSnapshot(() => _progress.watchRecentEvents(uid: uid));
     try {
       final prefs = await SharedPreferences.getInstance();
-      final languagePrefs = PracticeLanguagePreferences(uid);
-      final catalogue = PracticeCatalogue(
-          await loadPracticeCollections(_vocabulary.repository));
-      final language = catalogue.chooseLanguage(
-        last: languagePrefs.last(prefs),
-        preferred: languagePrefs.preferred(prefs),
-      );
+      final collections = await loadPracticeCollections(_vocabulary.repository);
       final rows = await mastery;
       final recent = await events;
       await library;
       if (!mounted || uid != _uid) return;
       setState(() {
-        final languageChanged = _language != language;
-        _catalogue = catalogue;
-        for (final code in catalogue.languages) {
-          _manualSelections.putIfAbsent(
-              code, () => languagePrefs.selectedWords(prefs, code));
-        }
-        _language = language;
-        _collections = catalogue.collectionsFor(language);
-        if (!_collections.containsKey(_collectionKey)) {
-          _collectionKey = allPracticeWords;
-        }
+        _prefs = prefs;
+        _collections = collections;
         _mastery = rows;
         _events = recent;
-        if (languageChanged || !_selectionInitialised) {
+        if (!_collections.containsKey(_collectionKey)) {
+          _collectionKey = null;
+          _language = null;
+          _selected = {};
+          _generationError = null;
+          _offerSample = false;
+        } else if (_selected.isEmpty) {
           _restoreWords();
-          _selectionInitialised = _items.isNotEmpty;
         } else {
-          final eligible = _items.map((item) => item.id).toSet();
+          final items = _items;
+          final eligible = items.map((item) => item.id).toSet();
           final retained = _selected.intersection(eligible);
           _selected = retained.length == _selected.length
               ? retained
-              : _fill(_items, retain: retained);
+              : _fill(items, retain: retained);
         }
         _loading = false;
       });
@@ -338,14 +339,12 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       return;
     }
     final language = _language;
-    final picked = _items
-        .where((item) =>
-            _selected.contains(item.id) &&
-            practiceWordLanguage(item) == language)
-        .toList();
+    final collection = _collectionKey;
+    final picked = _items.where((item) => _selected.contains(item.id)).toList();
     final hint = _promptHint;
     if (_pendingSave == null) {
-      if (language == null ||
+      if (collection == null ||
+          language == null ||
           picked.length < minPracticeWords ||
           picked.length > maxPracticeWords) {
         _message(
@@ -375,20 +374,27 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                 items: picked,
                 promptHint: hint,
                 practiceLanguage: language!,
+                collection: collection!,
               )
             : await _practice.generateForItems(
                 userId: uid,
                 items: picked,
                 promptHint: hint,
                 practiceLanguage: language!,
+                collection: collection!,
                 expansionEnabled: _plus && _expansionEnabled,
               );
         if (!mounted || uid != _uid) return;
         if (exercise.questions.isEmpty) {
           throw StateError('AI returned no questions.');
         }
-        _pendingSave =
-            PracticeSessionState(exercise: exercise, startedAt: DateTime.now());
+        _pendingSave = PracticeSessionState(
+          exercise: PracticeExercise.fromJson({
+            ...exercise.toJson(),
+            'collectionName': languageDisplayName(collection),
+          }),
+          startedAt: DateTime.now(),
+        );
       }
       final state = _pendingSave!;
       await _practice.rememberExercise(state.exercise);
@@ -477,67 +483,69 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
   String _wordCount(int count) => '$count ${count == 1 ? 'word' : 'words'}';
 
   void _restoreWords() {
-    final manual = _manualSelections[_language];
-    final retained =
-        _items.map((item) => item.id).toSet().intersection(manual ?? {});
+    final collection = _collectionKey;
+    final language = _language;
+    if (collection == null || language == null) {
+      _selected = {};
+      return;
+    }
+    final manual = _manualSelections.putIfAbsent(
+      (collection, language),
+      () => PracticeLanguagePreferences(_uid)
+          .selectedWords(_prefs, collection, language),
+    );
+    final items = _items;
+    final retained = items.map((item) => item.id).toSet().intersection(manual);
     _selected = retained.isEmpty
-        ? _fill(_items)
+        ? _fill(items)
         : retained.take(maxPracticeWords).toSet();
   }
 
   void _switchLanguage(String? language) {
     _language = language;
-    _collections = _catalogue.collectionsFor(language);
-    if (!_collections.containsKey(_collectionKey)) {
-      _collectionKey = allPracticeWords;
-    }
     _restoreWords();
-    _selectionInitialised = _items.isNotEmpty;
     _generationError = null;
     _offerSample = false;
   }
 
-  Future<void> _openSettings() async {
-    final uid = _uid;
-    await Navigator.of(context).pushNamed(AppSettings.id);
-    if (!mounted || uid != _uid || !_canEdit) return;
-    final prefs = await SharedPreferences.getInstance();
-    if (!mounted || uid != _uid || !_canEdit) return;
-    final languagePrefs = PracticeLanguagePreferences(uid);
-    final language = _catalogue.chooseLanguage(
-      last: languagePrefs.last(prefs),
-      preferred: languagePrefs.preferred(prefs),
-    );
-    if (language != _language) setState(() => _switchLanguage(language));
-  }
+  Future<void> _openSettings() =>
+      Navigator.of(context).pushNamed<void>(AppSettings.id);
 
   Future<void> _chooseLanguage() async {
     final uid = _uid;
+    final collection = _collectionKey;
+    if (collection == null || !_canEdit) return;
+    final preferences = PracticeLanguagePreferences(uid);
+    final options = mixedPracticeLanguageOptions(
+      _collectionItems,
+      preferred: preferences.preferred(_prefs),
+    );
     final language = await _pickOption(
-      'Choose a language',
-      _language ?? '',
+      'Choose a practice language',
+      _language,
       [
-        for (final code in _catalogue.languages)
+        for (final option in options.entries)
           (
-            key: code,
-            label: languageDisplayName(code),
-            detail: _wordCount(_catalogue.count(code))
+            key: option.key,
+            label: languageDisplayName(option.key),
+            detail: _wordCount(option.value)
           ),
       ],
+      hint:
+          'We’ll remember your choice for ${languageDisplayName(collection)}.',
       languageOptions: true,
     );
     if (!mounted ||
         uid != _uid ||
         !_canEdit ||
+        collection != _collectionKey ||
         language == null ||
-        language == _language ||
-        _catalogue.count(language) == 0) {
+        language == _language) {
       return;
     }
     setState(() => _switchLanguage(language));
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await PracticeLanguagePreferences(uid).saveLast(prefs, language);
+      await preferences.saveForCollection(_prefs, collection, language);
     } catch (_) {
       if (mounted && uid == _uid) {
         _message('Could not save your practice language.');
@@ -547,6 +555,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 
   Future<void> _chooseCollection() async {
     const refresh = '__refresh__';
+    final uid = _uid;
     final key = await _pickOption(
       'Choose collection',
       _collectionKey,
@@ -554,7 +563,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         for (final entry in _collections.entries)
           (
             key: entry.key,
-            label: _collectionLabel(entry.key),
+            label: languageDisplayName(entry.key),
             detail: _wordCount(entry.value.length),
           ),
       ],
@@ -564,16 +573,19 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         label: const Text('Refresh vocabulary'),
       ),
     );
-    if (key == null || !mounted || key == _collectionKey) return;
+    if (key == null || !mounted || uid != _uid || !_canEdit) return;
     if (key == refresh) {
       await _bootstrap();
       return;
     }
-    setState(() {
-      _collectionKey = key;
-      _selected = _fill(_items, retain: _selected);
-      _selectionInitialised = _items.isNotEmpty;
-    });
+    if (key != _collectionKey) {
+      setState(() {
+        _collectionKey = key;
+        _switchLanguage(collectionPracticeLanguage(key) ??
+            PracticeLanguagePreferences(uid).forCollection(_prefs, key));
+      });
+    }
+    if (_language == null) await _chooseLanguage();
   }
 
   Future<void> _chooseScenario() async {
@@ -592,7 +604,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
 
   Future<String?> _pickOption(
     String title,
-    String selected,
+    String? selected,
     List<({String key, String label, String? detail})> options, {
     String? hint,
     WidgetBuilder? extraAction,
@@ -653,13 +665,10 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         ),
       );
 
-  String _collectionLabel(String code) => code == allPracticeWords
-      ? 'All dictionary words'
-      : languageDisplayName(code);
-
   Future<void> _editWords() async {
     if (!_canEdit || _items.isEmpty) return;
     final uid = _uid;
+    final collection = _collectionKey!;
     final language = _language;
     final selection = await Navigator.of(context).push<Set<String>>(
       MaterialPageRoute(
@@ -667,15 +676,19 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
             ChoosePracticeWordsScreen(items: _items, selected: _selected),
       ),
     );
-    if (mounted && uid == _uid && language != null && selection != null) {
+    if (mounted &&
+        uid == _uid &&
+        language != null &&
+        selection != null &&
+        collection == _collectionKey &&
+        language == _language) {
       setState(() {
         _selected = selection;
-        _manualSelections[language] = selection;
+        _manualSelections[(collection, language)] = selection;
       });
       try {
-        final prefs = await SharedPreferences.getInstance();
         await PracticeLanguagePreferences(uid)
-            .saveWords(prefs, language, selection);
+            .saveWords(_prefs, collection, language, selection);
       } catch (_) {
         if (mounted && uid == _uid) {
           _message('Could not save your practice words.');
@@ -691,14 +704,11 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
         ),
       );
 
-  Future<void> _openVocabulary({required bool add, bool assign = false}) async {
+  Future<void> _openVocabulary({required bool add}) async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => add
           ? const PhraseManagementScreen()
-          : DictionaryScreen(
-              initialCollection: assign || _collectionKey == allPracticeWords
-                  ? null
-                  : _collectionKey),
+          : DictionaryScreen(initialCollection: _collectionKey),
     ));
     if (mounted) await _bootstrap();
   }
@@ -858,25 +868,31 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                       PracticeCard(
                         child: Column(
                           children: [
-                            if (_catalogue.languages.length > 1) ...[
-                              _setupRow(
-                                icon: const PracticeIconTile(
-                                    Icons.language_rounded, PracticeTint.blue),
-                                label: 'Language',
-                                value: languageDisplayName(_language!),
-                                onTap: _canEdit ? _chooseLanguage : null,
-                              ),
-                              const PracticeDivider(),
-                            ],
                             _setupRow(
                               icon: const PracticeIconTile(
                                   Icons.layers_outlined, PracticeTint.peach),
                               label: 'Collection',
-                              value: _collectionLabel(_collectionKey),
+                              value: _collectionKey == null
+                                  ? 'Choose a collection'
+                                  : languageDisplayName(_collectionKey!),
                               onTap: _canEdit && _collections.isNotEmpty
                                   ? _chooseCollection
                                   : null,
                             ),
+                            if (_collectionKey != null &&
+                                collectionPracticeLanguage(_collectionKey) ==
+                                    null) ...[
+                              const PracticeDivider(),
+                              _setupRow(
+                                icon: const PracticeIconTile(
+                                    Icons.language_rounded, PracticeTint.blue),
+                                label: 'Language',
+                                value: _language == null
+                                    ? 'Choose a language'
+                                    : languageDisplayName(_language!),
+                                onTap: _canEdit ? _chooseLanguage : null,
+                              ),
+                            ],
                             const PracticeDivider(),
                             _setupRow(
                               icon: const PracticeIconTile(
@@ -885,7 +901,9 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                               label: 'Scenario',
                               value:
                                   _scenario.isEmpty ? 'No scenario' : _scenario,
-                              onTap: _canEdit ? _chooseScenario : null,
+                              onTap: _canEdit && _language != null
+                                  ? _chooseScenario
+                                  : null,
                             ),
                           ],
                         ),
@@ -900,14 +918,6 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                               labelText: 'Describe your scenario'),
                         ),
                       ],
-                      if (_catalogue.hasUnassigned)
-                        TextButton(
-                          onPressed: _canEdit
-                              ? () => _openVocabulary(add: false, assign: true)
-                              : null,
-                          child: const Text(
-                              'Assign missing languages in Dictionary'),
-                        ),
                       const SizedBox(height: 8),
                       if (_generationError != null)
                         Semantics(
@@ -946,9 +956,10 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
                                 child: const Text('Try again')),
                           ],
                         )
-                      else if (_items.isEmpty)
+                      else if (_collections.isEmpty ||
+                          (_language != null && _items.isEmpty))
                         _emptyVocabulary(context)
-                      else ...[
+                      else if (_items.isNotEmpty) ...[
                         Row(
                           children: [
                             Expanded(
@@ -1055,7 +1066,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
       );
 
   Widget _emptyVocabulary(BuildContext context) {
-    final isCollection = _collectionKey != allPracticeWords;
+    final isCollection = _collectionKey != null;
     return PracticeCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -1064,7 +1075,7 @@ class _AiPracticeHomeState extends State<AiPracticeHome> {
           children: [
             Text(
               isCollection
-                  ? 'No words in this collection yet.'
+                  ? 'No words in this collection match the practice language.'
                   : 'Add some vocabulary to start practising.',
               style: Theme.of(context)
                   .textTheme
@@ -1103,7 +1114,8 @@ class _ContinueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final language = practiceLanguage(state.exercise);
+    final collection =
+        state.exercise.collectionName ?? practiceLanguage(state.exercise);
     final total = state.exercise.questions.length;
     final answered = state.results.length.clamp(0, total);
     final progress = total == 0 ? 0.0 : answered / total;
@@ -1125,9 +1137,9 @@ class _ContinueCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        language == null
+                        collection == null
                             ? 'Continue practice'
-                            : '$language practice',
+                            : 'Continue $collection practice',
                         style: theme.textTheme.headlineSmall?.copyWith(
                             fontWeight: FontWeight.w900, height: 1.08),
                       ),

@@ -11,6 +11,8 @@ const {
   practiceGloss,
   practiceLanguageCode,
   storedPracticeLanguage,
+  practiceCollectionCode,
+  loadCollectionVocabulary,
 } = require("./practice_engine");
 
 const mesa = {
@@ -104,6 +106,48 @@ test("stored phrase metadata wins over a legacy collection tag", () => {
     phrase: "Perro", language: "General",
   }, "General"), null);
 });
+
+test("collection practice reads the chosen documents without requiring tags",
+    async () => {
+      assert.equal(practiceCollectionCode("ES"), "ES");
+      assert.equal(practiceCollectionCode("General"), "General");
+      assert.equal(practiceCollectionCode("MUL"), "MUL");
+      assert.equal(practiceCollectionCode("users/other/phrases"), null);
+      const collections = {
+        ESphrases: {same: {phrase: "Hola"}},
+        phrases: {
+          same: {phrase: "Hello"},
+          inferred: {phrase: "Buenos días"},
+          assigned: {phrase: "Bonjour", phraseLanguageCode: "FR"},
+          archived: {phrase: "Archived", archived: true},
+        },
+        ENphrases: {outside: {phrase: "Outside"}},
+      };
+      const userRef = {
+        collection: (bucket) => ({
+          doc: (id) => {
+            const data = (collections[bucket] || {})[id];
+            return {
+              get: async () => ({exists: data != null, data: () => data}),
+            };
+          },
+        }),
+      };
+      const items = await loadCollectionVocabulary(
+          userRef,
+          ["same", "inferred", "assigned", "archived", "outside"],
+          "ES",
+          new Set(["inferred", "assigned", "archived"]),
+      );
+      assert.deepEqual(items.map((item) => item.surfaceForm),
+          ["Hola", "Buenos días", "Bonjour"]);
+      assert.deepEqual(items.map((item) => item.assignedLanguageCode),
+          [null, null, "FR"]);
+      const general = await loadCollectionVocabulary(
+          userRef, ["same", "outside"], "General", new Set(),
+      );
+      assert.deepEqual(general.map((item) => item.surfaceForm), ["Hello"]);
+    });
 
 test("classifies words, phrases, and sentences", () => {
   assert.equal(classifyEntry("hola"), "word");

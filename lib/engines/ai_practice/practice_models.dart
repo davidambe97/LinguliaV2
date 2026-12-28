@@ -22,6 +22,7 @@ class PracticeExercise {
     this.scenario,
     this.mainLanguage,
     this.practiceLanguage,
+    this.collectionName,
     this.cached = false,
     this.vocabularyMutationAllowed = false,
     this.teaching = const [],
@@ -38,6 +39,7 @@ class PracticeExercise {
   final String? scenario;
   final String? mainLanguage;
   final String? practiceLanguage;
+  final String? collectionName;
   final List<PracticeVocabularyRef> vocabulary;
   final List<PracticeSentence> sentences;
   final List<PracticeQuestion> questions;
@@ -84,6 +86,7 @@ class PracticeExercise {
       scenario: json['scenario'] as String?,
       mainLanguage: json['mainLanguage'] as String?,
       practiceLanguage: json['practiceLanguage'] as String?,
+      collectionName: json['collectionName'] as String?,
       vocabulary: (json['vocabulary'] as List<dynamic>? ?? const [])
           .map((e) => PracticeVocabularyRef.fromJson(practiceJsonMap(e)))
           .toList(),
@@ -119,6 +122,7 @@ class PracticeExercise {
         if (scenario != null) 'scenario': scenario,
         if (mainLanguage != null) 'mainLanguage': mainLanguage,
         if (practiceLanguage != null) 'practiceLanguage': practiceLanguage,
+        if (collectionName != null) 'collectionName': collectionName,
         'vocabulary': vocabulary.map((v) => v.toJson()).toList(),
         'sentences': sentences.map((s) => s.toJson()).toList(),
         'questions': questions.map((q) => q.toJson()).toList(),

@@ -1,6 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'package:LingoMate/core/config/firestore_paths.dart';
 import 'package:LingoMate/engines/ai_practice/ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
@@ -118,6 +119,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     required List<VocabularyItem> items,
     String? promptHint,
     String? practiceLanguage,
+    String? collection,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   }) async {
@@ -134,13 +136,15 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     if (!preferLocalMock && _authOrDefault.currentUser?.uid != userId) {
       throw StateError('Sign in to generate AI practice.');
     }
-    final selectedLanguage = _selectedLanguage(trimmed, practiceLanguage);
+    final selectedLanguage =
+        _selectedLanguage(trimmed, practiceLanguage, collection: collection);
     if (preferLocalMock) {
       return generateSampleForUser(
         userId: userId,
         items: trimmed,
         practiceLanguage: selectedLanguage,
         promptHint: promptHint,
+        collection: collection,
       );
     }
 
@@ -150,15 +154,25 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
         throw StateError('Sign in to generate AI practice.');
       }
       final callable = _functions.httpsCallable(
-        // A pre-language backend must fail before it can charge for an
-        // exercise with the old answer direction.
-        'generateMultilingualPractice',
+        // An older backend must not silently ignore the collection scope.
+        collection == null
+            ? 'generateMultilingualPractice'
+            : 'generateCollectionPractice',
         options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
       );
       final result = await callable.call(<String, dynamic>{
         'vocabularyIds': trimmed.map((e) => e.id).toList(),
         'mainLanguage': mainLanguage,
         'practiceLanguage': selectedLanguage,
+        if (collection != null) ...{
+          'collection': collection,
+          'generalVocabularyIds': [
+            for (final item in trimmed)
+              if (item.legacyCollection ==
+                  FirestorePaths.legacyCollectionName('General'))
+                item.id,
+          ],
+        },
         if (promptHint != null && promptHint.trim().isNotEmpty)
           'promptHint': promptHint.trim(),
         'forceRefresh': forceRefresh,
@@ -193,7 +207,13 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   }) =>
       _mock.generate(vocabulary: items, promptHint: promptHint);
 
-  String _selectedLanguage(List<VocabularyItem> items, String? requested) {
+  String _selectedLanguage(List<VocabularyItem> items, String? requested,
+      {String? collection}) {
+    if (collection != null) {
+      final language = practiceLanguageCode(requested);
+      if (language != null) return language;
+      throw StateError('Choose a practice language for the collection.');
+    }
     final languages = {
       for (final item in items)
         practiceLanguageCode(item.recordedLanguageCode ?? item.languageCode),
@@ -219,8 +239,10 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     required List<VocabularyItem> items,
     required String practiceLanguage,
     String? promptHint,
+    String? collection,
   }) async {
-    final selected = _selectedLanguage(items, practiceLanguage);
+    final selected =
+        _selectedLanguage(items, practiceLanguage, collection: collection);
     var main = _recentMainLanguages[userId];
     if (main == null) {
       try {
@@ -230,7 +252,11 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       }
     }
     return _mock.generate(
-      vocabulary: items,
+      vocabulary: collection == null
+          ? items
+          : [
+              for (final item in items) item.copyWith(languageCode: selected),
+            ],
       promptHint: promptHint,
       mainLanguage: main,
       practiceLanguage: selected,

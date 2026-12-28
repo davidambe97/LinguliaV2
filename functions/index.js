@@ -13,6 +13,8 @@ const {
   MULTILINGUAL_PROMPT,
   practiceLanguageCode,
   storedPracticeLanguage,
+  practiceCollectionCode,
+  loadCollectionVocabulary,
   practiceGloss,
   cacheKeyFor,
   mintIntroducedId,
@@ -155,13 +157,18 @@ exports.generatePractice = onCall(practiceOptions, (request) =>
   generatePractice(request, false));
 exports.generateMultilingualPractice = onCall(practiceOptions, (request) =>
   generatePractice(request, true));
+exports.generateCollectionPractice = onCall(practiceOptions, (request) =>
+  generatePractice(request, true, true));
 
 /**
  * @param {object} request
  * @param {boolean} multilingual
+ * @param {boolean} collectionScoped
  * @return {Promise<object>}
  */
-async function generatePractice(request, multilingual) {
+async function generatePractice(
+    request, multilingual, collectionScoped = false,
+) {
   if (!request.auth || !request.auth.uid) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
@@ -177,6 +184,11 @@ async function generatePractice(request, multilingual) {
         "invalid-argument", "Choose a main language and a practice language.",
     );
   }
+  const collection = collectionScoped ?
+    practiceCollectionCode(data.collection) : null;
+  if (collectionScoped && !collection) {
+    throw new HttpsError("invalid-argument", "Choose a practice collection.");
+  }
 
   if (Array.isArray(data.vocabularyIds) &&
       data.vocabularyIds.length > MAX_RAW_VOCAB_IDS) {
@@ -187,6 +199,14 @@ async function generatePractice(request, multilingual) {
   }
 
   const vocabularyIds = normalizeIdList(data.vocabularyIds);
+  const generalIds = collection ? data.generalVocabularyIds || [] : [];
+  if (!Array.isArray(generalIds) || generalIds.length > MAX_RAW_VOCAB_IDS) {
+    throw new HttpsError("invalid-argument", "Invalid General vocabulary.");
+  }
+  const fromGeneral = new Set(normalizeIdList(generalIds));
+  if ([...fromGeneral].some((id) => !vocabularyIds.includes(id))) {
+    throw new HttpsError("invalid-argument", "Invalid General vocabulary.");
+  }
   const promptHint = typeof data.promptHint === "string" ?
     data.promptHint.trim().slice(0, 240) :
     "";
@@ -215,7 +235,12 @@ async function generatePractice(request, multilingual) {
 
   // Throttle before expensive work.
   await enforceRateLimit(uid);
-  let owned = await loadOwnedVocabulary(uid, vocabularyIds);
+  let owned = collection ?
+    await loadCollectionVocabulary(
+        admin.firestore().collection("users").doc(uid),
+        vocabularyIds, collection, fromGeneral,
+    ) :
+    await loadOwnedVocabulary(uid, vocabularyIds);
   if (owned.length !== vocabularyIds.length) {
     throw new HttpsError(
         "permission-denied",
@@ -224,15 +249,21 @@ async function generatePractice(request, multilingual) {
   }
   if (languages) {
     const {mainLanguage, practiceLanguage} = languages;
-    if (owned.some((item) => item.recordedLanguageCode !== practiceLanguage)) {
+    const wrongLanguage = (item) =>
+      collection ?
+        item.assignedLanguageCode &&
+          item.assignedLanguageCode !== practiceLanguage :
+        item.recordedLanguageCode !== practiceLanguage;
+    if (owned.some(wrongLanguage)) {
       throw new HttpsError(
           "invalid-argument",
-          "All selected words must be saved in the selected practice language.",
+          "Choose words that match the practice language.",
       );
     }
     owned = owned.map((item) => ({
       ...item,
       languageCode: practiceLanguage,
+      recordedLanguageCode: practiceLanguage,
       gloss: practiceGloss(item, mainLanguage),
     }));
   }
