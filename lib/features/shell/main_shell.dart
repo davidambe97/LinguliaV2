@@ -8,7 +8,8 @@ import 'package:LingoMate/features/home/menu_hub_screen.dart';
 import 'package:LingoMate/features/home/progress_screen.dart';
 import 'package:LingoMate/features/phrase_management/phrase_management_screen.dart';
 import 'package:LingoMate/features/settings/app_settings.dart';
-import 'package:LingoMate/features/shell/games_hub_placeholder.dart';
+import 'package:LingoMate/features/shell/games_hub_placeholder.dart'
+    show GamesHubPlaceholder;
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/features/shell/main_shell_scope.dart';
 import 'package:LingoMate/features/shell/retention_placeholder.dart';
