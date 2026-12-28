@@ -252,21 +252,16 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
               ),
               if (source)
                 ListTile(
-                  leading: const Icon(Icons.language),
+                  leading: const _RoundLanguageMark(
+                    child: Icon(Icons.language, size: 18),
+                  ),
                   title: const Text('Auto-detect'),
                   trailing: !_sourceChosen ? const Icon(Icons.check) : null,
                   onTap: () => Navigator.pop(context, 'auto'),
                 ),
               for (final lang in _langs)
                 ListTile(
-                  leading: ClipOval(
-                    child: Image.asset(
-                      lang.flagAsset,
-                      width: 32,
-                      height: 32,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
+                  leading: _RoundLanguageMark.flag(lang.flagAsset, size: 32),
                   title: Text(lang.label),
                   trailing: lang.code == current && (!source || _sourceChosen)
                       ? Icon(Icons.check,
@@ -520,17 +515,11 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
       child: Row(
         children: [
           if (autoDetect)
-            const SizedBox(width: 28, child: Icon(Icons.language, size: 20))
+            const _RoundLanguageMark(
+              child: Icon(Icons.language, size: 18),
+            )
           else
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Image.asset(
-                lang.flagAsset,
-                width: 28,
-                height: 20,
-                fit: BoxFit.cover,
-              ),
-            ),
+            _RoundLanguageMark.flag(lang.flagAsset),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -555,6 +544,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
   Widget _buildInputCard(LinguliaColors colors) {
     return LinguliaSurface(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      darkOutline: true,
       borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -611,6 +601,7 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
 
     return LinguliaSurface(
       padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+      darkOutline: true,
       borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -618,12 +609,16 @@ class _PhraseManagementScreenState extends State<PhraseManagementScreen> {
           Expanded(
             child: Text(
               display,
+              key: const Key('add_phrase_translation'),
               style: TextStyle(
                 fontSize: 17,
                 fontWeight: hasTranslation ? FontWeight.w700 : FontWeight.w500,
                 height: 1.35,
-                color:
-                    hasTranslation ? LinguliaTokens.brandInk : colors.mutedText,
+                color: hasTranslation
+                    ? (Theme.of(context).brightness == Brightness.dark
+                        ? scheme.onSurface
+                        : LinguliaTokens.brandInk)
+                    : colors.mutedText,
               ),
             ),
           ),
@@ -820,14 +815,7 @@ class _QuickFlagChip extends StatelessWidget {
                     ]
                   : null,
             ),
-            child: ClipOval(
-              child: Image.asset(
-                lang.flagAsset,
-                width: 40,
-                height: 40,
-                fit: BoxFit.cover,
-              ),
-            ),
+            child: _RoundLanguageMark.flag(lang.flagAsset, size: 40),
           ),
           const SizedBox(height: 6),
           Text(
@@ -842,6 +830,36 @@ class _QuickFlagChip extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Square flag or icon, clipped to a circle so the image is never stretched.
+class _RoundLanguageMark extends StatelessWidget {
+  const _RoundLanguageMark({required this.child, this.size = 28});
+
+  factory _RoundLanguageMark.flag(String asset, {double size = 28}) {
+    return _RoundLanguageMark(
+      size: size,
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+      ),
+    );
+  }
+
+  final Widget child;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: ClipOval(child: child),
     );
   }
 }

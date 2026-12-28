@@ -61,8 +61,12 @@ String languageDisplayName(String code) {
   return trimmed;
 }
 
+/// Fallback when a saved card has no language and the text is uncertain.
+const String kFallbackSpeechLocale = 'en-US';
+
 /// Use the phrase's saved language (already inferred by the legacy adapter
 /// when possible). A General entry has no language unless its text tells us.
+/// Uncertain cards such as Sol still get a speakable fallback locale.
 String speechLocaleFor(String code, {String? text}) {
   final saved = code.trim().toUpperCase();
   final locale = kSpeechLocales[saved] ?? normalizeSpeechLocale(saved);
@@ -77,7 +81,8 @@ String speechLocaleFor(String code, {String? text}) {
     }
   }
   final detected = text == null ? null : detectPhraseLanguage(text);
-  return detected == null ? '' : speechLocaleFor(detected);
+  if (detected == null) return kFallbackSpeechLocale;
+  return speechLocaleFor(detected);
 }
 
 bool languageCodesMatch(String a, String b) {

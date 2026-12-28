@@ -77,8 +77,7 @@ class _WaveBottomNavState extends State<WaveBottomNav>
     if (oldWidget.selectedIndex != widget.selectedIndex) {
       _from = oldWidget.selectedIndex.toDouble();
       _to = widget.selectedIndex.toDouble();
-      final reduce =
-          MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      final reduce = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
       if (reduce) {
         _waveT = AlwaysStoppedAnimation(_to);
         _controller.value = 1;
@@ -113,47 +112,51 @@ class _WaveBottomNavState extends State<WaveBottomNav>
         return Semantics(
           container: true,
           label: 'Main navigation',
-          child: SizedBox(
-            height: 72 + bottomInset,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(
-                    painter: _WaveNavPainter(
-                      selectedT: waveIndex,
-                      itemCount: widget.destinations.length,
-                      fill: dark ? colors.cardFill : LinguliaTokens.brandWhite,
-                      shadowColor: LinguliaTokens.brandInk.withValues(
-                        alpha: dark ? 0.45 : 0.12,
+          child: Material(
+            type: MaterialType.transparency,
+            child: SizedBox(
+              height: 72 + bottomInset,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _WaveNavPainter(
+                        selectedT: waveIndex,
+                        itemCount: widget.destinations.length,
+                        fill:
+                            dark ? colors.cardFill : LinguliaTokens.brandWhite,
+                        shadowColor: LinguliaTokens.brandInk.withValues(
+                          alpha: dark ? 0.45 : 0.12,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  bottom: bottomInset,
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < widget.destinations.length; i++)
-                        Expanded(
-                          child: _WaveNavItem(
-                            destination: widget.destinations[i],
-                            selected: widget.selectedIndex == i,
-                            highlight: 1 -
-                                (waveIndex - i).abs().clamp(0.0, 1.0),
-                            onTap: () => widget.onDestinationSelected(i),
-                            primary: scheme.primary,
-                            muted: colors.mutedText,
-                            reduceMotion: reduceMotion,
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 0,
+                    bottom: bottomInset,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < widget.destinations.length; i++)
+                          Expanded(
+                            child: _WaveNavItem(
+                              destination: widget.destinations[i],
+                              selected: widget.selectedIndex == i,
+                              highlight:
+                                  1 - (waveIndex - i).abs().clamp(0.0, 1.0),
+                              onTap: () => widget.onDestinationSelected(i),
+                              primary: scheme.primary,
+                              muted: colors.mutedText,
+                              reduceMotion: reduceMotion,
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -212,17 +215,38 @@ class _WaveNavItem extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                destination.label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: color,
-                ),
+              _NavLabel(
+                label: destination.label,
+                color: color,
+                selected: selected,
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _NavLabel extends StatelessWidget {
+  const _NavLabel({
+    required this.label,
+    required this.color,
+    required this.selected,
+  });
+
+  final String label;
+  final Color color;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: color,
       ),
     );
   }

@@ -187,6 +187,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                     ),
                   for (final code in _collections) ...[
                     LinguliaSurface(
+                      darkOutline: true,
                       onTap: () => MainShellScope.of(context)
                           .openDictionaryCollection(code),
                       child: Row(
@@ -237,6 +238,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                   ],
                   if (_signedIn && _collections.isEmpty)
                     LinguliaSurface(
+                      darkOutline: true,
                       child: Text(
                         'No collections yet. Create a collection or add phrases from the Add tab.',
                         style: TextStyle(color: colors.mutedText),

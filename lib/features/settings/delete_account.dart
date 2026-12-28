@@ -10,7 +10,8 @@ class DeleteAccountPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Delete Account'),
+        centerTitle: true,
+        title: const Text('Delete account'),
       ),
       body: Center(
         child: Padding(

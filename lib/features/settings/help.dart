@@ -47,8 +47,8 @@ class HelpSection extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Help'),
-        backgroundColor: Color(0xFF48C6EF),
+        centerTitle: true,
+        title: const Text('Help'),
       ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16.0),

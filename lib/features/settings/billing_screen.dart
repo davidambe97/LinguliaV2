@@ -34,7 +34,7 @@ class _BillingScreenState extends State<BillingScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           leading: const BackOrLearnHomeLeading(),
-          title: const Text('Billing'),
+          title: const Text('Billing & AI credits'),
           actions: [
             IconButton(
               tooltip: 'Refresh balance',

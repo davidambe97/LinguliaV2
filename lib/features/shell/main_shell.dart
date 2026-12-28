@@ -179,11 +179,6 @@ class _MainShellState extends State<MainShell> {
             ),
           )
         : GradientShell(
-            // Settings keeps its flat page background; the other pages share
-            // the gradient behind their content and the nav's cutouts.
-            backgroundColor: _feature == ShellFeature.settings
-                ? Theme.of(context).scaffoldBackgroundColor
-                : null,
             child: Scaffold(
               backgroundColor: Colors.transparent,
               body: body,
@@ -235,12 +230,10 @@ class _DesktopSidebar extends StatelessWidget {
         selected: selected,
         selectedTileColor: primary.withValues(alpha: 0.12),
         leading: Icon(icon, color: selected ? primary : colors.mutedText),
-        title: Text(
-          label,
-          style: TextStyle(
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-            color: selected ? primary : null,
-          ),
+        title: _SidebarNavLabel(
+          label: label,
+          selected: selected,
+          primary: primary,
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(LinguliaTokens.radiusSm),
@@ -349,5 +342,28 @@ class _DesktopSidebar extends StatelessWidget {
       case ShellFeature.settings:
         return Icons.settings_outlined;
     }
+  }
+}
+
+class _SidebarNavLabel extends StatelessWidget {
+  const _SidebarNavLabel({
+    required this.label,
+    required this.selected,
+    required this.primary,
+  });
+
+  final String label;
+  final bool selected;
+  final Color primary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: TextStyle(
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        color: selected ? primary : null,
+      ),
+    );
   }
 }

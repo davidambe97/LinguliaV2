@@ -17,6 +17,7 @@ import 'package:LingoMate/features/home/home_profile_menu.dart';
 import 'package:LingoMate/features/home/home_profile_preferences.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/home/lingulia_help_card.dart';
+import 'package:LingoMate/features/phrase_management/change_phrase_category_dialog.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
@@ -296,6 +297,23 @@ class _HomeDashboardState extends State<HomeDashboard> {
     } finally {
       if (mounted) setState(() => _savingQuickAdd = false);
     }
+  }
+
+  Future<void> _changePhraseCategory(VocabularyItem item) async {
+    if (!_signedIn) return;
+    final moved = await showChangePhraseCategoryDialog(
+      context,
+      vocabulary: _vocabulary,
+      item: item,
+      filterCodes: _itemsByLanguage['General']
+          ?.map((phrase) => phrase.languageCode)
+          .toList(),
+    );
+    if (!mounted || moved == null) return;
+    if (!_collectionCodes.contains(moved)) {
+      setState(() => _collectionCodes = [..._collectionCodes, moved]);
+    }
+    _watchCollection(moved);
   }
 
   Future<void> _deletePhrase(VocabularyItem item) async {
@@ -929,6 +947,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         statusLabel: _statusLabel(item),
                         onSpeak: () => _speak(item),
                         onDelete: () => unawaited(_deletePhrase(item)),
+                        onChangeCategory: () =>
+                            unawaited(_changePhraseCategory(item)),
                       );
                     },
                   ),
@@ -1072,20 +1092,27 @@ class _FilterChip extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(right: LinguliaTokens.spaceSm),
-      child: Material(
-        color:
-            selected ? scheme.primary : scheme.primary.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
-        child: InkWell(
-          onTap: onTap,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: selected ? Colors.white : scheme.onSurface,
-                fontWeight: FontWeight.w700,
+          border: linguliaDarkOutlineBorder(context),
+        ),
+        child: Material(
+          color: selected
+              ? scheme.primary
+              : scheme.primary.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(LinguliaTokens.radiusPill),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: selected ? Colors.white : scheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
@@ -1117,6 +1144,7 @@ class _DictionaryEmptyState extends StatelessWidget {
         LinguliaTokens.spaceXl,
       ),
       child: LinguliaSurface(
+        darkOutline: true,
         child: Column(
           children: [
             Icon(icon, size: 36, color: colors.mutedText),
@@ -1146,6 +1174,7 @@ class _DictionaryPhraseCard extends StatelessWidget {
     required this.statusLabel,
     required this.onSpeak,
     required this.onDelete,
+    required this.onChangeCategory,
   });
 
   final VocabularyItem item;
@@ -1153,12 +1182,14 @@ class _DictionaryPhraseCard extends StatelessWidget {
   final String statusLabel;
   final VoidCallback onSpeak;
   final VoidCallback onDelete;
+  final VoidCallback onChangeCategory;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final colors = linguliaColorsOf(context);
     return LinguliaSurface(
+      darkOutline: true,
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -1167,23 +1198,33 @@ class _DictionaryPhraseCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.12),
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    key: Key('home_phrase_category_${item.id}'),
+                    onTap: onChangeCategory,
                     borderRadius: BorderRadius.circular(
                       LinguliaTokens.radiusPill,
                     ),
-                  ),
-                  child: Text(
-                    dictionaryCardLabel(item),
-                    style: TextStyle(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(
+                          LinguliaTokens.radiusPill,
+                        ),
+                      ),
+                      child: Text(
+                        dictionaryCardLabel(item),
+                        style: TextStyle(
+                          color: scheme.primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1305,6 +1346,7 @@ class _WordOfTheDayCardState extends State<WordOfTheDayCard> {
             key: _cardKey,
             child: LinguliaSurface(
               padding: EdgeInsets.zero,
+              darkOutline: true,
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
                 child: Column(
@@ -1342,6 +1384,19 @@ class _WordOfTheDayCardState extends State<WordOfTheDayCard> {
                                   ),
                             ),
                           ),
+                          if (Theme.of(context).brightness ==
+                              Brightness.dark) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              'Tap for translation',
+                              key: const Key('word_of_the_day_hint'),
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.62),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

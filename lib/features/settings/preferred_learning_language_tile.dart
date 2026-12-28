@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:LingoMate/features/home/language_code_picker.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/phrase_saver.dart';
+import 'package:LingoMate/features/settings/settings_chrome.dart';
 import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 
 class PreferredLearningLanguageTile extends StatefulWidget {
@@ -66,17 +67,12 @@ class _PreferredLearningLanguageTileState
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        title: const Text('Preferred learning language',
-            textAlign: TextAlign.center),
-        subtitle: Text(
-          _selected == null
-              ? 'Automatic (from Dictionary)'
-              : languageDisplayName(_selected!),
-          textAlign: TextAlign.center,
-        ),
-        leading: const Icon(Icons.language_rounded),
-        trailing: const Icon(Icons.chevron_right),
+  Widget build(BuildContext context) => SettingsNavRow(
+        icon: Icons.language_rounded,
+        label: 'Preferred learning language',
+        subtitle: _selected == null
+            ? 'Automatic (from Dictionary)'
+            : languageDisplayName(_selected!),
         onTap: _busy ? null : _edit,
       );
 }

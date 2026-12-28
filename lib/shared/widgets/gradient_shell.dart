@@ -5,10 +5,9 @@ import 'package:LingoMate/theme/app_theme.dart';
 /// Soft gradient fill for shell / feature surfaces. Nested pages share the
 /// outermost fill so their rounded chrome reveals the same page background.
 class GradientShell extends StatelessWidget {
-  const GradientShell({required this.child, this.backgroundColor, super.key});
+  const GradientShell({required this.child, super.key});
 
   final Widget child;
-  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -22,14 +21,11 @@ class GradientShell extends StatelessWidget {
       width: double.infinity,
       height: double.infinity,
       decoration: BoxDecoration(
-        color: backgroundColor,
-        gradient: backgroundColor == null
-            ? LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [colors.gradientTop, colors.gradientBottom],
-              )
-            : null,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [colors.gradientTop, colors.gradientBottom],
+        ),
       ),
       child: _GradientBackdrop(child: child),
     );

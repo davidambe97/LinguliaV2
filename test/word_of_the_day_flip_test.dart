@@ -34,6 +34,8 @@ void main() {
 
     expect(find.text('Muchas gracias'), findsOneWidget);
     expect(find.text('Thank you very much'), findsNothing);
+    expect(find.text('Tap for translation'), findsNothing);
+    expect(find.text('Tap for original'), findsNothing);
   });
 
   testWidgets('the same card comes forward, flips, and reverses on tap away',
@@ -71,10 +73,55 @@ void main() {
     expect(find.byKey(const Key('word_of_the_day_back')), findsOneWidget);
     expect(find.text('Thank you very much'), findsOneWidget);
     expect(find.text('Word of the Day'), findsWidgets);
+    expect(find.text('Tap for original'), findsNothing);
 
     await tester.tapAt(const Offset(8, 8));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('word_of_the_day_flip')), findsNothing);
     expect(find.text('Thank you very much'), findsNothing);
+  });
+
+  testWidgets('dark mode shows the header hint and swaps it on the back face',
+      (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LinguliaThemes.cosmicDark,
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 320,
+              child: WordOfTheDayCardFace(
+                phrase: 'Muchas gracias',
+                item: item,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Tap for translation'), findsOneWidget);
+    expect(find.text('Tap for original'), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: LinguliaThemes.cosmicDark,
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 320,
+              child: WordOfTheDayCardFace(
+                phrase: 'Muchas gracias',
+                item: item,
+                back: true,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Tap for original'), findsOneWidget);
+    expect(find.text('Tap for translation'), findsNothing);
   });
 }

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:LingoMate/features/phrase_management/phrase_speech_settings.dart';
+import 'package:LingoMate/features/settings/settings_chrome.dart';
 
-String _label(PronunciationSpeed speed) => switch (speed) {
+String pronunciationSpeedLabel(PronunciationSpeed speed) => switch (speed) {
       PronunciationSpeed.slow => 'Slow',
       PronunciationSpeed.normal => 'Normal',
       PronunciationSpeed.fast => 'Fast',
@@ -23,7 +24,7 @@ Future<PronunciationSpeed?> showPronunciationSettings(
               value: speed,
               groupValue: current,
               onChanged: (value) => Navigator.of(context).pop(value),
-              title: Text(_label(speed)),
+              title: Text(pronunciationSpeedLabel(speed)),
             ),
         ],
       ),
@@ -33,7 +34,8 @@ Future<PronunciationSpeed?> showPronunciationSettings(
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Pronunciation speed set to ${_label(selected)}.')),
+            content: Text(
+                'Pronunciation speed set to ${pronunciationSpeedLabel(selected)}.')),
       );
     }
     return selected;
@@ -61,15 +63,12 @@ class _PronunciationSettingsTileState extends State<PronunciationSettingsTile> {
   @override
   Widget build(BuildContext context) => FutureBuilder<PronunciationSpeed>(
         future: _speed,
-        builder: (context, snapshot) => ListTile(
-          title: const Text('Pronunciation speed', textAlign: TextAlign.center),
-          subtitle: Text(
-            '${_label(snapshot.data ?? PronunciationSpeed.normal)}'
-            ' · Uses your device’s voices',
-            textAlign: TextAlign.center,
-          ),
-          leading: const Icon(Icons.volume_up_outlined),
-          trailing: const Icon(Icons.chevron_right),
+        builder: (context, snapshot) => SettingsNavRow(
+          key: const Key('settings_pronunciation_row'),
+          icon: Icons.volume_up_outlined,
+          label: 'Pronunciation speed',
+          value: pronunciationSpeedLabel(
+              snapshot.data ?? PronunciationSpeed.normal),
           onTap: () async {
             final speed = await showPronunciationSettings(context);
             if (speed != null && mounted) {

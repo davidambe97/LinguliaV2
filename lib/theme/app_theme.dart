@@ -193,7 +193,8 @@ class LinguliaThemes {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: scaffold,
+      // Transparent so the curved AppBar corners reveal the page behind them.
+      scaffoldBackgroundColor: Colors.transparent,
       appBarTheme: AppBarTheme(
         backgroundColor: primary,
         foregroundColor: Colors.white,
@@ -290,6 +291,12 @@ LinguliaColors linguliaColorsOf(BuildContext context) {
         softLavender: LinguliaTokens.brandLavender,
         success: LinguliaTokens.brandSuccess,
       );
+}
+
+/// White card/search outline used on Home. Dark-mode follow-up work reuses it.
+Border? linguliaDarkOutlineBorder(BuildContext context) {
+  if (Theme.of(context).brightness != Brightness.dark) return null;
+  return Border.all(color: Colors.white, width: 2);
 }
 
 /// Shared spacing / radius / brand tokens (David-approved redesign palette).

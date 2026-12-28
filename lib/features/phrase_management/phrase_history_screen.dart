@@ -62,7 +62,8 @@ class _PhraseHistoryScreenState extends State<PhraseHistoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Phrase History'),
+        centerTitle: true,
+        title: const Text('Phrase history'),
         actions: [
           IconButton(
             icon: Icon(Icons.download),

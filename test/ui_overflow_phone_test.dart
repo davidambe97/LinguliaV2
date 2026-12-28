@@ -113,6 +113,7 @@ void main() {
       await pumpAtPhoneWidth(tester, const AppSettings());
       expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Appearance'), findsOneWidget);
+      expect(find.text('Billing & AI credits'), findsWidgets);
       // Scroll a bit so long Settings content also lays out.
       await tester.drag(find.byType(ListView), const Offset(0, -240));
       await tester.pumpAndSettle();

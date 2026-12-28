@@ -10,26 +10,23 @@ html.SpeechSynthesisUtterance? _active;
 Future<void> speakPhrase(String text, String languageCode) async {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return;
-  final locale = normalizeSpeechLocale(languageCode);
-  if (locale.isEmpty) throw StateError('No language voice.');
+  var locale = normalizeSpeechLocale(languageCode);
+  if (locale.isEmpty) locale = 'en-US';
   final synthesis = html.window.speechSynthesis;
   if (synthesis == null) throw StateError('Browser speech is unavailable.');
 
   synthesis.cancel();
   final speed = await loadPronunciationSpeed();
   final voices = await _browserVoices(synthesis);
-  final match = bestSpeechVoice(
+  final match = resolveSpeechVoice(
     voices,
     locale,
     localeOf: (voice) => voice.lang ?? '',
     isLocal: (voice) => voice.localService,
   );
-  if (voices.isNotEmpty && match == null) {
-    throw StateError('No voice for $locale.');
-  }
 
   final utterance = html.SpeechSynthesisUtterance(trimmed);
-  utterance.lang = locale;
+  utterance.lang = match?.lang?.trim().isNotEmpty == true ? match!.lang! : locale;
   utterance.rate = speed.webRate;
   if (match != null) utterance.voice = match;
 

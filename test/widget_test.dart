@@ -25,6 +25,7 @@ void main() {
     expect(find.byIcon(Icons.chevron_left_rounded), findsOneWidget);
     expect(find.byIcon(Icons.refresh), findsOneWidget);
     expect(theme.appBarTheme.backgroundColor, theme.colorScheme.primary);
+    expect(theme.scaffoldBackgroundColor, Colors.transparent);
     expect(theme.appBarTheme.titleTextStyle!.color, Colors.white);
     expect(
       (theme.appBarTheme.shape! as RoundedRectangleBorder).borderRadius,

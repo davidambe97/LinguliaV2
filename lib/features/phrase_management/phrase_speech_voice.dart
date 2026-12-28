@@ -26,12 +26,36 @@ String? _script(String locale) {
 }
 
 /// Order the matching device voices, preferring a known local voice and then
-/// an exact locale. Never select a different language or a known remote voice.
+/// an exact locale. A remote voice of the same language is used only when no
+/// local match exists.
 T? bestSpeechVoice<T>(
   Iterable<T> voices,
   String requestedLocale, {
   required String Function(T) localeOf,
   required bool? Function(T) isLocal,
+}) {
+  return _bestMatchingVoice(
+        voices,
+        requestedLocale,
+        localeOf: localeOf,
+        isLocal: isLocal,
+        allowRemote: false,
+      ) ??
+      _bestMatchingVoice(
+        voices,
+        requestedLocale,
+        localeOf: localeOf,
+        isLocal: isLocal,
+        allowRemote: true,
+      );
+}
+
+T? _bestMatchingVoice<T>(
+  Iterable<T> voices,
+  String requestedLocale, {
+  required String Function(T) localeOf,
+  required bool? Function(T) isLocal,
+  required bool allowRemote,
 }) {
   final requested = normalizeSpeechLocale(requestedLocale);
   if (requested.isEmpty) return null;
@@ -41,7 +65,7 @@ T? bestSpeechVoice<T>(
   var bestScore = -1;
   for (final voice in voices) {
     final local = isLocal(voice);
-    if (local == false) continue;
+    if (!allowRemote && local == false) continue;
     final locale = normalizeSpeechLocale(localeOf(voice));
     if (locale.split('-').first != language) continue;
     final voiceScript = _script(locale);
@@ -60,4 +84,36 @@ T? bestSpeechVoice<T>(
     }
   }
   return best;
+}
+
+/// Prefer the requested language, then any other voice that can speak.
+T? resolveSpeechVoice<T>(
+  Iterable<T> voices,
+  String requestedLocale, {
+  required String Function(T) localeOf,
+  required bool? Function(T) isLocal,
+}) {
+  final matched = bestSpeechVoice(
+    voices,
+    requestedLocale,
+    localeOf: localeOf,
+    isLocal: isLocal,
+  );
+  if (matched != null) return matched;
+
+  T? fallback;
+  var fallbackScore = -1;
+  for (final voice in voices) {
+    final local = isLocal(voice);
+    final score = local == true
+        ? 2
+        : local == null
+            ? 1
+            : 0;
+    if (score > fallbackScore) {
+      fallback = voice;
+      fallbackScore = score;
+    }
+  }
+  return fallback;
 }

@@ -192,9 +192,7 @@ class _WordSudokuScreenState extends State<WordSudokuScreen> {
     const pill = StadiumBorder();
 
     return Scaffold(
-      backgroundColor: light
-          ? LinguliaTokens.brandLavender
-          : Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: const Text('Word Sudoku'),
         leading: canExit
