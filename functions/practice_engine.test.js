@@ -6,6 +6,10 @@ const {
   isDuplicateCandidate,
   buildVocabularyFirstExercise,
   validateVocabularyFirstExercise,
+  cacheKeyFor,
+  llmUserPayload,
+  practiceGloss,
+  practiceLanguageCode,
 } = require("./practice_engine");
 
 const mesa = {
@@ -20,6 +24,69 @@ const hola = {
   gloss: "hello",
   languageCode: "ES",
 };
+
+const languages = {mainLanguage: "FR", practiceLanguage: "ES"};
+
+test("multilingual instructions and fallback keep the answer direction", () => {
+  const saved = {...hola, gloss: "bonjour"};
+  const selected = [saved];
+  const plan = expansionPlan({selectedCount: 1});
+  const payload = llmUserPayload(selected, "Courses", plan, [], [], languages);
+  assert.equal(payload.mainLanguage, "FR");
+  assert.equal(payload.practiceLanguage, "ES");
+  const context = {...languages, selected};
+  const fallback = buildVocabularyFirstExercise({
+    ...context, promptHint: "Courses",
+  });
+  const validated = validateVocabularyFirstExercise(fallback, context);
+  assert.equal(validated.questions[0].prompt, "“bonjour” → …");
+  assert.equal(validated.questions[0].correctAnswer, "hola");
+  assert.equal(validated.practiceLanguage, "ES");
+  assert.equal(validated.mainLanguage, "FR");
+  const wrongAnswer = {...fallback.questions[0], correctAnswer: "bonjour"};
+  assert.throws(() => validateVocabularyFirstExercise({
+    ...fallback, questions: [wrongAnswer],
+  }, context), /Correct answer must match/);
+  const wrongChoice = {...fallback.questions[0], options: ["hola", "bonjour"]};
+  assert.throws(() => validateVocabularyFirstExercise({
+    ...fallback, questions: [wrongChoice],
+  }, context), /Options must come from allowed vocabulary/);
+  assert.throws(() => validateVocabularyFirstExercise(fallback, {
+    ...context,
+    selected: [...selected, {...mesa, languageCode: "IT"}],
+  }), /Selected vocabulary must be in the practice language/);
+});
+
+test("multilingual caches separate pair, words, scenario and legacy content",
+    () => {
+      const key = (vocab, hint, pair) =>
+        cacheKeyFor(vocab, hint, "openai", false, false, pair);
+      const selected = [hola, mesa];
+      const original = key(selected, "Shopping", languages);
+      assert.equal(original, key([mesa, hola], "Shopping", languages));
+      assert.notEqual(original, key([hola], "Shopping", languages));
+      assert.notEqual(original, key(selected, "Travelling", languages));
+      assert.notEqual(original, key(selected, "Shopping", null));
+      assert.notEqual(original, key(selected, "Shopping", {
+        ...languages, mainLanguage: "EN",
+      }));
+      assert.notEqual(original, key(selected, "Shopping", {
+        ...languages, practiceLanguage: "PT",
+      }));
+    });
+
+test("fallback cues use only the saved meaning in the main language", () => {
+  assert.equal(practiceLanguageCode(" fr_ca "), "FR-CA");
+  assert.equal(practiceLanguageCode("General"), null);
+  assert.equal(practiceLanguageCode("und"), null);
+  assert.equal(practiceGloss(hola, "FR"), null);
+  assert.equal(practiceGloss({...hola, glossLanguage: "EN"}, "FR"), null);
+  assert.equal(practiceGloss({
+    ...hola,
+    glossLanguage: "en",
+    translatedMeanings: {fr: "bonjour"},
+  }, "FR"), "bonjour");
+});
 
 test("classifies words, phrases, and sentences", () => {
   assert.equal(classifyEntry("hola"), "word");

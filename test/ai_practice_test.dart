@@ -268,6 +268,73 @@ void main() {
   });
 
   group('PracticeSessionState', () {
+    test('preserves older unfinished sessions and migrates legacy on next save',
+        () async {
+      final store = _MemorySessionStore();
+      final engine = DefaultAiPracticeEngine(
+        progressEngine: _FakeProgressEngine(),
+        vocabularyEngine: _StubVocabularyEngine(),
+        sessionStore: store,
+        getMainLanguage: (_) async => 'fr',
+      );
+      final older = const MockPracticeProvider().generate(vocabulary: const [
+        VocabularyItem(id: '1', surfaceForm: 'arigatō', languageCode: 'JA'),
+      ]);
+      final initial = PracticeSessionState(exercise: older, results: const [
+        PracticeAnswerResult(
+          questionId: 'old',
+          vocabularyId: '1',
+          response: 'arigatō',
+          correct: true,
+          verified: true,
+        ),
+      ]);
+      await store.saveUnfinished(SessionSnapshot(
+        kind: SessionKinds.practice,
+        payload: initial.toJson(),
+        savedAt: DateTime.now(),
+      ));
+      expect(
+          (await engine.loadUnfinishedSession())?.sessionId, older.sessionId);
+      final exercise = await engine.generateSampleForUser(
+        userId: 'user',
+        items: const [
+          VocabularyItem(
+            id: '2',
+            surfaceForm: 'perro',
+            languageCode: 'ES',
+            gloss: 'Dog',
+            glossLanguage: 'en',
+            translatedMeanings: {'fr': 'chien'},
+          ),
+        ],
+        practiceLanguage: 'ES',
+      );
+      final newer = PracticeSessionState(
+          exercise: PracticeExercise.fromJson({
+        ...exercise.toJson(),
+        'sessionId': 'new',
+      }));
+      await engine.saveSession(newer);
+      expect(
+          (await engine.loadUnfinishedSessions()).map((item) => item.sessionId),
+          ['new', older.sessionId]);
+      expect(
+          (await engine.loadUnfinishedSession(sessionId: older.sessionId))
+              ?.results
+              .single
+              .response,
+          'arigatō');
+      final resumed = (await engine.loadUnfinishedSession())!.exercise;
+      expect(resumed.mainLanguage, 'FR');
+      expect(resumed.practiceLanguage, 'ES');
+      expect(resumed.questions.single.prompt, '“chien” → …');
+      expect(resumed.questions.single.correctAnswer, 'perro');
+      await engine.discardSession(sessionId: 'new');
+      expect(
+          (await engine.loadUnfinishedSession())?.sessionId, older.sessionId);
+    });
+
     test('round-trips JSON for autosave', () {
       final exercise = const MockPracticeProvider().generate(
         vocabulary: const [

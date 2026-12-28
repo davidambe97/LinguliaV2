@@ -9,6 +9,7 @@ import 'package:LingoMate/features/settings/billing_screen.dart';
 import 'package:LingoMate/features/settings/delete_account.dart';
 import 'package:LingoMate/features/settings/help.dart';
 import 'package:LingoMate/features/settings/main_language_tile.dart';
+import 'package:LingoMate/features/settings/preferred_learning_language_tile.dart';
 import 'package:LingoMate/features/settings/pronunciation_settings.dart';
 import 'package:LingoMate/features/settings/recovery.dart';
 import 'package:LingoMate/features/settings/notification_settings_screen.dart';
@@ -182,6 +183,7 @@ class _AppSettingsState extends State<AppSettings> {
               const Divider(height: 32, thickness: 1),
               _buildSectionHeader(context, 'General Management'),
               const MainLanguageTile(),
+              const PreferredLearningLanguageTile(),
               const PronunciationSettingsTile(),
               _buildSettingsTile(
                 context,

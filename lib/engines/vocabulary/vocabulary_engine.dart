@@ -17,12 +17,14 @@ abstract class VocabularyEngine {
   Future<VocabularyItem> addManual({
     required String surfaceForm,
     required String languageCode,
+    String? phraseLanguageCode,
     String? gloss,
     String? glossLanguage,
     VocabularySource source = VocabularySource.manual,
   });
 
-  Future<VocabularyItem> updateItem(VocabularyItem item);
+  Future<VocabularyItem> updateItem(VocabularyItem item,
+      {bool preserveCollection = false});
 
   Future<void> archive(String id, {String languageCode = 'General'});
 

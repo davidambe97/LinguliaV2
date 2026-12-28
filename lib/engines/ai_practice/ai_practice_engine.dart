@@ -11,6 +11,7 @@ abstract class AiPracticeEngine {
     required String userId,
     required List<String> vocabularyIds,
     String? promptHint,
+    String? practiceLanguage,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   });
@@ -20,12 +21,20 @@ abstract class AiPracticeEngine {
     required String userId,
     required List<VocabularyItem> items,
     String? promptHint,
+    String? practiceLanguage,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   });
 
   PracticeExercise generateSample({
     required List<VocabularyItem> items,
+    String? promptHint,
+  });
+
+  Future<PracticeExercise> generateSampleForUser({
+    required String userId,
+    required List<VocabularyItem> items,
+    required String practiceLanguage,
     String? promptHint,
   });
 
@@ -50,9 +59,11 @@ abstract class AiPracticeEngine {
 
   Future<void> saveSession(PracticeSessionState state);
 
-  Future<PracticeSessionState?> loadUnfinishedSession();
+  Future<PracticeSessionState?> loadUnfinishedSession({String? sessionId});
 
-  Future<void> discardSession();
+  Future<List<PracticeSessionState>> loadUnfinishedSessions();
+
+  Future<void> discardSession({String? sessionId});
 
   Future<bool> hasUnfinishedSession();
 

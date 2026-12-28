@@ -175,7 +175,7 @@ class PracticeFooter extends StatelessWidget {
       );
 }
 
-enum PracticeTint { peach, mint, lilac, honey, rose }
+enum PracticeTint { peach, mint, lilac, honey, rose, blue }
 
 extension PracticePalette on PracticeTint {
   Color fill(BuildContext context) {
@@ -185,6 +185,7 @@ extension PracticePalette on PracticeTint {
       PracticeTint.lilac => const Color(0xFFEADFFE),
       PracticeTint.honey => const Color(0xFFFFEDCD),
       PracticeTint.rose => const Color(0xFFF9DEEA),
+      PracticeTint.blue => const Color(0xFFDAEAFF),
     };
     return Theme.of(context).brightness == Brightness.dark
         ? Color.alphaBlend(
@@ -204,6 +205,8 @@ extension PracticePalette on PracticeTint {
         dark ? const Color(0xFFFFE6A6) : const Color(0xFF825000),
       PracticeTint.rose =>
         dark ? const Color(0xFFFFC2DC) : const Color(0xFF983557),
+      PracticeTint.blue =>
+        dark ? const Color(0xFFBBD8FF) : const Color(0xFF285B95),
     };
   }
 }

@@ -11,7 +11,9 @@ import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/shared/models/learning_event.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/repositories/adapters/firestore_user_settings_repository.dart';
 import 'package:LingoMate/shared/session/session_store.dart';
+import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 
 /// Default AI Practice Engine — callable `generatePractice` + local mock fallback.
 ///
@@ -27,12 +29,15 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     FirebaseAuth? auth,
     FirebaseFunctions? functions,
     MockPracticeProvider? mockProvider,
+    Future<String> Function(String)? getMainLanguage,
     this.preferLocalMock = false,
   })  : _progress = progressEngine ?? DefaultProgressEngine(),
         _vocabulary = vocabularyEngine ?? DefaultVocabularyEngine(),
         _sessions = sessionStore ?? SharedPreferencesSessionStore(),
         _auth = auth,
         _functionsOverride = functions,
+        _getMainLanguage = getMainLanguage ??
+            ((uid) => FirestoreUserSettingsRepository().getMainLanguage(uid)),
         _mock = mockProvider ?? const MockPracticeProvider();
 
   final ProgressEngine _progress;
@@ -41,6 +46,8 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   final FirebaseAuth? _auth;
   final FirebaseFunctions? _functionsOverride;
   final MockPracticeProvider _mock;
+  final Future<String> Function(String) _getMainLanguage;
+  final _recentMainLanguages = <String, String>{};
 
   FirebaseAuth get _authOrDefault => _auth ?? FirebaseAuth.instance;
 
@@ -57,6 +64,31 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
 
   static const _sessionKind = SessionKinds.practice;
   static const _savedKind = 'practice_library';
+  // Home and continuation routes can use different engine instances. Serialize
+  // read/modify/write of the shared local snapshot across those instances.
+  static Future<void> _unfinishedMutation = Future.value();
+
+  String? _currentUid() {
+    try {
+      return _authOrDefault.currentUser?.uid;
+    } on FirebaseException {
+      return null;
+    }
+  }
+
+  void _requireSameOwner(String? uid) {
+    if (_currentUid() != uid) throw StateError('The practice account changed.');
+  }
+
+  Future<void> _mutateUnfinished(Future<void> Function(String?) change) {
+    final uid = _currentUid();
+    final mutation = _unfinishedMutation.then((_) {
+      _requireSameOwner(uid);
+      return change(uid);
+    });
+    _unfinishedMutation = mutation.then<void>((_) {}, onError: (Object _) {});
+    return mutation;
+  }
 
   bool get _signedIn => _authOrDefault.currentUser != null;
 
@@ -65,6 +97,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     required String userId,
     required List<String> vocabularyIds,
     String? promptHint,
+    String? practiceLanguage,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   }) async {
@@ -73,6 +106,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       userId: userId,
       items: items,
       promptHint: promptHint,
+      practiceLanguage: practiceLanguage,
       forceRefresh: forceRefresh,
       expansionEnabled: expansionEnabled,
     );
@@ -83,6 +117,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     required String userId,
     required List<VocabularyItem> items,
     String? promptHint,
+    String? practiceLanguage,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   }) async {
@@ -96,20 +131,34 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
       );
     }
 
-    if (preferLocalMock) {
-      return generateSample(items: trimmed, promptHint: promptHint);
-    }
-    if (_authOrDefault.currentUser?.uid != userId) {
+    if (!preferLocalMock && _authOrDefault.currentUser?.uid != userId) {
       throw StateError('Sign in to generate AI practice.');
+    }
+    final selectedLanguage = _selectedLanguage(trimmed, practiceLanguage);
+    if (preferLocalMock) {
+      return generateSampleForUser(
+        userId: userId,
+        items: trimmed,
+        practiceLanguage: selectedLanguage,
+        promptHint: promptHint,
+      );
     }
 
     try {
+      final mainLanguage = await _mainLanguage(userId);
+      if (_authOrDefault.currentUser?.uid != userId) {
+        throw StateError('Sign in to generate AI practice.');
+      }
       final callable = _functions.httpsCallable(
-        'generatePractice',
+        // A pre-language backend must fail before it can charge for an
+        // exercise with the old answer direction.
+        'generateMultilingualPractice',
         options: HttpsCallableOptions(timeout: const Duration(seconds: 55)),
       );
       final result = await callable.call(<String, dynamic>{
         'vocabularyIds': trimmed.map((e) => e.id).toList(),
+        'mainLanguage': mainLanguage,
+        'practiceLanguage': selectedLanguage,
         if (promptHint != null && promptHint.trim().isNotEmpty)
           'promptHint': promptHint.trim(),
         'forceRefresh': forceRefresh,
@@ -132,7 +181,7 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     } catch (error) {
       throw FirebaseFunctionsException(
         code: 'unavailable',
-        message: 'Could not reach the live generatePractice callable. $error',
+        message: 'Could not reach the live AI Practice callable. $error',
       );
     }
   }
@@ -143,6 +192,50 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
     String? promptHint,
   }) =>
       _mock.generate(vocabulary: items, promptHint: promptHint);
+
+  String _selectedLanguage(List<VocabularyItem> items, String? requested) {
+    final languages = {
+      for (final item in items)
+        practiceLanguageCode(item.recordedLanguageCode ?? item.languageCode),
+    };
+    if (languages.length != 1 ||
+        languages.single == null ||
+        (requested != null &&
+            practiceLanguageCode(requested) != languages.single)) {
+      throw StateError('Choose saved vocabulary in one practice language.');
+    }
+    return languages.single!;
+  }
+
+  Future<String> _mainLanguage(String uid) async {
+    final language = practiceLanguageCode(await _getMainLanguage(uid)) ??
+        FirestoreUserSettingsRepository.defaultMainLanguage.toUpperCase();
+    return _recentMainLanguages[uid] = language;
+  }
+
+  @override
+  Future<PracticeExercise> generateSampleForUser({
+    required String userId,
+    required List<VocabularyItem> items,
+    required String practiceLanguage,
+    String? promptHint,
+  }) async {
+    final selected = _selectedLanguage(items, practiceLanguage);
+    var main = _recentMainLanguages[userId];
+    if (main == null) {
+      try {
+        main = await _mainLanguage(userId);
+      } catch (_) {
+        // The offline sample can use a copy cue without guessing a language.
+      }
+    }
+    return _mock.generate(
+      vocabulary: items,
+      promptHint: promptHint,
+      mainLanguage: main,
+      practiceLanguage: selected,
+    );
+  }
 
   @override
   Future<void> rememberExercise(PracticeExercise exercise) async {
@@ -298,47 +391,74 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
   }
 
   @override
-  Future<void> saveSession(PracticeSessionState state) async {
-    // Exercise serialization always disables vocabulary writes.
-    final safe = state;
-    await _sessions.saveUnfinished(
-      SessionSnapshot(
-        kind: _sessionKind,
-        sessionId: safe.sessionId,
-        payload: safe.toJson(),
-        savedAt: DateTime.now(),
-      ),
+  Future<void> saveSession(PracticeSessionState state) =>
+      _mutateUnfinished((uid) async {
+        final previous = await loadUnfinishedSessions();
+        _requireSameOwner(uid);
+        await _writeUnfinished([
+          if (!state.completed) state,
+          ...previous.where((other) => other.sessionId != state.sessionId),
+        ]);
+      });
+
+  Future<void> _writeUnfinished(List<PracticeSessionState> states) async {
+    if (states.isEmpty) {
+      await _sessions.clearUnfinished(_sessionKind);
+      await notifyUnfinishedSessionCleared(_sessionKind);
+      return;
+    }
+    await _sessions.saveUnfinished(SessionSnapshot(
+      kind: _sessionKind,
+      sessionId: states.first.sessionId,
+      payload: {'sessions': states.map((state) => state.toJson()).toList()},
+      savedAt: DateTime.now(),
+    ));
+    await notifyUnfinishedSessionSaved(
+      kind: _sessionKind,
+      sessionId: states.first.sessionId,
+      body: 'Continue AI Practice',
     );
-    if (!safe.completed) {
-      await notifyUnfinishedSessionSaved(
-        kind: _sessionKind,
-        sessionId: safe.sessionId,
-        body: 'Continue AI Practice',
-      );
-    }
   }
 
   @override
-  Future<PracticeSessionState?> loadUnfinishedSession() async {
+  Future<List<PracticeSessionState>> loadUnfinishedSessions() async {
     final snap = await _sessions.loadUnfinished(_sessionKind);
-    if (snap == null) return null;
-    try {
-      final state = PracticeSessionState.fromJson(snap.payload);
-      if (state.completed || state.exercise.questions.isEmpty) {
-        await discardSession();
-        return null;
+    if (snap == null) return [];
+    final raw = snap.payload['sessions'];
+    final states = <String, PracticeSessionState>{};
+    for (final entry in raw is List ? raw : [snap.payload]) {
+      try {
+        final state = PracticeSessionState.fromJson(practiceJsonMap(entry));
+        if (!state.completed &&
+            state.sessionId.isNotEmpty &&
+            state.exercise.questions.isNotEmpty) {
+          states.putIfAbsent(state.sessionId, () => state);
+        }
+      } catch (_) {
+        // Skip a corrupt entry without hiding the other sessions.
       }
-      return state;
-    } catch (_) {
-      return null;
     }
+    return states.values.toList();
   }
 
   @override
-  Future<void> discardSession() async {
-    await _sessions.clearUnfinished(_sessionKind);
-    await notifyUnfinishedSessionCleared(_sessionKind);
+  Future<PracticeSessionState?> loadUnfinishedSession(
+      {String? sessionId}) async {
+    final states = await loadUnfinishedSessions();
+    return sessionId == null
+        ? states.firstOrNull
+        : states.where((state) => state.sessionId == sessionId).firstOrNull;
   }
+
+  @override
+  Future<void> discardSession({String? sessionId}) =>
+      _mutateUnfinished((uid) async {
+        final states = await loadUnfinishedSessions();
+        _requireSameOwner(uid);
+        final discardId = sessionId ?? states.firstOrNull?.sessionId;
+        await _writeUnfinished(
+            states.where((state) => state.sessionId != discardId).toList());
+      });
 
   @override
   Future<bool> hasUnfinishedSession() async {
@@ -370,13 +490,12 @@ class DefaultAiPracticeEngine implements AiPracticeEngine {
         ),
       );
       next = next.copyWith(masteryRecorded: true);
-      await saveSession(next);
     }
     // Library decoration should never prevent completing the session.
     try {
       await _markLibraryCompleted(next.sessionId);
     } catch (_) {}
-    await discardSession();
+    await discardSession(sessionId: next.sessionId);
     return next;
   }
 }

@@ -1,8 +1,14 @@
 # Lingulia Cloud Functions
 
-## `generatePractice` (Phase 8)
+## `generateMultilingualPractice` and `generatePractice`
 
 Authenticated callable that builds vocabulary-first AI practice for owned dictionary entries.
+
+New clients use `generateMultilingualPractice` with the user's `mainLanguage`
+and the selected `practiceLanguage`. Questions use the main language; answers
+and options use the practice language. The server verifies each selected word
+belongs to that language before reserving credits. The original
+`generatePractice` callable remains available to older clients.
 
 ### Secrets
 
@@ -14,7 +20,7 @@ Use an **OpenAI API project key** (recommended; default model `gpt-4o-mini`):
 
 ```bash
 npx -y firebase-tools@latest functions:secrets:set AI_API_KEY --project central-octane-440120-e8
-npx -y firebase-tools@latest deploy --only functions:generatePractice,functions:getBillingStatus --project central-octane-440120-e8
+npx -y firebase-tools@latest deploy --only functions:generateMultilingualPractice,functions:getBillingStatus --project central-octane-440120-e8
 ```
 
 An [Anthropic Console](https://console.anthropic.com/settings/keys) API key (`sk-ant-…`) also works under the same secret name; enable Anthropic API billing first. Its default model is `claude-haiku-4-5-20251001`. `AI_MODEL` can override the default for the chosen provider.
@@ -30,7 +36,7 @@ The callable is deployed in `us-central1`. Missing configuration or provider fai
 - Plus Adaptive Vocabulary Expansion is enforced from the billing ledger; clients cannot grant it
 - New vocabulary is stored in `introduced_vocabulary`, never written into the dictionary
 - Structured LLM prompt + JSON validation; unsafe model output is regenerated or replaced with a saved-vocabulary exercise
-- Caches exercises under `users/{uid}/practice_sessions/cache_*` (keyed by vocab content, scenario and provider); the app also keeps a per-account library on the current device for replay without a request
+- Caches exercises under `users/{uid}/practice_sessions/cache_*` (keyed by language pair, vocab content, scenario and provider); the app also keeps a per-account library on the current device for replay without a request
 - Fresh session ID per attempt (including cache hits)
 - Rate limit: 20 generations / user / hour in `users/{uid}/_server/ai_practice_rate` (client writes denied)
 - **Never writes vocabulary translations**

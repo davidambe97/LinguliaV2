@@ -20,6 +20,8 @@ class PracticeExercise {
     required this.questions,
     this.configureHint,
     this.scenario,
+    this.mainLanguage,
+    this.practiceLanguage,
     this.cached = false,
     this.vocabularyMutationAllowed = false,
     this.teaching = const [],
@@ -34,6 +36,8 @@ class PracticeExercise {
   final String provider;
   final String? configureHint;
   final String? scenario;
+  final String? mainLanguage;
+  final String? practiceLanguage;
   final List<PracticeVocabularyRef> vocabulary;
   final List<PracticeSentence> sentences;
   final List<PracticeQuestion> questions;
@@ -78,6 +82,8 @@ class PracticeExercise {
       provider: json['provider'] as String? ?? 'unknown',
       configureHint: json['configureHint'] as String?,
       scenario: json['scenario'] as String?,
+      mainLanguage: json['mainLanguage'] as String?,
+      practiceLanguage: json['practiceLanguage'] as String?,
       vocabulary: (json['vocabulary'] as List<dynamic>? ?? const [])
           .map((e) => PracticeVocabularyRef.fromJson(practiceJsonMap(e)))
           .toList(),
@@ -111,6 +117,8 @@ class PracticeExercise {
         'provider': provider,
         if (configureHint != null) 'configureHint': configureHint,
         if (scenario != null) 'scenario': scenario,
+        if (mainLanguage != null) 'mainLanguage': mainLanguage,
+        if (practiceLanguage != null) 'practiceLanguage': practiceLanguage,
         'vocabulary': vocabulary.map((v) => v.toJson()).toList(),
         'sentences': sentences.map((s) => s.toJson()).toList(),
         'questions': questions.map((q) => q.toJson()).toList(),

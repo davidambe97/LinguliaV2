@@ -15,6 +15,7 @@ class _Vocabulary extends Fake implements VocabularyEngine {
   Future<VocabularyItem> addManual({
     required String surfaceForm,
     required String languageCode,
+    String? phraseLanguageCode,
     String? gloss,
     String? glossLanguage,
     VocabularySource source = VocabularySource.manual,
@@ -23,6 +24,7 @@ class _Vocabulary extends Fake implements VocabularyEngine {
       id: 'new',
       surfaceForm: surfaceForm,
       languageCode: languageCode,
+      recordedLanguageCode: phraseLanguageCode,
       gloss: gloss,
       glossLanguage: glossLanguage,
       source: source,

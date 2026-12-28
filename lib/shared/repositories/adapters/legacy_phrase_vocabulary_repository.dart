@@ -108,7 +108,7 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
             clearGloss: clearGloss,
             clearLemma: clearLemma,
           );
-      payload['legacyCollection'] =
+      payload['legacyCollection'] ??=
           FirestorePaths.legacyCollectionName(item.languageCode);
       payload['legacyId'] = id;
       await _proposedVocabularyFor(uid)
@@ -197,7 +197,13 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
   @override
   Future<String> add(VocabularyItem item) async {
     final uid = _requireUid();
-    final ref = _collectionFor(uid, item.languageCode).doc();
+    final ref = item.legacyCollection == null
+        ? _collectionFor(uid, item.languageCode).doc()
+        : _firestore
+            .collection('users')
+            .doc(uid)
+            .collection(item.legacyCollection!)
+            .doc();
     await ref.set(item.toLegacyPhraseFirestore(includeArchivedFlag: true));
     // Non-blocking mirror — legacy write already succeeded.
     unawaited(_dualWriteSet(uid, item, ref.id));
@@ -205,7 +211,8 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
   }
 
   @override
-  Future<void> update(VocabularyItem item) async {
+  Future<void> update(VocabularyItem item,
+      {bool preserveCollection = false}) async {
     final uid = _requireUid();
     final clearGloss = item.gloss == null;
     final clearLemma = item.lemma == null;
@@ -215,10 +222,15 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
       clearLemma: clearLemma,
     );
 
-    final newCollection =
-        FirestorePaths.legacyCollectionName(item.languageCode);
     final oldCollection = item.legacyCollection;
-    final ref = _collectionFor(uid, item.languageCode).doc(item.id);
+    final newCollection = preserveCollection && oldCollection != null
+        ? oldCollection
+        : FirestorePaths.legacyCollectionName(item.languageCode);
+    final ref = _firestore
+        .collection('users')
+        .doc(uid)
+        .collection(newCollection)
+        .doc(item.id);
     final moving = oldCollection != null &&
         oldCollection.isNotEmpty &&
         oldCollection != newCollection;
@@ -245,7 +257,7 @@ class LegacyPhraseVocabularyRepository implements VocabularyRepository {
     unawaited(
       _dualWriteSet(
         uid,
-        item,
+        item.copyWith(legacyCollection: newCollection),
         item.id,
         clearGloss: clearGloss,
         clearLemma: clearLemma,

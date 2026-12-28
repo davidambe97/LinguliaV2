@@ -6,9 +6,11 @@ import 'package:LingoMate/engines/progress/default_progress_engine.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/shared/models/collection.dart';
+import 'package:LingoMate/shared/language/phrase_language_detect.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/repositories/adapters/legacy_phrase_vocabulary_repository.dart';
 import 'package:LingoMate/shared/repositories/vocabulary_repository.dart';
+import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 
 /// Default Vocabulary Engine backed by the legacy phrase repository.
 ///
@@ -84,6 +86,7 @@ class DefaultVocabularyEngine implements VocabularyEngine {
   Future<VocabularyItem> addManual({
     required String surfaceForm,
     required String languageCode,
+    String? phraseLanguageCode,
     String? gloss,
     String? glossLanguage,
     VocabularySource source = VocabularySource.manual,
@@ -95,18 +98,24 @@ class DefaultVocabularyEngine implements VocabularyEngine {
     }
 
     final boundUid = _auth.currentUser?.uid;
+    final collectionCode = languageCode.isEmpty ? 'General' : languageCode;
+    final recorded = practiceLanguageCode(phraseLanguageCode) ??
+        practiceLanguageCode(detectPhraseLanguage(trimmed)) ??
+        practiceLanguageCode(collectionCode) ??
+        'General';
 
     final draft = VocabularyItem(
       id: '',
       surfaceForm: trimmed,
       gloss: gloss?.trim().isEmpty == true ? null : gloss?.trim(),
       glossLanguage: glossLanguage,
-      languageCode: languageCode.isEmpty ? 'General' : languageCode,
+      languageCode: recorded,
+      recordedLanguageCode: recorded,
+      assignedLanguageCode: practiceLanguageCode(recorded),
       source: source,
       createdAt: DateTime.now(),
-      legacyCollection: languageCode == 'General' || languageCode.isEmpty
-          ? 'phrases'
-          : '${languageCode}phrases',
+      legacyCollection:
+          collectionCode == 'General' ? 'phrases' : '${collectionCode}phrases',
     );
 
     final id = await repository.add(draft);
@@ -126,12 +135,13 @@ class DefaultVocabularyEngine implements VocabularyEngine {
   }
 
   @override
-  Future<VocabularyItem> updateItem(VocabularyItem item) async {
+  Future<VocabularyItem> updateItem(VocabularyItem item,
+      {bool preserveCollection = false}) async {
     if (item.id.isEmpty) {
       throw ArgumentError.value(item.id, 'item.id', 'required for update');
     }
     final updated = item.copyWith(updatedAt: DateTime.now());
-    await repository.update(updated);
+    await repository.update(updated, preserveCollection: preserveCollection);
     return updated;
   }
 

@@ -7,12 +7,14 @@ import 'package:LingoMate/engines/vocabulary/default_vocabulary_engine.dart';
 import 'package:LingoMate/engines/vocabulary/vocabulary_engine.dart';
 import 'package:LingoMate/features/home/collection_choices.dart';
 import 'package:LingoMate/features/home/dictionary_membership.dart';
+import 'package:LingoMate/features/home/language_code_picker.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
 import 'package:LingoMate/features/phrase_management/collection_meaning.dart';
 import 'package:LingoMate/features/phrase_management/phrase_speak_button.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
 import 'package:LingoMate/shared/storage/language_collection_store.dart';
+import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 import 'package:LingoMate/shared/widgets/gradient_shell.dart';
 import 'package:LingoMate/shared/widgets/lingulia_surface.dart';
 import 'package:LingoMate/theme/app_theme.dart';
@@ -39,6 +41,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
   Set<String> _removedCodes = const {};
 
   bool _loading = true;
+  bool _assigningLanguage = false;
   String? _error;
   String _languageFilter = _allFilter;
 
@@ -154,6 +157,36 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
       return a.surfaceForm.toLowerCase().compareTo(b.surfaceForm.toLowerCase());
     });
     return items;
+  }
+
+  Future<void> _assignLanguage(VocabularyItem item) async {
+    if (_assigningLanguage) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    setState(() => _assigningLanguage = true);
+    try {
+      final code = await showLanguageCodePicker(
+        context,
+        title: 'Assign phrase language',
+        current: practiceLanguageCode(item.languageCode),
+      );
+      if (code == null ||
+          !mounted ||
+          FirebaseAuth.instance.currentUser?.uid != uid) {
+        return;
+      }
+      await _vocabulary.updateItem(item.copyWith(languageCode: code),
+          preserveCollection: true);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Could not assign the phrase language.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _assigningLanguage = false);
+    }
   }
 
   List<String> get _phraseLanguageCodes => !_signedIn
@@ -363,6 +396,16 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
                                             language: languageDisplayName(
                                               items[i].languageCode,
                                             ),
+                                            onAssignLanguage:
+                                                practiceLanguageCode(items[i]
+                                                                    .recordedLanguageCode ??
+                                                                items[i]
+                                                                    .languageCode) ==
+                                                            null &&
+                                                        !_assigningLanguage
+                                                    ? () => _assignLanguage(
+                                                        items[i])
+                                                    : null,
                                             meaning: _meaning(items[i]),
                                             meaningMuted: items[i]
                                                     .gloss
@@ -466,6 +509,7 @@ class _DictionaryTableRow extends StatelessWidget {
     required this.meaningMuted,
     required this.muted,
     required this.shaded,
+    this.onAssignLanguage,
   });
 
   final VocabularyItem item;
@@ -474,6 +518,7 @@ class _DictionaryTableRow extends StatelessWidget {
   final bool meaningMuted;
   final Color muted;
   final bool shaded;
+  final VoidCallback? onAssignLanguage;
 
   @override
   Widget build(BuildContext context) {
@@ -501,23 +546,32 @@ class _DictionaryTableRow extends StatelessWidget {
         ),
         language: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              child: Text(
-                language,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w600,
+          child: onAssignLanguage != null
+              ? TextButton(
+                  onPressed: onAssignLanguage,
+                  style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6)),
+                  child: const Text('Assign language',
+                      style: TextStyle(fontSize: 12)),
+                )
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    child: Text(
+                      language,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
         ),
         meaning: Text(
           meaning,

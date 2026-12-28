@@ -309,6 +309,7 @@ class _Vocabulary implements VocabularyEngine {
   Future<VocabularyItem> addManual({
     required String surfaceForm,
     required String languageCode,
+    String? phraseLanguageCode,
     String? gloss,
     String? glossLanguage,
     VocabularySource source = VocabularySource.manual,

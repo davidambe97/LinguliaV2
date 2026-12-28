@@ -48,10 +48,17 @@ const Map<String, String> kSpeechLocales = {
 String languageDisplayName(String code) {
   final trimmed = code.trim();
   if (trimmed.isEmpty) return 'General';
-  final normalized = trimmed.toUpperCase();
-  return kLanguageDisplayNames[normalized] ??
-      isoLanguageNames[normalized] ??
-      trimmed;
+  final normalized = trimmed.toUpperCase().replaceAll('_', '-');
+  final exact =
+      kLanguageDisplayNames[normalized] ?? isoLanguageNames[normalized];
+  if (exact != null) return exact;
+  final separator = normalized.indexOf('-');
+  if (separator > 0) {
+    final base = normalized.substring(0, separator);
+    final name = kLanguageDisplayNames[base] ?? isoLanguageNames[base];
+    if (name != null) return '$name (${normalized.substring(separator + 1)})';
+  }
+  return trimmed;
 }
 
 /// Use the phrase's saved language (already inferred by the legacy adapter

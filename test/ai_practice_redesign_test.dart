@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:LingoMate/engines/ai_practice/ai_practice_engine.dart';
+import 'package:LingoMate/engines/ai_practice/default_ai_practice_engine.dart';
 import 'package:LingoMate/engines/ai_practice/mock_practice_provider.dart';
 import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/engines/progress/progress_engine.dart';
@@ -124,6 +126,38 @@ class _Progress implements ProgressEngine {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _CallableResult<T> extends Fake implements HttpsCallableResult<T> {
+  _CallableResult(this.data);
+  @override
+  final T data;
+}
+
+class _Functions extends Fake implements FirebaseFunctions {
+  String? name;
+  final callable = _Callable();
+  Map<Object?, Object?>? get payload => callable.payload;
+
+  @override
+  HttpsCallable httpsCallable(String name, {HttpsCallableOptions? options}) {
+    this.name = name;
+    return callable;
+  }
+}
+
+class _Callable extends Fake implements HttpsCallable {
+  Map<Object?, Object?>? payload;
+
+  @override
+  Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async {
+    payload = Map<Object?, Object?>.from(parameters as Map);
+    return _CallableResult({
+      ..._exercise().toJson(),
+      'mainLanguage': payload!['mainLanguage'],
+      'practiceLanguage': payload!['practiceLanguage'],
+    } as T);
+  }
+}
+
 class _Practice implements AiPracticeEngine {
   PracticeSessionState? state;
   List<PracticeExercise> saved = [];
@@ -132,6 +166,8 @@ class _Practice implements AiPracticeEngine {
   bool failNextSave = false;
   bool? expanded;
   String? prompt;
+  String? practiceLanguage;
+  List<PracticeSessionState> otherSessions = [];
   List<VocabularyItem> generatedItems = [];
   final request = Completer<PracticeExercise>();
 
@@ -140,6 +176,7 @@ class _Practice implements AiPracticeEngine {
     required String userId,
     required List<VocabularyItem> items,
     String? promptHint,
+    String? practiceLanguage,
     bool forceRefresh = false,
     bool expansionEnabled = true,
   }) {
@@ -147,6 +184,7 @@ class _Practice implements AiPracticeEngine {
     expanded = expansionEnabled;
     generatedItems = items;
     prompt = promptHint;
+    this.practiceLanguage = practiceLanguage;
     return request.future;
   }
 
@@ -159,7 +197,17 @@ class _Practice implements AiPracticeEngine {
   }
 
   @override
-  Future<PracticeSessionState?> loadUnfinishedSession() async => state;
+  Future<PracticeSessionState?> loadUnfinishedSession(
+      {String? sessionId}) async {
+    final states = await loadUnfinishedSessions();
+    return sessionId == null
+        ? states.firstOrNull
+        : states.where((item) => item.sessionId == sessionId).firstOrNull;
+  }
+
+  @override
+  Future<List<PracticeSessionState>> loadUnfinishedSessions() async =>
+      [if (state case final active?) active, ...otherSessions];
 
   @override
   Future<List<PracticeExercise>> loadSavedExercises() async => saved;
@@ -171,6 +219,12 @@ class _Practice implements AiPracticeEngine {
       throw StateError('Test storage failure');
     }
     sessionWrites++;
+    otherSessions = [
+      if (this.state case final previous?
+          when previous.sessionId != state.sessionId)
+        previous,
+      ...otherSessions.where((item) => item.sessionId != state.sessionId),
+    ];
     this.state = state;
   }
 
@@ -184,6 +238,9 @@ PracticeExercise _exercise() => const MockPracticeProvider().generate(
       provider: 'test',
     );
 
+Finder _sheetText(String text) =>
+    find.descendant(of: find.byType(BottomSheet), matching: find.text(text));
+
 Future<void> _pumpHome(WidgetTester tester, _Practice practice,
     {_Vocabulary? vocab, ThemeData? theme}) async {
   tester.view.devicePixelRatio = 1;
@@ -191,6 +248,7 @@ Future<void> _pumpHome(WidgetTester tester, _Practice practice,
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
   await tester.pumpWidget(MaterialApp(
+    debugShowCheckedModeBanner: false,
     theme: theme ?? LinguliaThemes.cosmicLight,
     home: AiPracticeHome(
       practiceEngine: practice,
@@ -245,6 +303,80 @@ void main() {
     expect(catalogue['ES'], hasLength(9));
     expect(catalogue['IT'], isEmpty);
     expect(catalogue[allPracticeWords], hasLength(10));
+  });
+
+  test('assigned phrase language stays independent of its collection',
+      () async {
+    final old = VocabularyItem.fromLegacyPhrase(
+        'old',
+        {
+          'phrase': 'Bonjour',
+          'language': 'EN',
+        },
+        languageCode: 'EN',
+        legacyCollection: 'ENphrases');
+    final assigned = VocabularyItem.fromLegacyPhrase(
+        'new',
+        {
+          'phrase': 'Bonjour',
+          'language': 'EN',
+          'phraseLanguageCode': 'FR',
+        },
+        languageCode: 'EN',
+        legacyCollection: 'ENphrases');
+    final catalog = PracticeCatalogue(await loadPracticeCollections(
+      _Vocabulary(general: [], collections: {
+        'EN': [old, assigned]
+      }),
+    ));
+    expect(old.languageCode, 'FR');
+    expect(practiceWordLanguage(old), isNull);
+    expect(assigned.legacyCollection, 'ENphrases');
+    expect(practiceWordLanguage(assigned), 'FR');
+    // The test catalogue only reads persisted paths.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('languageList', ['EN']);
+    final withEnglishCollection =
+        PracticeCatalogue(await loadPracticeCollections(
+      _Vocabulary(general: [], collections: {
+        'EN': [old, assigned]
+      }),
+    ));
+    expect(catalog.languages, isEmpty);
+    expect(withEnglishCollection.languages, ['FR']);
+    expect(withEnglishCollection.collectionsFor('FR')['EN'], [assigned]);
+  });
+
+  test('the callable receives both language codes, never a mixed word list',
+      () async {
+    final functions = _Functions();
+    final engine = DefaultAiPracticeEngine(
+      functions: functions,
+      getMainLanguage: (_) async => 'fr',
+      vocabularyEngine: _Vocabulary(),
+      progressEngine: _Progress(),
+    );
+    await expectLater(
+      engine.generateForItems(
+        userId: 'practice-test',
+        items: [_words.first, _words.last],
+        practiceLanguage: 'ES',
+      ),
+      throwsStateError,
+    );
+    expect(functions.payload, isNull);
+    final result = await engine.generateForItems(
+      userId: 'practice-test',
+      items: [_words.first],
+      practiceLanguage: 'ES',
+      promptHint: 'Shopping',
+    );
+    expect(functions.name, 'generateMultilingualPractice');
+    expect(functions.payload, containsPair('vocabularyIds', ['1']));
+    expect(functions.payload, containsPair('mainLanguage', 'FR'));
+    expect(functions.payload, containsPair('practiceLanguage', 'ES'));
+    expect(result.mainLanguage, 'FR');
+    expect(result.practiceLanguage, 'ES');
   });
 
   test('automatic vocabulary retains choices and prioritises learning data',
@@ -316,7 +448,8 @@ void main() {
       'empty practice has a Dictionary entry point and saved empty state',
       (tester) async {
     await _pumpHome(tester, _Practice(), vocab: _Vocabulary(general: []));
-    expect(find.text('Let’s build your vocabulary'), findsOneWidget);
+    expect(
+        find.text('Add some vocabulary to start practising.'), findsOneWidget);
     expect(find.text('Add words'), findsOneWidget);
     expect(
       tester
@@ -373,16 +506,15 @@ void main() {
     expect(find.text('8 of 8 selected'), findsOneWidget);
     await tester.tap(find.text('Collection'));
     await tester.pumpAndSettle();
-    expect(find.text('9 words'), findsOneWidget);
-    await tester.tap(find.text('Spanish'));
+    expect(_sheetText('9 words'), findsNWidgets(3));
+    await tester.tap(_sheetText('Spanish'));
     await tester.pumpAndSettle();
     expect(find.text('8 of 8 selected'), findsOneWidget);
     await tester.tap(find.text('Collection'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Italian'));
-    await tester.pumpAndSettle();
-    expect(find.text('No words in this collection yet.'), findsOneWidget);
-    expect(find.text('Choose another collection'), findsOneWidget);
+    expect(find.text('Italian'), findsNothing);
+    expect(find.text('French'), findsNothing);
+    expect(find.text('General'), findsOneWidget);
   });
 
   testWidgets(
@@ -443,6 +575,9 @@ void main() {
     expect(find.text('Creating your practice…'), findsOneWidget);
     expect(practice.generations, 1);
     expect(practice.generatedItems, hasLength(8));
+    expect(practice.generatedItems.every((item) => item.languageCode == 'ES'),
+        isTrue);
+    expect(practice.practiceLanguage, 'ES');
     expect(practice.expanded, isFalse);
     expect(practice.prompt, 'Shopping');
     practice.request.complete(_exercise());
@@ -453,5 +588,126 @@ void main() {
     expect(practice.saved, hasLength(1));
     expect(practice.sessionWrites, 1);
     expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets(
+      'switching scopes collections and words and keeps resume independent',
+      (tester) async {
+    final vocab = _Vocabulary();
+    final exercise = _exercise();
+    final practice = _Practice()
+      ..state = PracticeSessionState(exercise: exercise);
+    await _pumpHome(tester, practice);
+    expect(find.text('Spanish practice'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Language')).dy,
+        lessThan(tester.getTopLeft(find.text('Collection')).dy));
+    await tester.tap(find.text('Collection'));
+    await tester.pumpAndSettle();
+    await tester.tap(_sheetText('Spanish'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Edit'));
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'alquiler');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('alquiler', findRichText: true).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use 1 word'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Scenario'));
+    await tester.tap(find.text('Scenario'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shopping'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Language'));
+    final initialReads = vocab.reads.toList();
+    await tester.tap(find.text('Language'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a language'), findsOneWidget);
+    expect(find.text('9 words'), findsOneWidget);
+    expect(find.text('1 word'), findsOneWidget);
+    expect(find.text('Italian'), findsNothing);
+    await tester.tap(_sheetText('French'));
+    await tester.pumpAndSettle();
+    expect(find.text('All dictionary words'), findsOneWidget);
+    expect(find.text('Shopping'), findsOneWidget);
+    expect(find.text('école'), findsOneWidget);
+    expect(find.text('alquiler'), findsNothing);
+    expect(find.text('Spanish practice'), findsOneWidget);
+    expect(vocab.reads, initialReads);
+    expect(practice.generations, 0);
+    expect(practice.sessionWrites, 0);
+    expect(
+        (await SharedPreferences.getInstance())
+            .getString('ai_practice_language.practice-test'),
+        'FR');
+    await tester.tap(find.text('Language'));
+    await tester.pumpAndSettle();
+    await tester.tap(_sheetText('Spanish'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 8 selected'), findsOneWidget);
+    expect(find.text('alquiler'), findsOneWidget);
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  testWidgets('preferred then last practice language win only when eligible',
+      (tester) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('preferred_learning_language.practice-test', 'FR');
+    await prefs.setString('ai_practice_language.practice-test', 'IT');
+    await _pumpHome(tester, _Practice());
+    expect(find.text('école'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await prefs.setString('ai_practice_language.practice-test', 'ES');
+    await _pumpHome(tester, _Practice());
+    expect(find.text('8 of 8 selected'), findsOneWidget);
+    expect(find.text('école'), findsNothing);
+  });
+
+  testWidgets(
+      'one known language hides the selector and unassigned words stay out',
+      (tester) async {
+    final legacy =
+        VocabularyItem.fromLegacyPhrase('legacy', {'phrase': 'Hola'});
+    await _pumpHome(tester, _Practice(),
+        vocab: _Vocabulary(general: [legacy, _words.last]));
+    expect(find.text('Language'), findsNothing);
+    expect(find.text('école'), findsOneWidget);
+    expect(find.text('Hola'), findsNothing);
+    expect(find.text('Assign missing languages in Dictionary'), findsOneWidget);
+  });
+
+  testWidgets(
+      'legacy unknown resumes without guessing; older sessions are saved',
+      (tester) async {
+    final legacy = const MockPracticeProvider().generate(vocabulary: const [
+      VocabularyItem(id: 'legacy', surfaceForm: 'hola'),
+    ]);
+    final older = PracticeExercise.fromJson({
+      ..._exercise().toJson(),
+      'sessionId': 'older',
+    });
+    final practice = _Practice()
+      ..state = PracticeSessionState(exercise: legacy)
+      ..otherSessions = [PracticeSessionState(exercise: older)];
+    await _pumpHome(tester, practice);
+    expect(find.text('Continue practice'), findsOneWidget);
+    await tester.tap(find.text('Saved practice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Resume'), findsNWidgets(2));
+    final spanishCard = find
+        .ancestor(of: find.text('Shopping'), matching: find.byType(Padding))
+        .first;
+    await tester.ensureVisible(
+        find.descendant(of: spanishCard, matching: find.text('Resume')));
+    await tester
+        .tap(find.descendant(of: spanishCard, matching: find.text('Resume')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(practice.generations, 0);
   });
 }

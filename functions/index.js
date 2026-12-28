@@ -10,6 +10,10 @@ const {
   validateVocabularyFirstExercise,
   llmUserPayload,
   LLM_SYSTEM_PROMPT,
+  MULTILINGUAL_PROMPT,
+  practiceLanguageCode,
+  practiceGloss,
+  cacheKeyFor,
   mintIntroducedId,
   isDuplicateCandidate,
 } = require("./practice_engine");
@@ -141,17 +145,37 @@ exports.syncStorePurchases = onCall(async (request) => {
  * Auth required. Validates vocabulary ownership. Never writes vocabulary
  * translations. Uses the server-side AI_API_KEY secret.
  */
-exports.generatePractice = onCall({
+const practiceOptions = {
   secrets: [aiApiKey],
   timeoutSeconds: 60,
   memory: "256MiB",
-}, async (request) => {
+};
+exports.generatePractice = onCall(practiceOptions, (request) =>
+  generatePractice(request, false));
+exports.generateMultilingualPractice = onCall(practiceOptions, (request) =>
+  generatePractice(request, true));
+
+/**
+ * @param {object} request
+ * @param {boolean} multilingual
+ * @return {Promise<object>}
+ */
+async function generatePractice(request, multilingual) {
   if (!request.auth || !request.auth.uid) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
 
   const uid = request.auth.uid;
   const data = request.data || {};
+  const languages = multilingual ? {
+    mainLanguage: practiceLanguageCode(data.mainLanguage),
+    practiceLanguage: practiceLanguageCode(data.practiceLanguage),
+  } : null;
+  if (languages && (!languages.mainLanguage || !languages.practiceLanguage)) {
+    throw new HttpsError(
+        "invalid-argument", "Choose a main language and a practice language.",
+    );
+  }
 
   if (Array.isArray(data.vocabularyIds) &&
       data.vocabularyIds.length > MAX_RAW_VOCAB_IDS) {
@@ -190,12 +214,26 @@ exports.generatePractice = onCall({
 
   // Throttle before expensive work.
   await enforceRateLimit(uid);
-  const owned = await loadOwnedVocabulary(uid, vocabularyIds);
+  let owned = await loadOwnedVocabulary(uid, vocabularyIds);
   if (owned.length !== vocabularyIds.length) {
     throw new HttpsError(
         "permission-denied",
         "One or more vocabulary items are not owned by this user.",
     );
+  }
+  if (languages) {
+    const {mainLanguage, practiceLanguage} = languages;
+    if (owned.some((item) => item.recordedLanguageCode !== practiceLanguage)) {
+      throw new HttpsError(
+          "invalid-argument",
+          "All selected words must be saved in the selected practice language.",
+      );
+    }
+    owned = owned.map((item) => ({
+      ...item,
+      languageCode: practiceLanguage,
+      gloss: practiceGloss(item, mainLanguage),
+    }));
   }
 
   const credits = aiCredits(admin.firestore(), uid);
@@ -210,15 +248,26 @@ exports.generatePractice = onCall({
     averageMastery: averageMastery(masteryRows),
     practiced,
   });
-  const dictionary = await loadAllOwnedVocabulary(uid);
-  const introduced = plan.expansionEnabled ?
+  let dictionary = !languages || plan.newCount > 0 ?
+    await loadAllOwnedVocabulary(uid) : owned;
+  let introduced = plan.expansionEnabled ?
     await loadIntroducedVocabulary(uid) :
     [];
+  if (languages) {
+    const inPracticeLanguage = (item) =>
+      item.recordedLanguageCode === languages.practiceLanguage;
+    dictionary = dictionary.filter(inPracticeLanguage).map((item) => ({
+      ...item,
+      gloss: practiceGloss(item, languages.mainLanguage),
+    }));
+    introduced = introduced.filter((item) =>
+      practiceLanguageCode(item.languageCode) === languages.practiceLanguage);
+  }
 
   // Never mutate vocabulary docs — read-only ownership check above.
   const providerMode = apiKey.startsWith("sk-ant") ? "anthropic" : "openai";
   const cacheKey = cacheKeyFor(
-      owned, promptHint, providerMode, plan.expansionEnabled, plus,
+      owned, promptHint, providerMode, plan.expansionEnabled, plus, languages,
   );
 
   const cached = !forceRefresh && await readCache(uid, cacheKey);
@@ -237,6 +286,7 @@ exports.generatePractice = onCall({
       dictionary,
       introduced,
       plus,
+      languages,
     });
 
     const attempt = withFreshSessionId(exercise);
@@ -261,7 +311,7 @@ exports.generatePractice = onCall({
     }
     throw err;
   }
-});
+}
 
 /**
  * @param {unknown} value
@@ -279,40 +329,6 @@ function normalizeIdList(value) {
     out.push(id);
   }
   return out;
-}
-
-/**
- * @param {object[]} owned
- * @param {string} promptHint
- * @param {string} providerMode
- * @param {boolean} expansionEnabled
- * @param {boolean} plus
- * @return {string}
- */
-function cacheKeyFor(
-    owned, promptHint, providerMode, expansionEnabled, plus,
-) {
-  const parts = owned
-      .map((v) => [
-        v.id,
-        String(v.surfaceForm || ""),
-        String(v.gloss || ""),
-        String(v.languageCode || ""),
-      ].join("\u001f"))
-      .sort();
-  const material = [
-    "vocab-first-v1",
-    providerMode,
-    promptHint,
-    expansionEnabled ? "expand" : "saved",
-    plus ? "plus" : "free",
-    ...parts,
-  ].join("\u001e");
-  return crypto
-      .createHash("sha256")
-      .update(material)
-      .digest("hex")
-      .slice(0, 32);
 }
 
 /**
@@ -375,6 +391,7 @@ async function loadOwnedVocabulary(uid, vocabularyIds) {
           surfaceForm: surface,
           gloss: d.translation != null ? String(d.translation) : null,
           languageCode: String(d.language || "General"),
+          ...readPracticeMetadata(d, "General"),
         });
         continue;
       }
@@ -398,6 +415,7 @@ async function loadOwnedVocabulary(uid, vocabularyIds) {
         surfaceForm: surface,
         gloss: d.translation != null ? String(d.translation) : null,
         languageCode: String(d.language || code),
+        ...readPracticeMetadata(d, code),
       };
       break;
     }
@@ -411,13 +429,14 @@ async function loadOwnedVocabulary(uid, vocabularyIds) {
     if (proposed.exists) {
       const d = proposed.data() || {};
       const surface = String(d.surfaceForm || d.phrase || "").trim();
-      if (surface) {
+      if (surface && d.archived !== true) {
         owned.push({
           id,
           surfaceForm: surface,
           gloss: d.gloss != null ? String(d.gloss) :
             (d.translation != null ? String(d.translation) : null),
           languageCode: String(d.languageCode || d.language || "General"),
+          ...readPracticeMetadata(d, "General", true),
         });
       }
     }
@@ -444,6 +463,7 @@ async function loadAllOwnedVocabulary(uid) {
       gloss: data.gloss != null ? String(data.gloss) :
         (data.translation != null ? String(data.translation) : null),
       languageCode: String(data.languageCode || data.language || languageCode),
+      ...readPracticeMetadata(data, languageCode),
     });
   };
 
@@ -461,6 +481,23 @@ async function loadAllOwnedVocabulary(uid) {
   const proposed = await userRef.collection("vocabulary").get();
   proposed.forEach((doc) => pushDoc(doc.id, doc.data() || {}, "General"));
   return items;
+}
+
+/**
+ * @param {object} data
+ * @param {string} collectionCode
+ * @param {boolean} proposed
+ * @return {object}
+ */
+function readPracticeMetadata(data, collectionCode, proposed = false) {
+  const codes = proposed ?
+    [data.languageCode, data.language] : [data.language, data.languageCode];
+  return {
+    recordedLanguageCode: [data.phraseLanguageCode, ...codes, collectionCode]
+        .map(practiceLanguageCode).find(Boolean) || null,
+    glossLanguage: data.glossLanguage,
+    translatedMeanings: data.translatedMeanings,
+  };
 }
 
 /**
@@ -620,6 +657,7 @@ function stripSessionForCache(exercise) {
 async function generateVocabularyFirstExercise(input) {
   const provider = input.apiKey.startsWith("sk-ant") ? "anthropic" : "openai";
   const context = {
+    ...input.languages,
     selected: input.owned,
     introduced: input.introduced,
     plus: input.plus,
@@ -636,6 +674,7 @@ async function generateVocabularyFirstExercise(input) {
           input.plan,
           input.dictionary,
           input.introduced,
+          input.languages,
       );
       generated.provider = provider;
       generated.scenario = input.promptHint || generated.scenario || null;
@@ -644,6 +683,7 @@ async function generateVocabularyFirstExercise(input) {
           input.dictionary,
           input.introduced,
           input.plan,
+          input.languages && input.languages.practiceLanguage,
       );
       generated.teaching = remapTeaching(
           generated.teaching, generated.introduced,
@@ -669,6 +709,7 @@ async function generateVocabularyFirstExercise(input) {
       lastError && lastError.message,
   );
   const fallback = buildVocabularyFirstExercise({
+    ...input.languages,
     selected: input.owned,
     dictionary: input.dictionary,
     introduced: input.introduced,
@@ -685,22 +726,28 @@ async function generateVocabularyFirstExercise(input) {
  * @param {object[]} dictionary
  * @param {object[]} introduced
  * @param {object} plan
+ * @param {?string} language
  * @return {object[]}
  */
-function sanitizeIntroduced(candidates, dictionary, introduced, plan) {
+function sanitizeIntroduced(
+    candidates, dictionary, introduced, plan, language,
+) {
   if (!plan.expansionEnabled) return [];
   const out = [];
   for (const candidate of candidates || []) {
     if (out.length >= plan.newCount) break;
     if (!candidate || !candidate.surfaceForm) continue;
+    if (language && practiceLanguageCode(candidate.languageCode) !== language) {
+      continue;
+    }
     if (isDuplicateCandidate(dictionary, [...introduced, ...out], candidate)) {
       continue;
     }
     out.push({
-      id: mintIntroducedId(candidate.surfaceForm),
+      id: mintIntroducedId(candidate.surfaceForm, language),
       surfaceForm: String(candidate.surfaceForm).trim(),
       gloss: candidate.gloss ? String(candidate.gloss).trim() : null,
-      languageCode: candidate.languageCode || "General",
+      languageCode: language || candidate.languageCode || "General",
       example: candidate.example ? String(candidate.example).trim() : "",
       relatedVocabularyIds: candidate.relatedVocabularyIds || [],
     });
@@ -757,22 +804,25 @@ function remapIntroducedQuestions(questions, introduced) {
  * @param {object} plan
  * @param {object[]} dictionary
  * @param {object[]} introduced
+ * @param {?object} languages
  */
 async function generateWithLlm(
-    apiKey, vocab, promptHint, plan, dictionary, introduced,
+    apiKey, vocab, promptHint, plan, dictionary, introduced, languages,
 ) {
   const userPayload = llmUserPayload(
-      vocab, promptHint, plan, dictionary, introduced,
+      vocab, promptHint, plan, dictionary, introduced, languages,
   );
   userPayload.schema = {
     sentences: [{index: 0, text: "string", linkedVocabularyIds: ["id"]}],
     questions: [{
       id: "q1",
       vocabularyId: "id",
-      type: "choose_meaning|choose_entry|produce_entry|type_meaning",
+      type: languages ? "choose_entry|produce_entry" :
+        "choose_meaning|choose_entry|produce_entry|type_meaning",
       prompt: "string",
       options: ["..."],
-      correctAnswer: "saved surface form or gloss",
+      correctAnswer: languages ? "practice-language surface form" :
+        "saved surface form or gloss",
     }],
     teaching: [{
       vocabularyId: "intro_id",
@@ -785,7 +835,7 @@ async function generateWithLlm(
       surfaceForm: "new entry",
       gloss: "translation",
       example: "example",
-      languageCode: "ES",
+      languageCode: languages ? languages.practiceLanguage : "language code",
     }],
     corrections: [{
       vocabularyId: "saved id",
@@ -796,10 +846,11 @@ async function generateWithLlm(
   };
 
   let raw;
+  const system = languages ? MULTILINGUAL_PROMPT : LLM_SYSTEM_PROMPT;
   if (apiKey.startsWith("sk-ant")) {
-    raw = await callAnthropic(apiKey, LLM_SYSTEM_PROMPT, userPayload);
+    raw = await callAnthropic(apiKey, system, userPayload);
   } else {
-    raw = await callOpenAi(apiKey, LLM_SYSTEM_PROMPT, userPayload);
+    raw = await callOpenAi(apiKey, system, userPayload);
   }
 
   const parsed = extractJson(raw);

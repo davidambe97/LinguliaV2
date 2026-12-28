@@ -11,6 +11,7 @@ import 'package:LingoMate/features/phrase_management/phrase_speech.dart';
 import 'package:LingoMate/features/phrase_management/save_phrase_dialog.dart';
 import 'package:LingoMate/features/shell/home_navigation.dart';
 import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 import 'package:LingoMate/theme/app_theme.dart';
 
 /// Active AI Practice session — linked sentences + answer flow.
@@ -94,18 +95,21 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
   }
 
   Future<void> _addIntroduced(PracticeIntroducedItem item) async {
+    final mainLanguage = _state.exercise.mainLanguage?.toLowerCase();
     final saved = await savePhraseToCollection(
       context,
       vocabulary: () => _vocabulary,
       phrase: item.surfaceForm,
-      previewMeaning: item.gloss == null
+      sourceLanguage: practiceLanguageCode(item.languageCode)?.toLowerCase(),
+      previewMeaning: item.gloss == null || mainLanguage == null
           ? null
-          : (text: item.gloss!, language: 'en'),
+          : (text: item.gloss!, language: mainLanguage),
       source: VocabularySource.aiPractice,
     );
     if (!mounted || saved == null) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Added “${item.surfaceForm}” to your dictionary.')),
+      SnackBar(
+          content: Text('Added “${item.surfaceForm}” to your dictionary.')),
     );
   }
 
@@ -115,6 +119,7 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
       if (existing == null) return;
       await _vocabulary.updateItem(
         existing.copyWith(surfaceForm: correction.suggestion),
+        preserveCollection: true,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -123,7 +128,8 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update that dictionary entry.')),
+        const SnackBar(
+            content: Text('Could not update that dictionary entry.')),
       );
     }
   }
@@ -286,7 +292,7 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
                 : () async {
                     setState(() => _busy = true);
                     final navigator = Navigator.of(context);
-                    await _engine.discardSession();
+                    await _engine.discardSession(sessionId: _state.sessionId);
                     if (!mounted) return;
                     if (navigator.canPop()) {
                       navigator.pop();
@@ -347,89 +353,89 @@ class _AiPracticeSessionScreenState extends State<AiPracticeSessionScreen> {
               child: const Text('I understand — practise this'),
             ),
           ] else ...[
-          if (sentence != null)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
-              padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
-                border:
-                    Border.all(color: scheme.primary.withValues(alpha: 0.5)),
-              ),
-              child: Text(
-                sentence.text,
-                style: Theme.of(context).textTheme.bodyLarge,
-              ),
-            ),
-          const SizedBox(height: LinguliaTokens.spaceLg),
-          if (question != null) ...[
-            Text(
-              question.prompt,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: LinguliaTokens.spaceMd),
-            if (question.type == PracticeQuestionType.multipleChoice)
-              ...question.options.map((option) {
-                final selected = _selectedOption == option;
-                return Padding(
-                  padding:
-                      const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
-                  child: OutlinedButton(
-                    onPressed: _lastResult != null || _busy
-                        ? null
-                        : () => setState(() => _selectedOption = option),
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: selected
-                          ? scheme.primary.withValues(alpha: 0.15)
-                          : null,
-                      alignment: Alignment.centerLeft,
-                      padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
-                    ),
-                    child: Text(option),
-                  ),
-                );
-              })
-            else
-              TextField(
-                controller: _typedController,
-                enabled: _lastResult == null && !_busy,
-                decoration: const InputDecoration(
-                  labelText: 'Your answer',
-                  border: OutlineInputBorder(),
+            if (sentence != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
+                padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(LinguliaTokens.radiusMd),
+                  border:
+                      Border.all(color: scheme.primary.withValues(alpha: 0.5)),
                 ),
-                onSubmitted: (_) => _check(),
-              ),
-            const SizedBox(height: LinguliaTokens.spaceMd),
-            if (_lastResult != null)
-              Text(
-                _lastResult!.correct
-                    ? 'Correct!'
-                    : 'Not quite. Correct answer: ${question.correctAnswer}',
-                style: TextStyle(
-                  color: _lastResult!.correct
-                      ? Colors.green.shade400
-                      : scheme.error,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            const SizedBox(height: LinguliaTokens.spaceMd),
-            if (_lastResult == null)
-              FilledButton(
-                onPressed: _busy ? null : _check,
-                child: const Text('Check'),
-              )
-            else
-              FilledButton(
-                onPressed: _busy ? null : _next,
                 child: Text(
-                  _state.currentIndex >= exercise.questions.length - 1
-                      ? 'Finish'
-                      : 'Next',
+                  sentence.text,
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
-          ],
+            const SizedBox(height: LinguliaTokens.spaceLg),
+            if (question != null) ...[
+              Text(
+                question.prompt,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: LinguliaTokens.spaceMd),
+              if (question.type == PracticeQuestionType.multipleChoice)
+                ...question.options.map((option) {
+                  final selected = _selectedOption == option;
+                  return Padding(
+                    padding:
+                        const EdgeInsets.only(bottom: LinguliaTokens.spaceSm),
+                    child: OutlinedButton(
+                      onPressed: _lastResult != null || _busy
+                          ? null
+                          : () => setState(() => _selectedOption = option),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: selected
+                            ? scheme.primary.withValues(alpha: 0.15)
+                            : null,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.all(LinguliaTokens.spaceMd),
+                      ),
+                      child: Text(option),
+                    ),
+                  );
+                })
+              else
+                TextField(
+                  controller: _typedController,
+                  enabled: _lastResult == null && !_busy,
+                  decoration: const InputDecoration(
+                    labelText: 'Your answer',
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => _check(),
+                ),
+              const SizedBox(height: LinguliaTokens.spaceMd),
+              if (_lastResult != null)
+                Text(
+                  _lastResult!.correct
+                      ? 'Correct!'
+                      : 'Not quite. Correct answer: ${question.correctAnswer}',
+                  style: TextStyle(
+                    color: _lastResult!.correct
+                        ? Colors.green.shade400
+                        : scheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              const SizedBox(height: LinguliaTokens.spaceMd),
+              if (_lastResult == null)
+                FilledButton(
+                  onPressed: _busy ? null : _check,
+                  child: const Text('Check'),
+                )
+              else
+                FilledButton(
+                  onPressed: _busy ? null : _next,
+                  child: Text(
+                    _state.currentIndex >= exercise.questions.length - 1
+                        ? 'Finish'
+                        : 'Next',
+                  ),
+                ),
+            ],
           ],
           const SizedBox(height: LinguliaTokens.spaceLg),
           Text(

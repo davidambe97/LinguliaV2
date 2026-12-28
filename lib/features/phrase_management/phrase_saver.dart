@@ -119,6 +119,7 @@ class PhraseSaver {
     await _vocabulary.addManual(
       surfaceForm: text,
       languageCode: code,
+      phraseLanguageCode: sourceLanguage,
       gloss: meaning,
       glossLanguage: glossLanguage,
       source: source,

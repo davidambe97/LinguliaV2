@@ -26,7 +26,7 @@ abstract class VocabularyRepository {
   /// Creates a new item; returns the generated document id.
   Future<String> add(VocabularyItem item);
 
-  Future<void> update(VocabularyItem item);
+  Future<void> update(VocabularyItem item, {bool preserveCollection = false});
 
   /// Soft-archive (sets `archived: true`). Prefer over hard delete when possible.
   Future<void> archive(String id, {String languageCode = 'General'});

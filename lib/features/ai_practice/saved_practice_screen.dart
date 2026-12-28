@@ -4,32 +4,40 @@ import 'package:LingoMate/engines/ai_practice/practice_models.dart';
 import 'package:LingoMate/features/ai_practice/ai_practice_scaffold.dart';
 import 'package:LingoMate/features/ai_practice/practice_chrome.dart';
 import 'package:LingoMate/features/home/language_labels.dart';
-import 'package:LingoMate/shared/models/vocabulary_item.dart';
+import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 
-String practiceLanguage(PracticeExercise exercise) {
-  final names = {
+String? practiceLanguage(PracticeExercise exercise) {
+  final code = practiceLanguageCode(exercise.practiceLanguage);
+  if (code != null) return languageDisplayName(code);
+  final codes = {
     for (final item in exercise.vocabulary)
-      languageDisplayName(VocabularyItem.resolveLegacyLanguage(
-        storedLanguageCode: item.languageCode,
-        phrase: item.surfaceForm,
-      )),
+      practiceLanguageCode(item.languageCode),
   };
-  if (names.isEmpty || (names.length == 1 && names.first == 'General')) {
-    return 'General';
-  }
-  return names.length == 1 ? names.single : 'Mixed languages';
+  return codes.length == 1 && codes.single != null
+      ? languageDisplayName(codes.single!)
+      : null;
 }
 
 class PracticeLibrary {
   const PracticeLibrary({
-    this.unfinished,
+    this.unfinished = const [],
     this.saved = const [],
     this.completedIds = const {},
   });
 
-  final PracticeSessionState? unfinished;
+  final List<PracticeSessionState> unfinished;
   final List<PracticeExercise> saved;
   final Set<String> completedIds;
+
+  PracticeSessionState? get latest => unfinished.firstOrNull;
+
+  List<PracticeExercise> get exercises => {
+        for (final session in unfinished) session.sessionId: session.exercise,
+        for (final exercise in saved)
+          if (!unfinished
+              .any((session) => session.sessionId == exercise.sessionId))
+            exercise.sessionId: exercise,
+      }.values.toList();
 }
 
 class SavedPracticeScreen extends StatefulWidget {
@@ -66,16 +74,20 @@ class _SavedPracticeScreenState extends State<SavedPracticeScreen> {
     final theme = Theme.of(context);
     final muted = practiceMuted(context);
     final ink = practiceInk(context);
+    final exercises = _library.exercises;
+    final unfinishedById = {
+      for (final session in _library.unfinished) session.sessionId: session,
+    };
     return AiPracticeScaffold(
       appBar: practiceAppBar(context, 'Saved practice'),
       body: SafeArea(
         child: PracticeWidth(
           child: ListView.separated(
             padding: const EdgeInsets.all(practicePadding),
-            itemCount: _library.saved.isEmpty ? 1 : _library.saved.length,
+            itemCount: exercises.isEmpty ? 1 : exercises.length,
             separatorBuilder: (_, index) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
-              if (_library.saved.isEmpty) {
+              if (exercises.isEmpty) {
                 return PracticeCard(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -96,16 +108,16 @@ class _SavedPracticeScreenState extends State<SavedPracticeScreen> {
                   ),
                 );
               }
-              final exercise = _library.saved[index];
-              final unfinished = _library.unfinished;
-              final canResume = unfinished?.sessionId == exercise.sessionId;
+              final exercise = exercises[index];
+              final unfinished = unfinishedById[exercise.sessionId];
+              final canResume = unfinished != null;
               final completed = exercise.completedAt != null ||
                   _library.completedIds.contains(exercise.sessionId);
               final createdAt = exercise.createdAt;
               final title = exercise.scenario?.trim();
               final total = exercise.questions.length;
               final status = canResume
-                  ? '${unfinished!.results.length.clamp(0, total)} of $total complete'
+                  ? '${unfinished.results.length.clamp(0, total)} of $total complete'
                   : completed
                       ? 'Completed'
                       : 'No completion recorded';
@@ -119,10 +131,10 @@ class _SavedPracticeScreenState extends State<SavedPracticeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        practiceLanguage(exercise),
-                        style: theme.textTheme.labelLarge?.copyWith(color: ink),
-                      ),
+                      if (practiceLanguage(exercise) case final language?)
+                        Text(language,
+                            style: theme.textTheme.labelLarge
+                                ?.copyWith(color: ink)),
                       Text(
                         title == null || title.isEmpty
                             ? 'Vocabulary practice'

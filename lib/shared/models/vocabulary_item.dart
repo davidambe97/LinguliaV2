@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:LingoMate/shared/language/phrase_language_detect.dart';
+import 'package:LingoMate/shared/storage/practice_language_preferences.dart';
 
 /// Unified vocabulary entry (Phase 2/4 model).
 ///
@@ -21,6 +22,8 @@ class VocabularyItem {
     this.glossLanguage,
     this.translatedMeanings = const {},
     this.languageCode = 'General',
+    this.recordedLanguageCode,
+    this.assignedLanguageCode,
     this.collectionIds = const [],
     this.source = VocabularySource.manual,
     this.createdAt,
@@ -53,6 +56,13 @@ class VocabularyItem {
   /// Language id; `General` for the legacy default list.
   final String languageCode;
 
+  /// Stored phrase language (or the legacy collection code), before the
+  /// dictionary's display-only text detection. General means unassigned.
+  final String? recordedLanguageCode;
+
+  /// New writes distinguish the phrase's language from its collection.
+  final String? assignedLanguageCode;
+
   /// Membership in proposed `collections` docs.
   final List<String> collectionIds;
 
@@ -72,6 +82,18 @@ class VocabularyItem {
   }) {
     final storedSource = data['source'] as String?;
     final surfaceForm = (data['phrase'] as String?)?.trim() ?? '';
+    final assigned =
+        practiceLanguageCode(data['phraseLanguageCode'] as String?);
+    final stored = [
+      data['language'],
+      data['languageCode'],
+      languageCode,
+    ]
+        .whereType<String>()
+        .map(practiceLanguageCode)
+        .whereType<String>()
+        .firstOrNull;
+    final detected = detectPhraseLanguage(surfaceForm);
     return VocabularyItem(
       id: id,
       surfaceForm: surfaceForm,
@@ -79,12 +101,18 @@ class VocabularyItem {
       gloss: _savedMeaning(data['translation']) ?? _savedMeaning(data['gloss']),
       glossLanguage: _savedMeaning(data['glossLanguage'])?.toLowerCase(),
       translatedMeanings: _readMeanings(data['translatedMeanings']),
-      languageCode: resolveLegacyLanguage(
-        storedLanguage: data['language'] as String?,
-        storedLanguageCode: data['languageCode'] as String?,
-        collectionLanguage: languageCode,
-        phrase: surfaceForm,
-      ),
+      assignedLanguageCode: assigned,
+      recordedLanguageCode: assigned ??
+          (stored != null && (detected == null || detected == stored)
+              ? stored
+              : 'General'),
+      languageCode: assigned ??
+          resolveLegacyLanguage(
+            storedLanguage: data['language'] as String?,
+            storedLanguageCode: data['languageCode'] as String?,
+            collectionLanguage: languageCode,
+            phrase: surfaceForm,
+          ),
       collectionIds: (data['collectionIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -108,6 +136,9 @@ class VocabularyItem {
       gloss: (data['gloss'] as String?) ?? (data['translation'] as String?),
       glossLanguage: _savedMeaning(data['glossLanguage'])?.toLowerCase(),
       translatedMeanings: _readMeanings(data['translatedMeanings']),
+      assignedLanguageCode: data['phraseLanguageCode'] as String?,
+      recordedLanguageCode:
+          practiceLanguageCode(data['phraseLanguageCode'] as String?),
       languageCode: (data['languageCode'] as String?) ??
           (data['language'] as String?) ??
           'General',
@@ -144,6 +175,8 @@ class VocabularyItem {
       if (translatedMeanings.isNotEmpty)
         'translatedMeanings': translatedMeanings,
       'languageCode': languageCode,
+      if (assignedLanguageCode != null)
+        'phraseLanguageCode': assignedLanguageCode,
       'collectionIds': collectionIds,
       'source': source.storageKey,
       'createdAt': createdAt != null
@@ -167,6 +200,8 @@ class VocabularyItem {
     return {
       'phrase': surfaceForm,
       'language': languageCode,
+      if (assignedLanguageCode != null)
+        'phraseLanguageCode': assignedLanguageCode,
       if (gloss != null)
         'translation': gloss
       else if (clearGloss)
@@ -212,6 +247,8 @@ class VocabularyItem {
       glossLanguage: clearGloss ? null : (glossLanguage ?? this.glossLanguage),
       translatedMeanings: translatedMeanings,
       languageCode: languageCode ?? this.languageCode,
+      recordedLanguageCode: languageCode ?? recordedLanguageCode,
+      assignedLanguageCode: languageCode ?? assignedLanguageCode,
       collectionIds: collectionIds ?? this.collectionIds,
       source: source ?? this.source,
       createdAt: createdAt ?? this.createdAt,

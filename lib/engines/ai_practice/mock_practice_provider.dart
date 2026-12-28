@@ -9,11 +9,13 @@ class MockPracticeProvider {
 
   static const configureHint =
       'Offline sample (mock). No AI service generated these questions. '
-      'Live practice requires AI_API_KEY and the generatePractice deployment.';
+      'Live practice requires AI_API_KEY and the AI Practice deployment.';
 
   PracticeExercise generate({
     required List<VocabularyItem> vocabulary,
     String? promptHint,
+    String? mainLanguage,
+    String? practiceLanguage,
     String provider = 'mock_local',
     String? hint,
   }) {
@@ -29,20 +31,27 @@ class MockPracticeProvider {
     final sentences = <PracticeSentence>[];
     final questions = <PracticeQuestion>[];
     final hintText = promptHint?.trim() ?? '';
+    final main = mainLanguage?.toLowerCase();
+    String? glossFor(VocabularyItem item) => main == null
+        ? (practiceLanguage == null ? item.gloss : null)
+        : item.translatedMeanings[main] ??
+            (item.glossLanguage?.toLowerCase() == main ? item.gloss : null);
 
     for (var index = 0; index < items.length; index++) {
       final item = items[index];
       final word = item.surfaceForm.trim();
-      final gloss = item.gloss?.trim() ?? '';
+      final gloss = glossFor(item)?.trim() ?? '';
       final wordCount = word.split(RegExp(r'\s+')).length;
       final kind = wordCount >= 6 || RegExp(r'[.!?]$').hasMatch(word)
           ? 'sentence'
           : (wordCount > 1 ? 'phrase' : 'word');
-      final prompt = gloss.isEmpty
-          ? 'Type the saved $kind “$word”.'
-          : kind == 'word'
-              ? 'What does “$word” mean?'
-              : 'Type the saved $kind that matches “$gloss”.';
+      final prompt = practiceLanguage != null
+          ? '“${gloss.isEmpty ? word : gloss}” → …'
+          : gloss.isEmpty
+              ? 'Type the saved $kind “$word”.'
+              : kind == 'word'
+                  ? 'What does “$word” mean?'
+                  : 'Type the saved $kind that matches “$gloss”.';
       sentences.add(
         PracticeSentence(
           index: index,
@@ -58,8 +67,11 @@ class MockPracticeProvider {
           sentenceIndex: index,
           type: PracticeQuestionType.fillBlank,
           prompt: prompt,
-          correctAnswer: kind == 'word' && gloss.isNotEmpty ? gloss : word,
-          blankLabel: word,
+          correctAnswer:
+              practiceLanguage == null && kind == 'word' && gloss.isNotEmpty
+                  ? gloss
+                  : word,
+          blankLabel: practiceLanguage == null ? word : null,
           entryKind: kind,
         ),
       );
@@ -70,13 +82,15 @@ class MockPracticeProvider {
       provider: provider,
       configureHint: hint ?? configureHint,
       scenario: hintText.isEmpty ? null : hintText,
+      mainLanguage: mainLanguage,
+      practiceLanguage: practiceLanguage,
       vocabulary: items
           .map(
             (v) => PracticeVocabularyRef(
               id: v.id,
               surfaceForm: v.surfaceForm.trim(),
-              gloss: v.gloss,
-              languageCode: v.languageCode,
+              gloss: glossFor(v),
+              languageCode: practiceLanguage ?? v.languageCode,
             ),
           )
           .toList(),

@@ -164,9 +164,10 @@ class NotificationRouter {
       }
 
       if (kind == SessionKinds.practice) {
-        final state = await _practice.loadUnfinishedSession();
-        if (state == null ||
-            !_sessionIdMatches(expectedId, state.sessionId)) {
+        final state = await _practice.loadUnfinishedSession(
+          sessionId: expectedId?.isNotEmpty == true ? expectedId : null,
+        );
+        if (state == null) {
           await _openShell(nav, feature: ShellFeature.aiPractice);
           return;
         }
